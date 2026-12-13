@@ -210,3 +210,16 @@ fn array_of_symbol_addresses_emits_relocated_pointer_slots() {
         );
     }
 }
+
+#[test]
+fn string_initialiser_longer_than_declared_warns_t0579() {
+    let out = run_build(build_emit("str_array_len.pdx"));
+    out.assert_ok();
+    assert!(out.stderr_contains("warning[T0579]"), "stderr: {}", out.stderr);
+    let elf = out.artifact_bytes();
+    assert_eq!(symbol_storage(&elf, "exact"), (4, b"abc\0".to_vec()));
+    assert_eq!(symbol_storage(&elf, "padded"), (6, b"abc\0\0\0".to_vec()));
+    // Truncation keeps the declared size; the warning names it.
+    assert_eq!(symbol_storage(&elf, "short"), (3, b"abc".to_vec()));
+    assert_eq!(out.stderr.matches("warning[T0579]").count(), 1, "only `short` truncates");
+}

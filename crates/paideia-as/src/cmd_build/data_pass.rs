@@ -357,21 +357,34 @@ pub(super) fn populate_data_table(
                                 // gives the symbol shape. N bytes are laid down as the symbol body; no
                                 // relocation needed — the payload is self-contained.
                                 //
-                                // If N < literal length, truncate; if N > literal length, zero-pad.
-                                // If no [u8; N] annotation, default to the literal's byte length.
+                                // N > literal length zero-pads; N < literal length truncates (T0579).
+                                // No [u8; N] annotation: the literal's length.
+                                let declared_len = declared_array_len_from_type(node_id, arena, source_map, file);
+                                let lit_len = lowering.ir.literal_bytes().get(rhs_id).map(|b| b.len());
+                                if let (Some(n), Some(len)) = (declared_len, lit_len) {
+                                    if (n as usize) < len {
+                                        let code = paideia_as_diagnostics::DiagnosticCode::new(
+                                            paideia_as_diagnostics::Category::T,
+                                            paideia_as_diagnostics::Severity::Warning,
+                                            579,
+                                        ).expect("T0579 is valid");
+                                        let diag = paideia_as_diagnostics::Diagnostic::warning(code)
+                                            .message(format!(
+                                                "string initialiser is {len} bytes but the declared type is [u8; {n}]; truncated"
+                                            ))
+                                            .with_span(rhs_node.span)
+                                            .finish();
+                                        let _ = sink.emit(diag);
+                                    }
+                                }
                                 if let Some(bytes) = lowering.ir.literal_bytes().get(rhs_id) {
                                     let is_mutable = lowering.ir.let_meta().get(node_id)
                                         .map(|info| info.mutable).unwrap_or(false);
 
-                                    let declared_len = declared_array_len_from_type(
-                                        node_id, arena, source_map, file,
-                                    );
                                     let final_bytes: Vec<u8> = match declared_len {
                                         Some(n) => {
-                                            let n = n as usize;
-                                            let mut v = Vec::with_capacity(n);
-                                            v.extend_from_slice(&bytes[..bytes.len().min(n)]);
-                                            v.resize(n, 0);
+                                            let mut v = bytes.clone();
+                                            v.resize(n as usize, 0); // truncates or zero-pads
                                             v
                                         }
                                         None => bytes.clone(),

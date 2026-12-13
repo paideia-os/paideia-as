@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.37.5 — 2026-12-13 — T0579: string longer than its `[u8; N]`
+
+  * New warning **T0579**: a string initialiser longer than its declared `[u8; N]` is truncated to N bytes. Bytes are unchanged; a later version makes it an error.
+
 ## v0.37.4 — 2026-12-13 — unsafe-block operand literals
 
   * `mov r, -1` (negated literal immediates) and `[r + 0 * 1]` (`lit * lit` folds into the displacement) are accepted.

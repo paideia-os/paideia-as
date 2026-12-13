@@ -1658,6 +1658,21 @@ be determined is a hard build error, never a guess.
 since = "0.21.0"
 deprecated = false
 
+[diagnostic.T0579]
+severity = "warning"
+category = "type"
+title = "String initialiser longer than its declared [u8; N]"
+brief = "the literal is truncated to N bytes, dropping its tail (often the NUL)"
+description = """
+`let X : [u8; N] = "..."` lays down N bytes. A shorter literal is
+zero-padded; a longer one is truncated, which silently drops the tail, most
+often an explicit `\\0` (N must be the byte length + 1 to keep it). Set N to
+the literal's byte length. This is a warning while existing trees are
+migrated; a later version makes it an error.
+"""
+since = "0.37.5"
+deprecated = false
+
 [diagnostic.T0578]
 severity = "error"
 category = "type"
