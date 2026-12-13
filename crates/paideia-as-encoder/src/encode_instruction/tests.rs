@@ -157,6 +157,39 @@
         );
     }
 
+    fn enc(mnemonic: Mnemonic, operands: &[Operand]) -> Vec<u8> {
+        let mut buf = CodeBuffer::new();
+        let inst = Instruction {
+            mnemonic,
+            operands: operands.iter().cloned().collect(),
+            encoding_hint: None,
+            byte_offset_in_text: None,
+            mode: InstrMode::default(),
+            emission_order: 0,
+        };
+        let mut stats = EncodeStats::new();
+        encode_instruction(&inst, &mut buf, &mut stats).expect("encoding failed");
+        buf.as_slice().to_vec()
+    }
+
+    #[test]
+    fn encode_cmp_reg_mem_forms() {
+        // cmp rax, [rdi] -> 48 3B 07 ; cmp r9, [r12 + 8] -> 4D 3B 4C 24 08
+        let m = |b: u8, d: i32| Operand::MemSib { base: RegId(b), index: None, scale: Scale::X1, disp: d };
+        assert_eq!(enc(Mnemonic::Cmp, &[Operand::Reg(RegId(0)), m(7, 0)]), vec![0x48, 0x3B, 0x07]);
+        assert_eq!(enc(Mnemonic::Cmp, &[Operand::Reg(RegId(9)), m(12, 8)]), vec![0x4D, 0x3B, 0x4C, 0x24, 0x08]);
+    }
+
+    #[test]
+    fn encode_imul_reg_imm_shorthand() {
+        // imul rax, 10 -> 48 6B C0 0A ; imul r13, 1000 -> 4D 69 ED E8 03 00 00
+        assert_eq!(enc(Mnemonic::Imul, &[Operand::Reg(RegId(0)), Operand::Imm64(10)]), vec![0x48, 0x6B, 0xC0, 0x0A]);
+        assert_eq!(
+            enc(Mnemonic::Imul, &[Operand::Reg(RegId(13)), Operand::Imm64(1000)]),
+            vec![0x4D, 0x69, 0xED, 0xE8, 0x03, 0x00, 0x00]
+        );
+    }
+
     #[test]
     fn encode_cmpsized_al_imm8_short_form() {
         // Mnemonic::CmpSized { W8 } with [Reg(RAX), Imm64(0)] → 3C 00 (AL-implicit short form).

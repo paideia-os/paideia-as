@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.37.3 — 2026-12-13 — `cmp r, [mem]` and `imul r, imm`
+
+  * `cmp r64, [base+disp]` and `cmp r64, [rip+sym]` encode as REX.W 3B /r (were B1705).
+  * `imul r64, imm` encodes as `imul r64, r64, imm` (was B1705).
+  * imm64_stage module doc: the asm example is a `text` block (it ran as a doctest).
+
 ## v0.37.2 — 2026-12-13 — `test` mnemonic accepted
 
   * `test r64, r64` and `test r64, imm32` resolve (were U1605: missing from

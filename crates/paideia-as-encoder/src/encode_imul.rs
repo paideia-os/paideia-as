@@ -56,6 +56,14 @@ pub fn encode_imul(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOut
             imul_reg64_reg64(buf, reg64_from(*dst)?, reg64_from(*src)?);
             Ok(EncodeOutput::new())
         }
+        [Operand::Reg(dst), Operand::Imm64(imm)] => {
+            // imul r64, imm is the assembler shorthand for imul r64, r64, imm.
+            let shorthand = Instruction {
+                operands: smallvec::smallvec![Operand::Reg(*dst), Operand::Reg(*dst), Operand::Imm64(*imm)],
+                ..inst.clone()
+            };
+            encode_imul(&shorthand, buf)
+        }
         [Operand::Reg(dst), Operand::Reg(src), Operand::Imm64(imm)] => {
             // imul r64, r64, imm → 48 6B/69 /r id/ib (3-operand form)
             let dst_reg = reg64_from(*dst)?;

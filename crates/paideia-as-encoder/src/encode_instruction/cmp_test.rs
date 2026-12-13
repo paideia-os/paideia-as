@@ -27,6 +27,39 @@ pub(super) fn encode_cmp(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             cmp_mem_reg64_reg64(buf, reg64_from(*base)?, *disp, reg64_from(*src)?);
             Ok(EncodeOutput::new())
         }
+        [
+            Operand::Reg(dest),
+            Operand::MemSib {
+                base,
+                index: None,
+                scale: Scale::X1,
+                disp,
+            },
+        ] => {
+            // cmp r64, [base + disp] → REX.W 3B /r
+            let d = reg64_from(*dest)? as u8;
+            let b = reg64_from(*base)? as u8;
+            buf.bytes.push(rex(true, (d >> 3) != 0, false, (b >> 3) != 0));
+            buf.bytes.push(0x3B);
+            emit_mem_base_disp(buf, d & 7, b, *disp);
+            Ok(EncodeOutput::new())
+        }
+        [Operand::Reg(dest), Operand::MemRipRelSym { name, addend }] => {
+            // cmp r64, [rip + sym] → REX.W 3B /r, ModRM 00 reg 101, disp32 (reloc)
+            let d = reg64_from(*dest)? as u8;
+            buf.bytes.push(rex(true, (d >> 3) != 0, false, false));
+            buf.bytes.push(0x3B);
+            buf.bytes.push(0x05 | ((d & 7) << 3));
+            buf.bytes.extend_from_slice(&[0, 0, 0, 0]);
+            let mut output = EncodeOutput::new();
+            output.add_reloc(RelocSite {
+                byte_offset: 3,
+                symbol: name.clone(),
+                kind: RelocKind::PcRel32,
+                addend: addend.wrapping_add(PC32_FIELD_BIAS),
+            });
+            Ok(output)
+        }
         [Operand::Reg(dest), Operand::Imm64(imm)] => {
             let dest_reg = reg64_from(*dest)?;
             let imm_i64 = *imm;
@@ -61,7 +94,7 @@ pub(super) fn encode_cmp(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             Ok(EncodeOutput::new())
         }
         _ => Err(EncodeError::Unsupported(
-            "cmp form not supported: expected reg64,reg64, reg64,imm64, or [base+disp],reg64",
+            "cmp form not supported: expected reg64,reg64, reg64,imm64, reg64,[base+disp], reg64,[rip+sym], or [base+disp],reg64",
         )),
     }
 }

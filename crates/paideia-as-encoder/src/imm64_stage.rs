@@ -8,8 +8,10 @@
 //! emit a single instruction; it must lower to a two-instruction
 //! sequence via a scratch register:
 //!
-//!     movabs r11, imm64        ; REX.W B8+rd io — the only x86 form
-//!     <op>   r/m64, r11        ; existing reg-reg encoder
+//! ```text
+//! movabs r11, imm64        ; REX.W B8+rd io — the only x86 form
+//! <op>   r/m64, r11        ; existing reg-reg encoder
+//! ```
 //!
 //! This mirrors the `mov [mem], imm64` auto-staging introduced in
 //! paideia-as#1526 (PAS-DEBT-B4-004) for the store shape. R11 is the
