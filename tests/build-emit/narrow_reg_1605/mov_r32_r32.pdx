@@ -1,0 +1,16 @@
+module MovR32R32 = structure {
+  pub let zero_ext_r11 : () -> u64 !{} @{} =
+    fn () -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "paideia-as#1605: mov r32, r32 must not be widened",
+      block: {
+        mov r11d, r11d;
+        mov r8d, r15d;
+        mov edi, r12d;
+        mov eax, ecx;
+        xor eax, eax;
+        shl rax, cl;
+        ret
+      }
+    }
+}

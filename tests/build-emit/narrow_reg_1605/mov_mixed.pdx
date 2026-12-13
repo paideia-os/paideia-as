@@ -1,0 +1,11 @@
+module MovMixed = structure {
+  pub let f : () -> u64 !{} @{} =
+    fn () -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "paideia-as#1605: rejected narrow form",
+      block: {
+        mov eax, r12;
+        ret
+      }
+    }
+}

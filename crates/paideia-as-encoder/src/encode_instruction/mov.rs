@@ -46,6 +46,12 @@ pub(super) fn encode_mov_sized(
             }
             Ok(EncodeOutput::new())
         }
+        // `mov r32, r32`. Only W32 has a register-register form here; an 8/16-bit
+        // pair falls through to the OperandShape error rather than widening.
+        [Operand::Reg(dst), Operand::Reg(src)] if width == IntWidth::W32 => {
+            mov_reg32_reg32(buf, reg64_from(*dst)?, reg64_from(*src)?);
+            Ok(EncodeOutput::new())
+        }
         // PA13-001 (#930): narrow-width load from memory [base + disp] (no index)
         [Operand::Reg(dst), Operand::MemSib { base, index: None, .. }] => {
             let dst_reg = reg64_from(*dst)?;

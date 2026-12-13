@@ -268,7 +268,7 @@ fn unannotated_u32_load_is_byte_identical_to_pre_wave() {
     assert_eq!(
         mnems,
         vec![Mnemonic::MovSized { width: IntWidth::W32 }],
-        "unannotated u32 must emit exactly one MovSized{W32} — no bswap"
+        "unannotated u32 must emit exactly one MovSized{{W32}} — no bswap"
     );
 }
 
@@ -363,7 +363,7 @@ fn unannotated_u32_store_is_byte_identical_to_pre_wave() {
     assert_eq!(
         mnems,
         vec![Mnemonic::MovSized { width: IntWidth::W32 }],
-        "unannotated u32 store must emit exactly one MovSized{W32} — no bswap prologue"
+        "unannotated u32 store must emit exactly one MovSized{{W32}} — no bswap prologue"
     );
 
     // Confirm the source register is RDX (the pre-Wave path), not R11.

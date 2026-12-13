@@ -1,0 +1,11 @@
+module AddR32 = structure {
+  pub let f : () -> u64 !{} @{} =
+    fn () -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "paideia-as#1605: rejected narrow form",
+      block: {
+        add eax, ecx;
+        ret
+      }
+    }
+}

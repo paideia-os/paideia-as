@@ -19,7 +19,7 @@ use crate::LocalBindingTable;
 
 use super::diag::{
     u_code, U_MALFORMED_OPERAND, U_SYMBOLREF_NOT_SUPPORTED, U_UNEXPECTED_OPERANDS,
-    U_UNKNOWN_LABEL, U_UNKNOWN_MNEMONIC, U_UNRESOLVED_FIELD_OFFSET,
+    U_NARROW_REG_WIDENED, U_UNKNOWN_LABEL, U_UNKNOWN_MNEMONIC, U_UNRESOLVED_FIELD_OFFSET,
 };
 use super::mnemonic_table::resolve_mnemonic;
 use super::operand::{parse_operand_from_ast, OperandError};
@@ -230,6 +230,55 @@ impl UnsafeWalker {
                     diags.push(diag);
                     return None;
                 }
+            }
+        }
+
+        // U1624: sub-register spellings (eax, r11d, cl, ...) collapse onto the
+        // 64-bit RegId, so a mnemonic with no narrow encoder emitted the REX.W
+        // form: `add eax, ecx` ran as `add rax, rcx`. Refuse it. Exempt: the
+        // `xor r32, r32` zero idiom (same result at both widths) and the shift
+        // count operand (`shl rax, cl`).
+        {
+            let names: Vec<Option<String>> = operand_ids
+                .iter()
+                .map(|&id| get_register_name(ast, id, source_map))
+                .collect();
+            let width_of = |i: usize| names.get(i).and_then(|n| n.as_deref()).and_then(register_name_width);
+            let is_narrow = |w: Option<IntWidth>| matches!(w, Some(IntWidth::W8 | IntWidth::W16 | IntWidth::W32));
+            let checked: &[usize] = match mnemonic {
+                Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar => &[0],
+                Mnemonic::Add | Mnemonic::Sub | Mnemonic::And | Mnemonic::Or | Mnemonic::Xor
+                | Mnemonic::Imul | Mnemonic::Inc | Mnemonic::Dec | Mnemonic::Not => &[0, 1, 2],
+                _ => &[],
+            };
+            let zero_idiom = matches!(mnemonic, Mnemonic::Xor)
+                && names.len() == 2
+                && names[0].is_some()
+                && names[0] == names[1];
+            let narrow_alu = !zero_idiom && checked.iter().any(|&i| is_narrow(width_of(i)));
+            let mixed_mov = matches!(mnemonic, Mnemonic::Mov)
+                && matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Reg(_)])
+                && (is_narrow(width_of(0)) || is_narrow(width_of(1)))
+                && width_of(0) != width_of(1);
+            if narrow_alu || mixed_mov {
+                let stmt_span = ast.get(stmt_id).map(|n| n.span).unwrap_or_else(|| {
+                    paideia_as_diagnostics::Span::new(
+                        paideia_as_diagnostics::FileId::new(1).unwrap(),
+                        0,
+                        1,
+                    )
+                });
+                let diag = Diagnostic::error(u_code(U_NARROW_REG_WIDENED))
+                    .message(format!(
+                        "'{}' with a narrow register operand would be encoded at 64 bits; \
+                         use the 64-bit register names (and mask explicitly if needed)",
+                        mnemonic_str
+                    ))
+                    .with_span(stmt_span)
+                    .finish();
+                let _ = sink.emit(diag.clone());
+                diags.push(diag);
+                return None;
             }
         }
 
@@ -451,11 +500,13 @@ impl UnsafeWalker {
             let is_imm = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Imm64(_)]);
             let is_load = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::MemSib { .. }]);
             let is_store = matches!(parsed_operands.as_slice(), [Operand::MemSib { .. }, Operand::Reg(_)]);
+            // Reg-reg: widths already checked equal above (U1624).
+            let is_reg_reg = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Reg(_)]);
 
-            // Width-carrying operand index: dst for imm/load, src for store.
+            // Width-carrying operand index: dst for imm/load/reg-reg, src for store.
             let width_op_idx = if is_store { 1 } else { 0 };
 
-            if is_imm || is_load || is_store {
+            if is_imm || is_load || is_store || is_reg_reg {
                 operand_ids
                     .get(width_op_idx)
                     .and_then(|&id| get_register_name(ast, id, source_map))

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.37.1 — 2026-12-13 — narrow register operands no longer widened (#1605)
+
+  * `mov r32, r32` is encoded `89 /r` without REX.W, so it zero-extends.
+    It was emitted as `mov r64, r64`, which silently turned the
+    clear-upper-32 idiom into a no-op.
+  * New **U1624**: a narrow register on add/sub/and/or/xor/imul/inc/dec/
+    not, a narrow shl/shr/sar destination, or a mixed-width `mov` is
+    refused instead of being run at 64 bits. Exempt: the `xor r32, r32`
+    zero idiom and the shift count (`shl rax, cl`).
+  * The elaborator unit tests compile again (`{W32}` in two assertion
+    messages was read as a format argument).
+
 ## v0.37.0 — 2026-10-11 — paideia-as-unicode declared COMPLETE (UNI-16 acceptance)
 
 paideia-as-unicode is now feature-complete against the UNI-0 crate
