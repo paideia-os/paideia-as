@@ -196,6 +196,20 @@ pub fn parse_operand_from_ast(
             // Immediate operand: extract integer literal
             parse_immediate_from_literal(ast, operand_node, source_map)
         }
+        NodeKind::ExprPrefix => {
+            // `-literal`: a negative immediate (`mov rax, -1`).
+            match ast.expr_data(operand_node) {
+                Some(paideia_as_ast::ExprData::Prefix { expr, kind: paideia_as_ast::PrefixOp::Neg, .. })
+                    if ast.get(*expr).map(|n| n.kind) == Some(NodeKind::ExprLiteral) =>
+                {
+                    match parse_immediate_from_literal(ast, *expr, source_map)? {
+                        Operand::Imm64(v) => Ok(Operand::Imm64(v.wrapping_neg())),
+                        _ => Err(OperandError::MalformedOperand(node.span)),
+                    }
+                }
+                _ => Err(OperandError::MalformedOperand(node.span)),
+            }
+        }
         NodeKind::OperandMemoryRef => {
             // Memory operand: parse memory reference with SIB addressing
             parse_memory_from_memref(ast, operand_node, source_map)

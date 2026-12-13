@@ -80,8 +80,9 @@ fn mov_symbol_memory_operand(source: &str, ast: &mut AstArena, memref_operand: N
 
     let justification = ast.alloc(NodeKind::ExprString, stmt_span);
 
-    // Immediate operand `0`: ExprLiteral
-    let lit_placeholder = ast.alloc(NodeKind::Placeholder, stmt_span);
+    // Immediate operand `0`: the placeholder spans the trailing `0` of `source`.
+    let zero_span = Span::new(paideia_as_diagnostics::FileId::new(1).unwrap(), source.len() as u32 - 1, 1);
+    let lit_placeholder = ast.alloc(NodeKind::Placeholder, zero_span);
     let imm_operand = ast.alloc_expr(
         NodeKind::ExprLiteral,
         stmt_span,

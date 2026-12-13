@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.37.4 — 2026-12-13 — unsafe-block operand literals
+
+  * `mov r, -1` (negated literal immediates) and `[r + 0 * 1]` (`lit * lit` folds into the displacement) are accepted.
+  * Numeric literals in operands accept `_` separators and integer suffixes (`1_000`, `1000u64`).
+  * Silent miscompiles become U1606: an unreadable literal (was 0), a displacement outside i32 (was truncated),
+    `[b - i*s]` (was `+ i*s`), a second index register (replaced the first), an unreadable scale (was 1).
+
 ## v0.37.3 — 2026-12-13 — `cmp r, [mem]` and `imul r, imm`
 
   * `cmp r64, [base+disp]` and `cmp r64, [rip+sym]` encode as REX.W 3B /r (were B1705).

@@ -44,8 +44,9 @@ fn mov_reg_imm_mnemonic(reg_name: &str) -> Mnemonic {
         ExprData::OperandRegister { reg: reg_ident },
     );
 
-    // Immediate operand `0`: ExprLiteral wrapping a placeholder literal node.
-    let lit_placeholder = ast.alloc(NodeKind::Placeholder, stmt_span);
+    // Immediate operand `0`: the placeholder spans the trailing `0` of `source`.
+    let zero_span = Span::new(paideia_as_diagnostics::FileId::new(1).unwrap(), source.len() as u32 - 1, 1);
+    let lit_placeholder = ast.alloc(NodeKind::Placeholder, zero_span);
     let imm_operand = ast.alloc_expr(
         NodeKind::ExprLiteral,
         stmt_span,
@@ -1715,5 +1716,17 @@ fn test_test_r12_imm_resolves() {
     match imm_op {
         paideia_as_ir::instruction::Operand::Imm64(val) => assert_eq!(val, 0x80),
         _ => panic!("expected Imm64 operand"),
+    }
+}
+
+/// `_` separators and integer suffixes are read, not silently zeroed (pre-v0.37.4).
+#[test]
+fn test_literal_separators_and_suffixes() {
+    for (text, want) in [("1_000", 1000), ("0x10_00", 0x1000), ("1000u64", 1000), ("0b1_0", 2)] {
+        let (_reg_op, imm_op) = parse_instruction_with_imm("mov", "rax", text);
+        match imm_op {
+            paideia_as_ir::instruction::Operand::Imm64(val) => assert_eq!(val, want, "{text}"),
+            _ => panic!("expected Imm64 operand for {text}"),
+        }
     }
 }

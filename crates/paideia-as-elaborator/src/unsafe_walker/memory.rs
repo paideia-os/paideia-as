@@ -322,12 +322,9 @@ fn combine_additive_terms(
         }
         Some(NodeKind::ExprLiteral) => {
             // Right is an immediate: treat as displacement
-            let right_disp = extract_integer_from_span(ast, right, source_map).unwrap_or(0) as i32;
-            let final_disp = if is_sub {
-                left_disp - right_disp
-            } else {
-                left_disp + right_disp
-            };
+            let right_disp = extract_integer_from_span(ast, right, source_map)
+                .ok_or(OperandError::MalformedOperand(span))?;
+            let final_disp = combine_disp(left_disp, right_disp, is_sub).ok_or(OperandError::MalformedOperand(span))?;
             Ok((left_base, left_index, left_scale, final_disp))
         }
         Some(NodeKind::ExprInfix) => {
@@ -339,7 +336,18 @@ fn combine_additive_terms(
                     rhs: mul_rhs,
                 }) => {
                     let op_str = get_infix_op_name(ast, *op, source_map);
-                    if op_str == Some("*") {
+                    let lit = |n: NodeId| ast.get(n).map(|x| x.kind) == Some(NodeKind::ExprLiteral);
+                    if op_str == Some("*") && lit(*mul_lhs) && lit(*mul_rhs) {
+                        // `lit * lit` is a constant displacement (`[r + 0 * 1]`).
+                        let a = extract_integer_from_span(ast, *mul_lhs, source_map)
+                            .ok_or(OperandError::MalformedOperand(span))?;
+                        let b = extract_integer_from_span(ast, *mul_rhs, source_map)
+                            .ok_or(OperandError::MalformedOperand(span))?;
+                        let product = a.checked_mul(b).ok_or(OperandError::MalformedOperand(span))?;
+                        let final_disp =
+                            combine_disp(left_disp, product, is_sub).ok_or(OperandError::MalformedOperand(span))?;
+                        Ok((left_base, left_index, left_scale, final_disp))
+                    } else if op_str == Some("*") && !is_sub && left_index.is_none() {
                         // Extract index and scale from multiplication
                         match extract_index_scale(ast, *mul_lhs, *mul_rhs, source_map)? {
                             (idx, scale_factor) => {
@@ -376,8 +384,15 @@ fn extract_index_scale(
         _ => return Err(OperandError::MalformedOperand(span)),
     };
 
-    let scale_factor = extract_integer_from_span(ast, right, source_map).unwrap_or(1) as u32;
-    Ok((idx_reg, scale_factor))
+    let scale_factor = extract_integer_from_span(ast, right, source_map)
+        .ok_or(OperandError::MalformedOperand(span))?;
+    Ok((idx_reg, u32::try_from(scale_factor).map_err(|_| OperandError::MalformedOperand(span))?))
+}
+
+/// `left ± right` as an i32 displacement; None when it does not fit.
+fn combine_disp(left: i32, right: i64, is_sub: bool) -> Option<i32> {
+    let v = if is_sub { (left as i64).checked_sub(right)? } else { (left as i64).checked_add(right)? };
+    i32::try_from(v).ok()
 }
 
 /// Extract infix operator name from an operator node.

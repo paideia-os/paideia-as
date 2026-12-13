@@ -28,7 +28,9 @@ pub(super) fn parse_immediate_from_literal(
             // The `lit` node is a Placeholder holding the literal value.
             // For phase-1, we assume the parser has already validated the literal.
             // Extract the integer value from the source span or use a default.
-            let value = extract_integer_from_span(ast, *lit, source_map).unwrap_or(0);
+            // An unreadable literal is an error, never 0 (`1_000` used to emit 0).
+            let value = extract_integer_from_span(ast, *lit, source_map)
+                .ok_or(OperandError::MalformedOperand(span))?;
             Ok(Operand::Imm64(value))
         }
         _ => Err(OperandError::MalformedOperand(span)),
@@ -60,7 +62,23 @@ pub(crate) fn extract_integer_from_span(
         return None;
     }
 
-    let text = &source[start..end];
+    let raw = &source[start..end];
+
+    // Numeric literals may carry `_` separators and an integer type suffix.
+    let normalized;
+    let text = if raw.starts_with(|c: char| c.is_ascii_digit()) {
+        let mut t: String = raw.chars().filter(|&c| c != '_').collect();
+        for suffix in ["usize", "isize", "u64", "i64", "u32", "i32", "u16", "i16", "u8", "i8"] {
+            if let Some(stripped) = t.strip_suffix(suffix) {
+                t = stripped.to_string();
+                break;
+            }
+        }
+        normalized = t;
+        normalized.as_str()
+    } else {
+        raw
+    };
 
     // Parse the integer literal
     // Support decimal, hex (0x), octal (0o), and binary (0b) formats
