@@ -79,7 +79,7 @@ fn and_rax_0xff_imm32_encodes_correctly() {
 }
 
 #[test]
-fn and_rax_sign_ext_trap_rejects_out_of_range() {
+fn and_rax_out_of_range_imm_stages_via_r11() {
     let mut buf = CodeBuffer::new();
     let inst = Instruction {
         mnemonic: Mnemonic::And,
@@ -92,7 +92,8 @@ fn and_rax_sign_ext_trap_rejects_out_of_range() {
 
     let mut stats = EncodeStats::new();
     let result = paideia_as_encoder::encode_instruction(&inst, &mut buf, &mut stats);
-    assert!(result.is_err());
+    // Out-of-i32 immediates are staged through r11 (#1548), not rejected.
+    assert!(result.is_ok());
 }
 
 // ===== OR Tests =====
@@ -220,7 +221,7 @@ fn xor_rax_0xff_imm32_encodes_correctly() {
 }
 
 #[test]
-fn xor_rax_sign_ext_trap_rejects_out_of_range() {
+fn xor_rax_out_of_range_imm_stages_via_r11() {
     let mut buf = CodeBuffer::new();
     let inst = Instruction {
         mnemonic: Mnemonic::Xor,
@@ -233,7 +234,8 @@ fn xor_rax_sign_ext_trap_rejects_out_of_range() {
 
     let mut stats = EncodeStats::new();
     let result = paideia_as_encoder::encode_instruction(&inst, &mut buf, &mut stats);
-    assert!(result.is_err());
+    // Out-of-i32 immediates are staged through r11 (#1548), not rejected.
+    assert!(result.is_ok());
 }
 
 // ===== Round-trip tests with iced-x86 =====

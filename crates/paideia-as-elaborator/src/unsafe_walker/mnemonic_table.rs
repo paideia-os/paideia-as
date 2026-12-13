@@ -22,6 +22,7 @@ const MNEMONIC_TABLE: &[(&str, Mnemonic)] = &[
     ("add", Mnemonic::Add),
     ("sub", Mnemonic::Sub),
     ("cmp", Mnemonic::Cmp),
+    ("test", Mnemonic::Test),
     ("jmp", Mnemonic::Jmp),
     ("call", Mnemonic::Call),
     ("ret", Mnemonic::Ret),

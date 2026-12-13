@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.37.2 — 2026-12-13 — `test` mnemonic accepted
+
+  * `test r64, r64` and `test r64, imm32` resolve (were U1605: missing from
+    the unsafe-block mnemonic table; the encoder already supported them).
+  * Tests updated to current semantics: `or eax` -> `or rax` (U1624), and/xor
+    out-of-i32 immediates stage through r11 (#1548) instead of failing.
+
 ## v0.37.1 — 2026-12-13 — narrow register operands no longer widened (#1605)
 
   * `mov r32, r32` is encoded `89 /r` without REX.W, so it zero-extends.

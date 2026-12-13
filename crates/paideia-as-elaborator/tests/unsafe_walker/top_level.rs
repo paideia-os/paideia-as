@@ -512,7 +512,8 @@ fn parse_instruction_with_imm(
 /// PA10-006f Test 1: `or eax, 0x20` with hexadecimal immediate operand.
 #[test]
 fn test_or_eax_hex_immediate() {
-    let (_reg_op, imm_op) = parse_instruction_with_imm("or", "eax", "0x20");
+    // 64-bit form: narrow ALU (`or eax, ..`) is U1624 since v0.37.1.
+    let (_reg_op, imm_op) = parse_instruction_with_imm("or", "rax", "0x20");
     // The operand should be parsed as Imm64(0x20) = Imm64(32)
     match imm_op {
         paideia_as_ir::instruction::Operand::Imm64(val) => {
@@ -1704,5 +1705,15 @@ fn lea_multi_segment_path_flattens_to_last_segment() {
             assert_eq!(*addend, 0);
         }
         other => panic!("expected SymbolRef as second operand, got {:?}", other),
+    }
+}
+
+/// `test` resolves as a mnemonic (was U1605 before v0.37.2).
+#[test]
+fn test_test_r12_imm_resolves() {
+    let (_reg_op, imm_op) = parse_instruction_with_imm("test", "r12", "0x80");
+    match imm_op {
+        paideia_as_ir::instruction::Operand::Imm64(val) => assert_eq!(val, 0x80),
+        _ => panic!("expected Imm64 operand"),
     }
 }
