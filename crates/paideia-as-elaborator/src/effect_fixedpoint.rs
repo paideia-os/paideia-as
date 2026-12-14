@@ -201,10 +201,9 @@ pub fn run_fixed_point(units: &[FnUnit], config: &FixedPointConfig) -> FixedPoin
         .collect();
 
     let mut passes_run = 0u32;
-    let mut final_diags: Vec<Diagnostic> = Vec::new();
     let mut diverged = false;
 
-    loop {
+    let final_diags: Vec<Diagnostic> = loop {
         passes_run += 1;
         let mut changed = false;
         let mut pass_diags = Vec::new();
@@ -238,17 +237,15 @@ pub fn run_fixed_point(units: &[FnUnit], config: &FixedPointConfig) -> FixedPoin
             pass_diags.extend(sink.diagnostics().iter().cloned());
         }
 
-        final_diags = pass_diags;
-
         if !changed {
-            break;
+            break pass_diags;
         }
         if passes_run >= config.max_passes {
             diverged = true;
-            final_diags.push(fixpoint_diverged_diag(config.max_passes, config.diverged_span));
-            break;
+            pass_diags.push(fixpoint_diverged_diag(config.max_passes, config.diverged_span));
+            break pass_diags;
         }
-    }
+    };
 
     FixedPointOutcome {
         rows,

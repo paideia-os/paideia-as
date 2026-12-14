@@ -59,13 +59,9 @@ use core::arch::x86_64::{_mm_pause, _rdrand64_step, _rdseed64_step};
 /// `std::is_x86_feature_detected!` so this module compiles under
 /// `#![no_std]`.
 #[cfg(target_arch = "x86_64")]
-#[allow(unsafe_code)]
 pub(crate) fn cpuid_has_rdrand() -> bool {
-    // SAFETY: CPUID is baseline on x86_64 (present since original AMD64
-    // silicon); leaf 1 is the "Basic CPUID Information" leaf, always
-    // reported when CPUID itself exists. `__cpuid` has no memory-safety
-    // preconditions — it only reads CPU-visible registers.
-    let regs = unsafe { core::arch::x86_64::__cpuid(1) };
+    // Leaf 1 (basic information) exists wherever CPUID does; `__cpuid` is a safe intrinsic.
+    let regs = core::arch::x86_64::__cpuid(1);
     (regs.ecx & (1 << 30)) != 0
 }
 
@@ -79,15 +75,12 @@ pub(crate) fn cpuid_has_rdrand() -> bool {
 /// silicon returns garbage from an out-of-range CPUID leaf rather
 /// than zeroed registers.
 #[cfg(target_arch = "x86_64")]
-#[allow(unsafe_code)]
 pub(crate) fn cpuid_has_rdseed() -> bool {
-    // SAFETY: as `cpuid_has_rdrand`; leaf 0 is universally supported.
-    let leaf0 = unsafe { core::arch::x86_64::__cpuid(0) };
+    let leaf0 = core::arch::x86_64::__cpuid(0);
     if leaf0.eax < 7 {
         return false;
     }
-    // SAFETY: leaf 7 is guarded by the max-basic-leaf check above.
-    let regs = unsafe { core::arch::x86_64::__cpuid_count(7, 0) };
+    let regs = core::arch::x86_64::__cpuid_count(7, 0);
     (regs.ebx & (1 << 18)) != 0
 }
 
@@ -207,12 +200,8 @@ impl RawSource for RdseedSource {
     }
 
     fn pause(&self) {
-        // SAFETY: `_mm_pause` has no CPU-feature preconditions on
-        // x86_64 (SSE2 is baseline in the ISA) and no memory-safety
-        // preconditions — it is a plain hint instruction.
-        unsafe {
-            _mm_pause();
-        }
+        // Safe intrinsic: SSE2 is baseline on x86_64.
+        _mm_pause();
     }
 }
 
@@ -239,10 +228,7 @@ impl RawSource for RdrandSource {
     }
 
     fn pause(&self) {
-        // SAFETY: see `RdseedSource::pause`.
-        unsafe {
-            _mm_pause();
-        }
+        _mm_pause();
     }
 }
 

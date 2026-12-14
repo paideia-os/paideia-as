@@ -55,6 +55,7 @@ impl EmitWalker {
     /// - Field 1: u64 at offset 8 (from RDX = arg 3)
     /// - Field 2: u64 at offset 16 (from RCX = arg 4)
     /// - Field 3: u64 at offset 24 (from R8 = arg 5)
+    ///
     /// Buffer pointer is in RDI (arg 0).
     ///
     /// For literal-valued fields, emits `mov [rdi + offset], 0` via

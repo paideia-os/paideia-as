@@ -150,12 +150,10 @@ pub fn utf32_offset_to_utf8(s: &str, utf32_offset: usize) -> usize {
     if s.is_ascii() {
         return utf32_offset.min(s.len());
     }
-    let mut count = 0usize;
-    for (i, _ch) in s.char_indices() {
+    for (count, (i, _ch)) in s.char_indices().enumerate() {
         if count >= utf32_offset {
             return i;
         }
-        count += 1;
     }
     s.len()
 }

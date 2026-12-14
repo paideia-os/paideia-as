@@ -34,6 +34,7 @@ use crate::EnumRegistry;
 /// - `enum_registry`: The enum registry for enum type lookup
 ///
 /// Returns the interned TypeId of Type::Fn, or None if the lambda cannot be processed.
+#[allow(clippy::too_many_arguments)] // three interners and two registries; no shared lowering context exists yet
 pub fn derive_fn_sig_from_lambda(
     ast: &AstArena,
     source_map: &SourceMap,
@@ -141,6 +142,7 @@ pub fn derive_fn_sig_from_lambda(
 /// - `enum_registry`: The enum registry for enum type lookup
 ///
 /// Returns the interned TypeId of Type::Fn, or None if derivation fails.
+#[allow(clippy::too_many_arguments)] // three interners and two registries; no shared lowering context exists yet
 pub fn derive_fn_sig_from_source_binding(
     ast: &AstArena,
     source_map: &SourceMap,
@@ -159,12 +161,8 @@ pub fn derive_fn_sig_from_source_binding(
         } else {
             None
         }
-    } else if let Some(stmt_data) = ast.stmt_data(source_let_ast_id) {
-        if let StmtData::Let { ty: Some(t), .. } = stmt_data {
-            Some(*t)
-        } else {
-            None
-        }
+    } else if let Some(StmtData::Let { ty: Some(t), .. }) = ast.stmt_data(source_let_ast_id) {
+        Some(*t)
     } else {
         None
     };

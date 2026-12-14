@@ -4,7 +4,7 @@
 //!
 //! - `0..10`             — Range pattern (exclusive).
 //! - `a | b`             — Or-pattern (already worked; pinned here so a
-//!                         reshuffle doesn't regress it).
+//!   reshuffle doesn't regress it).
 //! - `a | b | c`         — Or-pattern with 3 alternatives.
 //! - `&x`                — Reference pattern.
 //! - `[a, b, c]`         — Slice pattern without rest.

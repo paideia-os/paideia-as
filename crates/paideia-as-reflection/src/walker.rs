@@ -78,20 +78,19 @@ pub fn walk_syntax<W: SyntaxWalker>(
 ) -> Vec<paideia_as_ast::NodeId> {
     let mut replacements = Vec::new();
     let root_syn = Syntax::from_node(arena, root);
-    walk_one(walker, arena, &root_syn, &mut replacements);
+    walk_one(walker, &root_syn, &mut replacements);
     replacements
 }
 
 fn walk_one<W: SyntaxWalker>(
     walker: &mut W,
-    arena: &AstArena,
     node: &Syntax<'_>,
     replacements: &mut Vec<paideia_as_ast::NodeId>,
 ) {
     match walker.visit_node(node) {
         WalkAction::Descend => {
             for child in node.children() {
-                walk_one(walker, arena, &child, replacements);
+                walk_one(walker, &child, replacements);
             }
             walker.exit_node(node);
         }

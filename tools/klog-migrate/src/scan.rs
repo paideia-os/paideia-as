@@ -110,7 +110,7 @@ fn scan_tokens(source: &str, tokens: &[Token]) -> Vec<Match> {
     let mut i = 0;
     while i < tokens.len() {
         if let Some((m, consumed)) = try_match_at(source, tokens, i) {
-            debug_assert!(consumed >= 10 && consumed <= 12);
+            debug_assert!((10..=12).contains(&consumed));
             out.push(m);
             i += consumed;
         } else {

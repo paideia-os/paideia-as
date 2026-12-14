@@ -6,6 +6,7 @@
 //! - `mov [rip+counter], rdi` (7 bytes: 48 89 3d NN NN NN NN) — write RDI to data-section counter
 //! - `mov rax, rdi` (3 bytes: 48 89 c8) — return v
 //! - `ret` (1 byte: c3)
+//!
 //! Total: 11 bytes
 //!
 //! Expected relocation:

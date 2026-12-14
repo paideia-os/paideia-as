@@ -356,7 +356,7 @@ mod tests {
         // accidental change to FX_MULT / FX_ROTATE breaks a test rather
         // than silently reshuffling downstream ids.
         assert_eq!(fx_hash(b""), 0);
-        assert_eq!(fx_hash(b"a"), ((b'a' as u64)).wrapping_mul(FX_MULT));
+        assert_eq!(fx_hash(b"a"), (b'a' as u64).wrapping_mul(FX_MULT));
     }
 
     #[test]

@@ -620,7 +620,7 @@ impl EmitWalker {
                         }
 
                         // If else branch exists, emit jmp to end_label
-                        if else_id.is_some() {
+                        if let Some(else_id) = else_id {
                             let jmp_id =
                                 IrNodeId::new(child_id.get() * 3 + 2).expect("branch jmp instr id");
                             let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
@@ -644,12 +644,12 @@ impl EmitWalker {
                             self.state.register_label(else_label);
 
                             // Emit else_body: recursively process children without emitting ret.
-                            if let Some(else_node) = arena.get(else_id.unwrap()) {
+                            if let Some(else_node) = arena.get(else_id) {
                                 match else_node.kind {
                                     IrKind::Action => {
                                         // Else body is an Action block: emit its children recursively
                                         // (without the final ret from emit_block_body).
-                                        self.emit_block_body_arm(else_id.unwrap(), arena, typer);
+                                        self.emit_block_body_arm(else_id, arena, typer);
                                     }
                                     _ => {
                                         // Single expression in else arm: emit it directly.

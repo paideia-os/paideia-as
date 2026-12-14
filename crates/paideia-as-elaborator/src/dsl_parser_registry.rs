@@ -185,7 +185,7 @@ impl DslParserRegistry {
                         registry.insert(dsl_name, prior);
                     }
                 }
-                Err(d) => diags.push(d),
+                Err(d) => diags.push(*d),
             }
         }
 
@@ -273,13 +273,13 @@ fn resolve_lambda(
     arena: &AstArena,
     let_id: NodeId,
     dsl_name: &str,
-) -> Result<DslParserEntry, Diagnostic> {
+) -> Result<DslParserEntry, Box<Diagnostic>> {
     let value_id = match arena.item_data(let_id) {
         Some(ItemData::Let { value, .. }) => *value,
         _ => {
             // Should not happen — item_dsl_parser is keyed by Let ids —
             // but we surface a helpful diagnostic instead of panicking.
-            return Err(
+            return Err(Box::new(
                 Diagnostic::error(m_code(M_DSL_PARSER_NOT_LAMBDA))
                     .message(format!(
                         "@dsl_parser(\"{}\") is only valid on a `pub let` binding",
@@ -287,14 +287,14 @@ fn resolve_lambda(
                     ))
                     .with_span(node_span(arena, let_id))
                     .finish(),
-            );
+            ));
         }
     };
 
     let (params, body) = match arena.expr_data(value_id) {
         Some(ExprData::Lambda { params, body, .. }) => (params.clone(), *body),
         _ => {
-            return Err(
+            return Err(Box::new(
                 Diagnostic::error(m_code(M_DSL_PARSER_NOT_LAMBDA))
                     .message(format!(
                         "@dsl_parser(\"{}\") requires a lambda value (Syntax -> Syntax); \
@@ -303,12 +303,12 @@ fn resolve_lambda(
                     ))
                     .with_span(node_span(arena, value_id))
                     .finish(),
-            );
+            ));
         }
     };
 
     if params.len() != 1 {
-        return Err(
+        return Err(Box::new(
             Diagnostic::error(m_code(M_DSL_PARSER_BAD_ARITY))
                 .message(format!(
                     "@dsl_parser(\"{}\") lambda must take exactly one Syntax argument, \
@@ -318,7 +318,7 @@ fn resolve_lambda(
                 ))
                 .with_span(node_span(arena, value_id))
                 .finish(),
-        );
+        ));
     }
 
     // Extract the parameter name (from the PatternData::Ident's inner

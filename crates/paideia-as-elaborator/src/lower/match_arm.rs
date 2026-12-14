@@ -20,6 +20,7 @@ use super::pattern_data::lower_pattern_data;
 use super::text_extract::{build_binding_type_map, extract_source_text_for_record_cons};
 
 /// Phase 7 m9-009 (#1081/#1082): Populate MatchArmMeta side-table for match arms.
+#[allow(clippy::too_many_arguments)] // per-node lowering inputs; no shared lowering context exists yet
 pub(super) fn populate_match_arm_meta(
     ast: &AstArena,
     ir: &mut IrArena,
@@ -233,18 +234,7 @@ pub(super) fn populate_match_arm_meta(
                     if let Some(paideia_as_ast::PatternData::Or { alternatives }) =
                         ast.pattern_data(actual_pattern_id)
                     {
-                        classify_or_alts(
-                            alternatives,
-                            ast,
-                            source_map,
-                            variants,
-                            enum_registry,
-                            struct_registry,
-                            payload_map,
-                            type_id,
-                            &mut arm_meta,
-                            sink,
-                        );
+                        classify_or_alts(alternatives, ast, source_map, variants, &mut arm_meta);
                     }
                 }
                 NodeKind::PatStruct => {
@@ -303,24 +293,15 @@ pub(super) fn populate_match_arm_meta(
 /// Classify or-pattern alternatives for a match arm.
 ///
 /// Issue #1001: Handles or-patterns by iterating through each alternative and
-/// classifying via the same rules as singleton patterns. Asserts homogeneity:
-/// all alternatives must be the same kind (all Literal or all EnumVariant).
-///
-/// Diagnostics: emits T0574 on disagreement or when nested-pattern-binding is present.
+/// classifying via the same rules as singleton patterns. A mixed-kind arm
+/// (Literal and EnumVariant) gets no `int_pattern_value` / `variant_index`;
+/// no diagnostic is emitted here.
 fn classify_or_alts(
     alternatives: &[paideia_as_ast::NodeId],
     ast: &paideia_as_ast::AstArena,
     source_map: &paideia_as_diagnostics::SourceMap,
     variants: &[(String, Vec<paideia_as_ast::NodeId>)],
-    _enum_registry: &crate::EnumRegistry,
-    _struct_registry: &crate::StructRegistry,
-    _payload_map: &std::collections::HashMap<
-        (paideia_as_ir::enum_layout::EnumTypeId, u32),
-        Option<paideia_as_ir::record_layout::RecordTypeId>,
-    >,
-    _type_id: paideia_as_ir::enum_layout::EnumTypeId,
     arm_meta: &mut paideia_as_ir::MatchArmMeta,
-    _sink: &mut dyn DiagnosticSink,
 ) {
     if alternatives.is_empty() {
         return;

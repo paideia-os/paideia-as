@@ -22,33 +22,25 @@ use crate::instruction::InstrMode;
 pub struct PeepholePass;
 
 /// The nine canonical peephole rewrites.
-///
-/// 1. `RemoveNopMov` — `mov r, r` → eliminate.
-/// 2. `SimplifyZeroAdd` — `add r, 0` → eliminate.
-/// 3. `SimplifyZeroSub` — `sub r, 0` → eliminate.
-/// 4. `StrengthReduceMul` — `imul r, r, imm_pow2` → `shl r, log2(imm)`
-///    (v0.36.47, #1517).
-/// 5. `StrengthReduceDiv` — `div r_pow2` (with prior `mov r_pow2, imm`)
-///    → `shr rax, log2(imm)`. Deferred to B3-004-b — needs data-flow
-///    across the div triple `mov r,imm; xor rdx,rdx; div r`.
-/// 6. `FuseLoadStore` — `mov r, [m]; mov [m], r` → eliminate.
-/// 7. `CollapseJumpToNext` — `jmp L` where L labels the next
-///    instruction → eliminate. Deferred to B3-004-b — needs a
-///    label→instruction-position side table the peephole doesn't own.
-/// 8. `CombinePushPop` — `push X; pop X` → eliminate;
-///    `push X; pop Y` → `mov Y, X` (v0.36.47, #1517).
-/// 9. `CompareToTest` — `cmp r, 0; jcc(Eq|Ne|Zero|NonZero)` →
-///    `test r, r; jcc …`.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum PeepholeRewrite {
+    /// `mov r, r` → eliminate.
     RemoveNopMov,
+    /// `add r, 0` → eliminate.
     SimplifyZeroAdd,
+    /// `sub r, 0` → eliminate.
     SimplifyZeroSub,
+    /// `imul r, r, imm_pow2` → `shl r, log2(imm)`.
     StrengthReduceMul,
+    /// `div r_pow2` → `shr rax, log2(imm)`; deferred: needs data-flow across `mov r,imm; xor rdx,rdx; div r`.
     StrengthReduceDiv,
+    /// `mov r, [m]; mov [m], r` → eliminate.
     FuseLoadStore,
+    /// `jmp L` to the next instruction → eliminate; deferred: needs a label→position side table.
     CollapseJumpToNext,
+    /// `push X; pop X` → eliminate; `push X; pop Y` → `mov Y, X`.
     CombinePushPop,
+    /// `cmp r, 0; jcc(Eq|Ne|Zero|NonZero)` → `test r, r; jcc …`.
     CompareToTest,
 }
 
@@ -295,13 +287,12 @@ fn try_compare_to_test(
         return None;
     }
     match inst1.mnemonic {
-        Mnemonic::Jcc(cond) => match cond {
+        Mnemonic::Jcc(
             crate::instruction::Cond::Eq
             | crate::instruction::Cond::Ne
             | crate::instruction::Cond::Zero
-            | crate::instruction::Cond::NonZero => Some(Pending::ReplaceCmpWithTest { id: ids[0] }),
-            _ => None,
-        },
+            | crate::instruction::Cond::NonZero,
+        ) => Some(Pending::ReplaceCmpWithTest { id: ids[0] }),
         _ => None,
     }
 }

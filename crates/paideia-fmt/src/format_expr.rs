@@ -865,20 +865,8 @@ fn format_if(
     ]);
     match else_block {
         None => head,
-        Some(eb) => {
-            // Cuddle else-if when the else's child is another If.
-            let is_elif = ctx
-                .arena
-                .get(eb)
-                .map(|d| d.kind == NodeKind::ExprIf)
-                .unwrap_or(false);
-            let else_doc = format_child(ctx, eb);
-            if is_elif {
-                doc::concat(vec![head, doc::text(" else "), else_doc])
-            } else {
-                doc::concat(vec![head, doc::text(" else "), else_doc])
-            }
-        }
+        // `else if` cuddles the same way as `else { … }`.
+        Some(eb) => doc::concat(vec![head, doc::text(" else "), format_child(ctx, eb)]),
     }
 }
 

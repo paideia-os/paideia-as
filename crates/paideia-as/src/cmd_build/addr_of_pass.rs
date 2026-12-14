@@ -30,9 +30,13 @@ use paideia_as_types::{CapSetInterner, Subst, TypeInterner};
 use super::addr_of;
 use super::addr_of::extract_var_name_from_operand;
 
+/// `(let_id, borrow_node, target_name, record_field)`; `record_field` is `(rc_ir_id, field_idx0)` (#1074).
+type AddrOfEntry = (IrNodeId, IrNodeId, String, Option<(IrNodeId, usize)>);
+
 /// PA-R17-003 / #988 / #1310 / #1074: address-of pre-emit + T0535 checks.
 ///
 /// This is a no-op when `lowering.ir.is_empty()`.
+#[allow(clippy::too_many_arguments)] // three interners and two registries; no shared build context exists yet
 pub(super) fn run_addr_of_pass(
     arena: &AstArena,
     source_map: &SourceMap,
@@ -95,7 +99,7 @@ pub(super) fn run_addr_of_pass(
     // Collect all address-of entries first to avoid borrow issues.
     // Also collect let_id for T0535 checking.
     // #1074: Extended to track record-field context: Option<(rc_ir_id, field_idx0)>
-    let mut addr_of_entries: Vec<(IrNodeId, IrNodeId, String, Option<(IrNodeId, usize)>)> = Vec::new();
+    let mut addr_of_entries: Vec<AddrOfEntry> = Vec::new();
 
     // #1310: ArrayLit elements with Borrow (`&sym`) children — a table of symbol
     // addresses such as `pub let _klog_files : [u64; 205] = [&name_file_0, ...]`.

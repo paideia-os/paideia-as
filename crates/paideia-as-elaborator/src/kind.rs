@@ -18,6 +18,7 @@ use paideia_as_types::{Type, TypeId, TypeInterner};
 /// - **Borrowed references** (`Type::Ref { .. }`): depends on mutability.
 ///   - `&T` (immutable borrow): `Affine` — at-most-once usage within borrow scope.
 ///   - `&mut T` (mutable borrow): `Linear` — exactly-once usage (exclusive access).
+///
 ///   The pointee's class and lifetime are ignored for the borrow kind classification
 ///   (they affect scope and aliasing rules, threaded by m6 borrow checker).
 ///

@@ -15,6 +15,7 @@
 //!   * BP-escape (base = rbp, disp = 0 forces disp8=0)
 //!   * REX.R/REX.B combinations
 //!   * SIB with index + scale
+//!
 //! iced-x86 round-trip tests confirm the produced bytes decode back to the
 //! intended (mnemonic, operands).
 

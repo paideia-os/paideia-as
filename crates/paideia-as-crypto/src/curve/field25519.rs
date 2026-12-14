@@ -29,9 +29,9 @@
 pub struct FieldElement(pub [u64; 5]);
 
 /// Low limb of `2^52 - 38` — used as `+ 2*p` counterweight in subtraction.
-const P_TIMES_2_LOW: u64 = 0x_f_ffff_ffff_ffda;
+const P_TIMES_2_LOW: u64 = 0xf_ffff_ffff_ffda;
 /// Middle/high limb of `2^52 - 2` — used as `+ 2*p` counterweight in subtraction.
-const P_TIMES_2_HIGH: u64 = 0x_f_ffff_ffff_fffe;
+const P_TIMES_2_HIGH: u64 = 0xf_ffff_ffff_fffe;
 
 /// Mask keeping the low 51 bits of a limb.
 const LOW_51: u64 = (1u64 << 51) - 1;

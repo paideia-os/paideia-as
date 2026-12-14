@@ -33,6 +33,7 @@ use crate::EnumRegistry;
 /// - `enum_registry`: The enum registry for enum type lookup
 ///
 /// Returns the interned TypeId, or diagnostics on error.
+#[allow(clippy::too_many_arguments)] // three interners and two registries; no shared lowering context exists yet
 pub fn lower_type_ast(
     ast: &AstArena,
     source_map: &SourceMap,

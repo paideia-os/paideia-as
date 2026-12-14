@@ -165,7 +165,7 @@ pub fn render_diagnostic(diag: &TypeDiagnostic) -> String {
 ///
 /// # Errors
 ///
-/// Returns a [`TypeDiagnostic`] whose `error` field is whatever
+/// Returns a boxed [`TypeDiagnostic`] whose `error` field is whatever
 /// [`infer`] surfaced (an `UnboundVar` or a wrapped `UnifyError`), and
 /// whose `span` / `context` fields are as supplied by the caller.
 pub fn infer_with_diagnostic(
@@ -174,11 +174,13 @@ pub fn infer_with_diagnostic(
     fresh: &mut FreshVarGen,
     span: Option<TypeSpan>,
     context: impl Into<String>,
-) -> Result<(Substitution, MonoType), TypeDiagnostic> {
+) -> Result<(Substitution, MonoType), Box<TypeDiagnostic>> {
     let context = context.into();
-    infer(env, expr, fresh).map_err(|err| TypeDiagnostic {
-        error: err,
-        span,
-        context,
+    infer(env, expr, fresh).map_err(|err| {
+        Box::new(TypeDiagnostic {
+            error: err,
+            span,
+            context,
+        })
     })
 }

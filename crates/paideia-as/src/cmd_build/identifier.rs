@@ -66,10 +66,10 @@ pub(super) fn parse_integer_literal(text: &str) -> Result<i64, ()> {
     }
 
     // Handle negative numbers
-    let (is_negative, text) = if text.starts_with('-') {
-        (true, &text[1..])
-    } else if text.starts_with('+') {
-        (false, &text[1..])
+    let (is_negative, text) = if let Some(rest) = text.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = text.strip_prefix('+') {
+        (false, rest)
     } else {
         (false, text)
     };

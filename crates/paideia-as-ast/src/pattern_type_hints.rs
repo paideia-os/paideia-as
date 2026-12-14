@@ -52,7 +52,6 @@ impl PatternTypeHints {
     }
 
     /// Iterate over (pattern, type) pairs.
-    #[must_use]
     pub fn iter(&self) -> impl Iterator<Item = (NodeId, NodeId)> + '_ {
         self.entries.iter().map(|(k, v)| (*k, *v))
     }

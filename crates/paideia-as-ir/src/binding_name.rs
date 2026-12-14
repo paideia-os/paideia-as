@@ -57,7 +57,6 @@ impl BindingNameTable {
     }
 
     /// Iterate over all entries (node_id, name).
-    #[must_use]
     pub fn iter(&self) -> impl Iterator<Item = (&IrNodeId, &String)> {
         self.entries.iter()
     }

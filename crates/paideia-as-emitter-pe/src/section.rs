@@ -812,8 +812,8 @@ mod tests {
         assert_eq!(content.len(), 9); // 1 + 7 padding + 1
         assert_eq!(content[0], 0x01);
         assert_eq!(content[8], 0x02);
-        for i in 1..8 {
-            assert_eq!(content[i], 0);
+        for &b in &content[1..8] {
+            assert_eq!(b, 0);
         }
     }
 

@@ -214,8 +214,10 @@ impl TestRunner {
     /// Per-function isolation gates on the runtime evaluator (deferred
     /// to v0.34+).
     pub fn run(&self, explicit_paths: &[PathBuf], entries: &[TestEntry]) -> RunOutcome {
-        let mut summary = TestSummary::default();
-        summary.discovered = entries.len();
+        let mut summary = TestSummary {
+            discovered: entries.len(),
+            ..Default::default()
+        };
 
         // Union of unique source paths: (a) files the user asked about
         // by name, (b) files we discovered `#[test]` in.
@@ -237,7 +239,7 @@ impl TestRunner {
                     // File parsed + elaborated clean; every entry from
                     // this file passes.
                     for e in entries {
-                        if PathBuf::from(&e.source_path) == *path {
+                        if std::path::Path::new(&e.source_path) == path.as_path() {
                             summary.passed += 1;
                         }
                     }
@@ -245,7 +247,7 @@ impl TestRunner {
                 Err(messages) => {
                     let entries_in_file = entries
                         .iter()
-                        .filter(|e| PathBuf::from(&e.source_path) == *path)
+                        .filter(|e| std::path::Path::new(&e.source_path) == path.as_path())
                         .count();
                     summary.failed += entries_in_file;
                     failed_files.push(FailedFile {
@@ -510,7 +512,7 @@ mod tests {
     fn nonexistent_path_fails_with_diagnostic() {
         let runner = TestRunner::new();
         let missing = PathBuf::from("/tmp/paideia_as_test_does_not_exist_v033.pdx");
-        let result = runner.discover(&[missing.clone()]);
+        let result = runner.discover(std::slice::from_ref(&missing));
         assert!(result.is_err(), "expected Err for nonexistent path");
         match result.unwrap_err() {
             TestError::Io { path, message } => {
@@ -535,10 +537,10 @@ mod tests {
         let garbage = write_fixture(temp_dir.path(), "garbage.pdx", "let let let\n");
 
         let runner = TestRunner::new();
-        let entries = runner.discover(&[garbage.clone()]).expect("discover ok");
+        let entries = runner.discover(std::slice::from_ref(&garbage)).expect("discover ok");
         assert!(entries.is_empty(), "no #[test] in garbage");
 
-        let outcome = runner.run(&[garbage.clone()], &entries);
+        let outcome = runner.run(std::slice::from_ref(&garbage), &entries);
         assert!(
             !outcome.failed_files.is_empty(),
             "garbage file should show up in failed_files"
@@ -572,7 +574,7 @@ let not_a_test = 3
         let path = write_fixture(temp_dir.path(), "has_tests.pdx", content);
 
         let runner = TestRunner::new();
-        let entries = runner.discover(&[path.clone()]).expect("discover ok");
+        let entries = runner.discover(std::slice::from_ref(&path)).expect("discover ok");
         assert_eq!(entries.len(), 2, "expected two real #[test] entries");
         let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert!(names.contains(&"test_addition"), "names={:?}", names);
@@ -593,10 +595,10 @@ let not_a_test = 3
         let path = write_fixture(temp_dir.path(), "clean.pdx", content);
 
         let runner = TestRunner::new();
-        let entries = runner.discover(&[path.clone()]).expect("discover ok");
+        let entries = runner.discover(std::slice::from_ref(&path)).expect("discover ok");
         assert!(entries.is_empty(), "expected zero entries: got {:?}", entries);
 
-        let outcome = runner.run(&[path.clone()], &entries);
+        let outcome = runner.run(std::slice::from_ref(&path), &entries);
         assert!(
             outcome.failed_files.is_empty(),
             "clean file should not appear in failed_files: {:?}",
@@ -617,7 +619,7 @@ let not_a_test = 3
         let path = write_fixture(temp_dir.path(), "string.pdx", content);
 
         let runner = TestRunner::new();
-        let entries = runner.discover(&[path.clone()]).expect("discover ok");
+        let entries = runner.discover(std::slice::from_ref(&path)).expect("discover ok");
         assert!(
             entries.is_empty(),
             "#[test] inside a string literal should not be discovered: {:?}",

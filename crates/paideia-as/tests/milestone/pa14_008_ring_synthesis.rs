@@ -83,14 +83,8 @@ fn ring_synthesis_produces_four_symbols_in_correct_sections() {
     let rodata_idx = rodata_section.index();
 
     // Helper to find a symbol by name
-    let find_symbol = |name: &str| {
-        for symbol in file.symbols() {
-            if symbol.name().unwrap_or("") == name {
-                return Some(symbol);
-            }
-        }
-        None
-    };
+    let find_symbol =
+        |name: &str| file.symbols().find(|symbol| symbol.name().unwrap_or("") == name);
 
     // 1. Verify rx_ring_slots exists in .bss, size=2048, align=64
     let slots_sym = find_symbol("rx_ring_slots").expect("rx_ring_slots symbol should exist");

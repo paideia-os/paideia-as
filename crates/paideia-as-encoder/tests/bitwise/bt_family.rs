@@ -8,6 +8,7 @@
 //! - bts: 0F AB /r
 //! - btr: 0F B3 /r
 //! - btc: 0F BB /r
+//!
 //! REX.W prefix (0x48) for W64; no prefix for W32.
 //! ModR/M for register-register: 0xC0 | (index<<3) | bitmap
 //! ModR/M for memory: emit_mem_base_disp layout applies.

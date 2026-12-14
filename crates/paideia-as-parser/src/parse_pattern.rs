@@ -198,20 +198,20 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     /// Return true when the current token starts a pattern primary. Used by
     /// range parsing to decide whether an endpoint is present.
     fn can_start_pattern_primary(&self) -> bool {
-        match self.peek().map(|t| t.kind) {
+        matches!(
+            self.peek().map(|t| t.kind),
             Some(
                 TokenKind::LParen
-                | TokenKind::LBracket
-                | TokenKind::Amp
-                | TokenKind::Ident
-                | TokenKind::IntLit
-                | TokenKind::StringLit
-                | TokenKind::CharLit
-                | TokenKind::ByteLit
-                | TokenKind::ByteStringLit,
-            ) => true,
-            _ => false,
-        }
+                    | TokenKind::LBracket
+                    | TokenKind::Amp
+                    | TokenKind::Ident
+                    | TokenKind::IntLit
+                    | TokenKind::StringLit
+                    | TokenKind::CharLit
+                    | TokenKind::ByteLit
+                    | TokenKind::ByteStringLit,
+            )
+        )
     }
 
     /// Parse a primary pattern (not or/binding/range).

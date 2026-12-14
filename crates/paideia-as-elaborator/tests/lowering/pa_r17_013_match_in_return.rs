@@ -88,12 +88,12 @@ fn match_returning_literal_u32_writes_rax() {
     assert!(!result.ast_to_ir.is_empty(), "IR mapping should not be empty");
 }
 
-/// NOTE: EnumCons tests moved to IR level in emit_walker_tests.rs.
-///
-/// AST lowering does not produce EnumCons nodes (issue #1048), so AST-level
-/// integration tests cannot exercise the enum-derivation codepath. Use
-/// `match_returning_small_enum_writes_rax_rdx_ir_level` in emit_walker_tests.rs
-/// for real synthesized IR tests of EnumCons emission.
+// NOTE: EnumCons tests moved to IR level in emit_walker_tests.rs.
+//
+// AST lowering does not produce EnumCons nodes (issue #1048), so AST-level
+// integration tests cannot exercise the enum-derivation codepath. Use
+// `match_returning_small_enum_writes_rax_rdx_ir_level` in emit_walker_tests.rs
+// for real synthesized IR tests of EnumCons emission.
 
 /// Test 3: match 2 arms dispatch and ret ordering
 #[test]
@@ -318,12 +318,12 @@ fn nested_match_arm_body_is_match() {
     assert!(!result.ast_to_ir.is_empty(), "IR should be created with nested matches");
 }
 
-/// NOTE: EnumCons tests moved to IR level in emit_walker_tests.rs.
-///
-/// AST lowering does not produce EnumCons nodes (issue #1048), so AST-level
-/// integration tests cannot exercise the enum-derivation codepath. Use
-/// `match_returning_large_enum_writes_rdi_slot_ir_level` in emit_walker_tests.rs
-/// for real synthesized IR tests of EnumCons emission.
+// NOTE: EnumCons tests moved to IR level in emit_walker_tests.rs.
+//
+// AST lowering does not produce EnumCons nodes (issue #1048), so AST-level
+// integration tests cannot exercise the enum-derivation codepath. Use
+// `match_returning_large_enum_writes_rdi_slot_ir_level` in emit_walker_tests.rs
+// for real synthesized IR tests of EnumCons emission.
 
 /// Test 8: pure fn match no T0532 regression
 #[test]

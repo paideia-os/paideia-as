@@ -20,7 +20,7 @@
 //!    is either:
 //!    a. An inline anonymous record `TypeData::Record { fields }`, or
 //!    b. A named struct `TypeData::Name { name, args: [] }` present in
-//!       the `StructRegistry`.
+//!    the `StructRegistry`.
 //!
 //! …the pass computes a byte-exact `RecordLayout` using the same
 //! natural-alignment rules as

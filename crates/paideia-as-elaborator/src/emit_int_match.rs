@@ -32,7 +32,6 @@ impl EmitWalker {
         arena: &IrArena,
     ) {
         // #1210 contract: integer match never writes RDX; #1213 pair bindings remain intact
-        debug_assert!(true, "integer match never writes RDX");
 
         let scrutinee_node = match arena.get(scrutinee_id) {
             Some(n) => n,

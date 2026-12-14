@@ -73,4 +73,4 @@ pub use diag::{
 };
 pub use mnemonic_table::resolve_mnemonic;
 pub use operand::{parse_operand_from_ast, OperandError};
-pub use walker::UnsafeWalker;
+pub use walker::{UnsafeWalkOutput, UnsafeWalker};

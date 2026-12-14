@@ -20,9 +20,11 @@ use crate::common::harness::run_build;
 ///   - f3 (8 bytes): `48 89 3d 00 00 00 00 c3` (mov rdi, [rip+0]; ret)
 ///   - g3 (8 bytes): `48 89 35 00 00 00 00 c3` (mov rsi, [rip+0]; ret)
 ///   - Total: exactly 16 bytes
+///
 /// Symbols:
 ///   - f3: st_value=0, st_size=8
 ///   - g3: st_value=8, st_size=8
+///
 /// Relocations:
 ///   - Two entries in .rela.text: r_offset ∈ {3, 11}, both < 16
 ///   - Both types R_X86_64_PC32

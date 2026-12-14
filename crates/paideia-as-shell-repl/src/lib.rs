@@ -6,7 +6,7 @@
 //! (a pipeline, a `datalog { … }` block, a lambda, whatever). This
 //! crate owns the four-stage pipeline that a turn walks — parse,
 //! typecheck, elaborate, execute — plus the `ReplState` (turn counter
-//! + persistent [`SessionEdb`](paideia_as_shell_datalog::SessionEdb))
+//! and persistent [`SessionEdb`](paideia_as_shell_datalog::SessionEdb))
 //! that outlives the individual turn.
 //!
 //! R229.M1 lands the skeleton only: parse is real (calls into

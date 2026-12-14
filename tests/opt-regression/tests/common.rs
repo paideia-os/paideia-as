@@ -20,6 +20,7 @@ pub fn create_test_arena() -> (IrArena, IrNodeId) {
 }
 
 /// Insert a single instruction into the arena at the given node ID.
+#[allow(dead_code)] // shared by several test binaries; not every one calls it
 pub fn insert_instruction(
     arena: &mut IrArena,
     node_id: IrNodeId,
@@ -42,6 +43,7 @@ pub fn insert_instruction(
 }
 
 /// Create a load node and insert it with instruction payload.
+#[allow(dead_code)] // shared by several test binaries; not every one calls it
 pub fn create_instruction_node(
     arena: &mut IrArena,
     mnemonic: Mnemonic,

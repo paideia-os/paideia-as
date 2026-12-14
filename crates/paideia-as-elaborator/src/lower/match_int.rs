@@ -48,11 +48,7 @@ fn parse_integer_suffix(text: &str) -> Option<(IntWidth, bool)> {
 fn extract_integer_type_suffix(text: &str) -> Option<(IntWidth, bool)> {
     // Strip leading 0x/0o/0b if present to handle different bases
     let mut candidate = text;
-    if candidate.starts_with("0x") || candidate.starts_with("0X") {
-        candidate = &candidate[2..];
-    } else if candidate.starts_with("0o") || candidate.starts_with("0O") {
-        candidate = &candidate[2..];
-    } else if candidate.starts_with("0b") || candidate.starts_with("0B") {
+    if ["0x", "0X", "0o", "0O", "0b", "0B"].iter().any(|p| candidate.starts_with(p)) {
         candidate = &candidate[2..];
     }
 
@@ -163,7 +159,6 @@ fn classify_match_integer(
             NodeKind::PatLiteral => {
                 // Integer pattern: extract value and store in arm metadata
                 // Extract literal text from source, strip type suffix, and parse
-                let pattern_node = pattern_node;
                 let span = pattern_node.span;
                 let file_id = span.file();
                 let source = source_map.content(file_id);
@@ -186,8 +181,10 @@ fn classify_match_integer(
                         if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                             meta.int_pattern_value = Some(value);
                         } else {
-                            let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                            meta.int_pattern_value = Some(value);
+                            let meta = paideia_as_ir::MatchArmMeta {
+                                int_pattern_value: Some(value),
+                                ..Default::default()
+                            };
                             ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                         }
                     }
@@ -198,8 +195,10 @@ fn classify_match_integer(
                 if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                     meta.is_default = true;
                 } else {
-                    let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                    meta.is_default = true;
+                    let meta = paideia_as_ir::MatchArmMeta {
+                        is_default: true,
+                        ..Default::default()
+                    };
                     ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                 }
                 default_arm_count += 1;
@@ -212,8 +211,10 @@ fn classify_match_integer(
                         if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                             meta.is_default = true;
                         } else {
-                            let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                            meta.is_default = true;
+                            let meta = paideia_as_ir::MatchArmMeta {
+                                is_default: true,
+                                ..Default::default()
+                            };
                             ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                         }
                         default_arm_count += 1;
@@ -272,8 +273,10 @@ fn classify_match_integer(
                                 meta.int_pattern_value = Some(or_alt_values[0]);
                             }
                         } else {
-                            let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                            meta.alt_int_values = or_alt_values.clone();
+                            let mut meta = paideia_as_ir::MatchArmMeta {
+                                alt_int_values: or_alt_values.clone(),
+                                ..Default::default()
+                            };
                             if !or_alt_values.is_empty() {
                                 meta.int_pattern_value = Some(or_alt_values[0]);
                             }
@@ -295,8 +298,10 @@ fn classify_match_integer(
                         if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                             meta.outer_binder = Some(bn);
                         } else {
-                            let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                            meta.outer_binder = Some(bn);
+                            let meta = paideia_as_ir::MatchArmMeta {
+                                outer_binder: Some(bn),
+                                ..Default::default()
+                            };
                             ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                         }
                     }
@@ -333,8 +338,10 @@ fn classify_match_integer(
                                 if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                                     meta.int_pattern_value = Some(value);
                                 } else {
-                                    let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                                    meta.int_pattern_value = Some(value);
+                                    let meta = paideia_as_ir::MatchArmMeta {
+                                        int_pattern_value: Some(value),
+                                        ..Default::default()
+                                    };
                                     ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                                 }
                             } else {
@@ -384,8 +391,10 @@ fn classify_match_integer(
                                             meta.int_pattern_value = Some(or_alt_values[0]);
                                         }
                                     } else {
-                                        let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                                        meta.alt_int_values = or_alt_values.clone();
+                                        let mut meta = paideia_as_ir::MatchArmMeta {
+                                            alt_int_values: or_alt_values.clone(),
+                                            ..Default::default()
+                                        };
                                         if !or_alt_values.is_empty() {
                                             meta.int_pattern_value = Some(or_alt_values[0]);
                                         }
@@ -425,8 +434,10 @@ fn classify_match_integer(
                 if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                     meta.guard = Some(guard_ir_id);
                 } else {
-                    let mut meta: paideia_as_ir::MatchArmMeta = Default::default();
-                    meta.guard = Some(guard_ir_id);
+                    let meta = paideia_as_ir::MatchArmMeta {
+                        guard: Some(guard_ir_id),
+                        ..Default::default()
+                    };
                     ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                 }
             }

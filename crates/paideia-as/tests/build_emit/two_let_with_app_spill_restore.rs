@@ -81,11 +81,8 @@ fn two_let_with_app_spill_restore_push_before_second_call() {
     for i in 0..text.len().saturating_sub(1) {
         if text[i] == 0x51 {  // PUSH RCX
             // Look for CALL within the next ~20 bytes (reasonable distance)
-            for j in (i+1)..std::cmp::min(i + 20, text.len()) {
-                if text[j] == 0xe8 {  // CALL
-                    found_push_before_call = true;
-                    break;
-                }
+            if text[(i + 1)..std::cmp::min(i + 20, text.len())].contains(&0xe8) {  // CALL
+                found_push_before_call = true;
             }
             if found_push_before_call {
                 break;
@@ -112,11 +109,8 @@ fn two_let_with_app_spill_restore_pop_after_call() {
     for i in 0..text.len().saturating_sub(1) {
         if text[i] == 0xe8 {  // CALL
             // Look for POP within the next ~20 bytes
-            for j in (i+1)..std::cmp::min(i + 20, text.len()) {
-                if text[j] == 0x59 {  // POP RCX
-                    found_call_before_pop = true;
-                    break;
-                }
+            if text[(i + 1)..std::cmp::min(i + 20, text.len())].contains(&0x59) {  // POP RCX
+                found_call_before_pop = true;
             }
             if found_call_before_pop {
                 break;

@@ -309,7 +309,6 @@ impl SymbolTable {
     }
 
     /// Iterate over all symbols in insertion order.
-    #[must_use]
     pub fn iter(&self) -> impl Iterator<Item = &Symbol> + '_ {
         self.symbols.iter()
     }

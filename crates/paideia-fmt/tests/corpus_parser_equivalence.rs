@@ -89,6 +89,7 @@ enum EquivReport {
     /// AST structurally.
     Equal {
         /// File that was checked.
+        #[allow(dead_code)] // read only through Debug in failure messages
         path: PathBuf,
     },
     /// Source parsed, but `format(src)` ⇒ parse failure. This is the
@@ -122,6 +123,7 @@ enum EquivReport {
     /// (the parser's own reject-corpus tests handle these files).
     Skipped {
         /// File that was skipped.
+        #[allow(dead_code)] // read only through Debug in failure messages
         path: PathBuf,
     },
 }

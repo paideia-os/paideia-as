@@ -426,9 +426,9 @@ fn vtd_qi_smoke_covers_every_architected_type() {
         );
         seen[ty] = true;
     }
-    for ty in 1usize..=8 {
+    for (ty, &present) in seen.iter().enumerate().skip(1) {
         assert!(
-            seen[ty],
+            present,
             "no descriptor of VT-d type {ty} in the emitted bank"
         );
     }

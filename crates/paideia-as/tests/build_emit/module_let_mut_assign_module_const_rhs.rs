@@ -13,6 +13,7 @@
 //! - `mov rax, [rip+BUDGET_DEFAULT]` (7 bytes: 48 8b 05 ?? ?? ?? ??) — load constant into RAX
 //! - `mov [rip+current_budget], rax` (7 bytes: 48 89 05 ?? ?? ?? ??) — store RAX to let-mut
 //! - `ret` (1 byte: c3)
+//!
 //! Total: 15 bytes
 
 use object::{Object, ObjectSection, ObjectSymbol, RelocationKind, RelocationTarget};

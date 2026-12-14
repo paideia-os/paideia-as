@@ -1124,6 +1124,7 @@ impl EmitWalker {
     ///   2. Re-widening from the low `field_size` bytes with a
     ///      second `movsx`/`movsxd`, which discards the stale upper
     ///      bits and re-derives sign from the swapped low half.
+    ///
     /// i8 is a one-byte no-op (endianness meaningless); u8/u16/u32
     /// and u64/i64 use the pre-Wave-56 single-step recipe (the
     /// upper bits are already zero for the unsigned narrow forms

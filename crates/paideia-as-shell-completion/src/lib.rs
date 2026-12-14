@@ -803,9 +803,9 @@ fn sort_by_score_then_text(candidates: &mut [Candidate]) {
 /// Recognized shapes (`^` marks the cursor):
 ///
 /// * `Ident Dot ^`       — insertion at cursor, all fields of the
-///                          record named by the leading `Ident`.
+///   record named by the leading `Ident`.
 /// * `Ident Dot Ident^`  — overwrite the trailing `Ident`'s span,
-///                          filter fields by its text.
+///   filter fields by its text.
 ///
 /// The helper deliberately keeps its shape-recognition detached from
 /// the [`Context`] tag: `.` is a field-access glyph in `Pipeline` and

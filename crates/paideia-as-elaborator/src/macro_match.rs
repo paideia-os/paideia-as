@@ -334,8 +334,8 @@ pub enum StructuredMatch {
 /// Match `call_text` against a structured pattern-element list.
 ///
 /// `pattern_source` — the raw pattern source text (needed to recover
-/// literal / separator bytes from `Span`s). `call_span` — the call
-/// site's span, used for diagnostic anchoring.
+/// literal / separator bytes from `Span`s). `_call_span` — the call
+/// site's span; unused, since diagnostics anchor on the pattern's own spans.
 ///
 /// Algorithm (per rule):
 /// 1. Walk `elems` in order, maintaining a cursor into `call_text`.
@@ -364,7 +364,7 @@ pub fn match_structured(
     elems: &[MacroPatternElem],
     pattern_source: &str,
     call_text: &str,
-    call_span: Span,
+    _call_span: Span,
 ) -> StructuredMatch {
     let mut bindings: Vec<MatchBinding> = Vec::new();
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
@@ -376,7 +376,6 @@ pub fn match_structured(
         &mut cursor,
         &mut bindings,
         &mut diagnostics,
-        call_span,
     ) {
         MatchStatus::Ok => {
             // Consume trailing whitespace before deciding the call
@@ -448,18 +447,6 @@ fn resolve_span_text(source: &str, span: Span) -> &str {
     &source[start..end]
 }
 
-/// Peek whether the next non-whitespace char at `cursor` in
-/// `call_text` matches the trimmed `sep`. Does NOT advance.
-fn peek_separator(call_text: &str, cursor: usize, sep: &str) -> bool {
-    let sep_trim = sep.trim();
-    if sep_trim.is_empty() {
-        return true;
-    }
-    let mut c = cursor;
-    skip_ws(call_text, &mut c);
-    call_text[c..].starts_with(sep_trim)
-}
-
 fn consume_separator(call_text: &str, cursor: &mut usize, sep: &str) -> bool {
     let sep_trim = sep.trim();
     if sep_trim.is_empty() {
@@ -484,7 +471,6 @@ fn match_elems(
     cursor: &mut usize,
     out: &mut Vec<MatchBinding>,
     diags: &mut Vec<Diagnostic>,
-    call_span: Span,
 ) -> MatchStatus {
     for elem in elems {
         match elem {
@@ -553,7 +539,6 @@ fn match_elems(
                             cursor,
                             &mut iter_bindings,
                             &mut iter_diags,
-                            call_span,
                         ),
                         MatchStatus::Ok
                     );

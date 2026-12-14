@@ -196,9 +196,9 @@ pub fn build_struct_registry(
                                 .struct_field_attrs()
                                 .get(*field_name_id)
                                 .and_then(|attrs| {
-                                    attrs.iter().find_map(|a| match a {
-                                        FieldAttr::Endian(e) => Some(*e),
-                                    })
+                                    attrs.iter().map(|a| match a {
+                                        FieldAttr::Endian(e) => *e,
+                                    }).next()
                                 });
 
                             // Check if this is a function-pointer type

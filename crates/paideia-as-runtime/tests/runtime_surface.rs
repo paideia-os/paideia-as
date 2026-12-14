@@ -209,7 +209,6 @@ fn no_std_check() {
     let _id = IrNodeId::new(1).unwrap();
 
     // If this test compiles and runs, the no_std claim is validated.
-    assert!(true);
 }
 
 // ─── AC-lock canaries (v2 §4.2 cross-crate verification) ───────────

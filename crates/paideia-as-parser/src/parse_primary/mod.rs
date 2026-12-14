@@ -16,12 +16,12 @@
 //!
 //! - `literal.rs`   — placeholder / string / byte-string / self / break / continue
 //! - `path.rs`      — `parse_path_or_ident` (pub(crate); called from `modules.rs`,
-//!                    `parse_handler.rs`, `parse_type/type_kinds.rs`)
+//!   `parse_handler.rs`, `parse_type/type_kinds.rs`)
 //! - `collection.rs` — `[...]` array literals and `(...)` paren / tuple / unit
 //! - `effect.rs`    — `perform` and `resume`
 //! - `directive.rs` — `@Ident(...)` inline directive dispatch
 //! - `embed.rs`     — per-directive parsers plus the file-read helper and GUID
-//!                    codec (pre-existing sibling from the 2026-08-11 split)
+//!   codec (pre-existing sibling from the 2026-08-11 split)
 //! - `tests.rs`     — the entire test suite
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity, Span};

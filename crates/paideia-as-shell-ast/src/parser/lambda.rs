@@ -202,8 +202,7 @@ fn parse_unary(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
 
 fn parse_postfix(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
     let mut acc = parse_atom(p)?;
-    loop {
-        let Some(t) = p.peek() else { break };
+    while let Some(t) = p.peek() {
         match &t.kind {
             TokenKind::Dot => {
                 // Field access: `.ident`.

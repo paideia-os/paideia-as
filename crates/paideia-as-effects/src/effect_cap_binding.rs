@@ -108,7 +108,6 @@ pub fn required_cap_for_effect(effect: &str) -> Option<&'static str> {
 /// Iterate every effect that maps to `cap`. Used by cross-repo audit
 /// tools (paideia-os R29.M6 audit surface) to enumerate the effect
 /// vocabulary a driver must claim when it holds a given cap.
-#[must_use]
 pub fn effects_requiring_cap(cap: &str) -> impl Iterator<Item = &'static str> + '_ {
     BINDINGS
         .iter()

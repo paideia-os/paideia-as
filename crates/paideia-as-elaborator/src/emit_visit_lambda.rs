@@ -8,8 +8,8 @@
 //! - `register_nested_lambda_params` — curried lambda param assignment
 //! - `param_index_to_reg`             — SysV arg-index lookup
 //! - `visit_lambda`                   — pattern-matches lambda shapes and
-//!                                       dispatches to the appropriate
-//!                                       shape-specific emitter
+//!   dispatches to the appropriate
+//!   shape-specific emitter
 //! - `emit_mov_literal_to_reg`        — imm→reg mov helper
 
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId};
@@ -96,6 +96,7 @@ impl EmitWalker {
     /// - Outer lambda param (index 0) → RDI (SysV) or RCX (MS)
     /// - Nested lambda param (index 1) → RSI (SysV) or RDX (MS)
     /// - Deeper lambda param (index 2) → RDX (SysV) or R8 (MS)
+    ///
     /// etc.
     ///
     /// PA8-m1-001b: This enables resolve_var_operands to rewrite parameter Vars later.
@@ -292,6 +293,7 @@ impl EmitWalker {
     /// 1. Identity: `fn (x) -> x` → `mov rax, rdi; ret` (5 bytes: `48 89 f8 c3`)
     /// 2. Double: `fn (x) -> x + x` → `lea rax, [rdi + rdi]; ret` (5 bytes: `48 8d 04 3f c3`)
     /// 3. Add-immediate: `fn (x) -> x + N` → `lea rax, [rdi + N]; ret` (5 bytes: `48 8d 47 NN c3`)
+    ///
     /// Other lambda shapes are deferred to m1-004+.
     ///
     /// PA8-m1-001b: For multi-parameter lambdas, populate LocalBindingTable with parameter
@@ -912,7 +914,7 @@ impl EmitWalker {
                                 }
 
                                 // (3) Cross-file — well-formed name not found locally, writer synthesizes undefined PLT.
-                                // Also handles 7+ arg calls: emit_function_call will generate EncodeError.
+                                // Also handles 7+ arg calls: emit_function_call_with_app will generate EncodeError.
                                 self.emit_function_call_with_app(
                                     lambda_node_id, Some(body_id), name.clone(),
                                     &app_children[1..], arena,
@@ -1453,10 +1455,10 @@ impl EmitWalker {
     pub(crate) fn emit_mov_literal_to_reg(&mut self, dest_reg: RegId, value: i64) {
         // PA8-m3-001 (width not available — generic Mov retained): the operand
         // shape here IS `(Reg, Imm64)`, so this site is MovSized-encodable in
-        // principle. But its sole caller is emit_function_call lowering a call
+        // principle. But its sole caller is emit_function_call_with_app lowering a call
         // *argument*: the relevant width is the callee parameter's declared type,
         // which the current IR does not resolve at the call site (no callee
-        // signature table is threaded into emit_function_call). Until that
+        // signature table is threaded into emit_function_call_with_app). Until that
         // call-site type resolution exists, the conservative 64-bit move is
         // correct (zero-extends the literal into the full arg register). Once a
         // callee-signature lookup lands, thread the per-arg IntWidth in here and

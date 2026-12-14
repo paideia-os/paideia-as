@@ -1,7 +1,7 @@
 //! Inter-function call lowering (Phase 7 m1-003 / PA7-006).
 //!
 //! Extracted from `emit_walker.rs` during the v0.17 refactor. Hosts
-//! `emit_function_call`, which lowers a `Call(target, args)` into the
+//! `emit_function_call_with_app`, which lowers a `Call(target, args)` into the
 //! System-V calling-convention marshalling sequence: per-arg moves into
 //! `[RDI, RSI, RDX, RCX, R8, R9]` followed by `call target; ret`.
 //!
@@ -242,7 +242,7 @@ impl EmitWalker {
 
                 // Only handle RegisterPair passing with payload
                 if layout.passing_convention() != PassingConvention::RegisterPair
-                    || layout.payload_size <= 0 {
+                    || layout.payload_size == 0 {
                     return PosZeroPair::None;
                 }
 
@@ -1655,30 +1655,10 @@ impl EmitWalker {
     ///
     /// Supports arg sources: immediate literals, local-binding via LocalBindingTable,
     /// symbol refs to globals. > 6 args rejected with EncodeError::Unsupported.
-    pub(crate) fn emit_function_call(
-        &mut self,
-        lambda_node_id: IrNodeId,
-        target_name: String,
-        arg_ids: &[IrNodeId],
-        arena: &IrArena,
-    ) {
-        self.emit_function_call_with_app(
-            lambda_node_id,
-            None,
-            target_name,
-            arg_ids,
-            arena,
-        );
-    }
-
-    /// PAS-DEBT-B4-002 Slice C (paideia-as#1554): explicit-App-id
-    /// variant of `emit_function_call`. Callers that know the App
-    /// node id of this call site (e.g. `emit_visit_lambda`'s
-    /// `IrKind::App` tail-call arm) pass it here so the caller-side
-    /// sret path can consult `CallerSretSlotTable` for a persistent
-    /// slot. Callers that don't yet track the App id use
-    /// `emit_function_call` (which forwards `None` and preserves
-    /// Slice B fallback behavior).
+    ///
+    /// `app_id` is the call site's App node when known (paideia-as#1554), so the
+    /// caller-side sret path can consult `CallerSretSlotTable` for a persistent
+    /// slot; `None` keeps the Slice B fallback.
     pub(crate) fn emit_function_call_with_app(
         &mut self,
         lambda_node_id: IrNodeId,

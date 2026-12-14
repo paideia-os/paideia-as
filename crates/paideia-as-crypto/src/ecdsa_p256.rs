@@ -137,12 +137,12 @@ const ONE_LIMBS: [u32; 8] = [1, 0, 0, 0, 0, 0, 0, 0];
 /// convention.
 fn bytes_be_to_limbs(b: &[u8; 32]) -> [u32; 8] {
     let mut out = [0u32; 8];
-    for i in 0..8 {
+    for (i, limb) in out.iter_mut().enumerate() {
         // Limb i holds bits (32*i)..(32*(i+1)) of the number.
         // In a big-endian byte array those bits live at bytes
         // [32 - 4*(i+1) .. 32 - 4*i].
         let base = 32 - 4 * (i + 1);
-        out[i] = u32::from_be_bytes([b[base], b[base + 1], b[base + 2], b[base + 3]]);
+        *limb = u32::from_be_bytes([b[base], b[base + 1], b[base + 2], b[base + 3]]);
     }
     out
 }
@@ -151,9 +151,9 @@ fn bytes_be_to_limbs(b: &[u8; 32]) -> [u32; 8] {
 /// encoding — inverse of [`bytes_be_to_limbs`].
 fn limbs_to_bytes_be(l: &[u32; 8]) -> [u8; 32] {
     let mut out = [0u8; 32];
-    for i in 0..8 {
+    for (i, limb) in l.iter().enumerate() {
         let base = 32 - 4 * (i + 1);
-        out[base..base + 4].copy_from_slice(&l[i].to_be_bytes());
+        out[base..base + 4].copy_from_slice(&limb.to_be_bytes());
     }
     out
 }
@@ -390,7 +390,7 @@ impl Point {
 
     /// Convert to affine `(x, y)`, or return `None` if this point is
     /// the identity (which has no affine representation).
-    fn to_affine(&self) -> Option<([u32; 8], [u32; 8])> {
+    fn to_affine(self) -> Option<([u32; 8], [u32; 8])> {
         if self.is_identity() {
             return None;
         }
@@ -935,7 +935,7 @@ pub fn ecdsa_p256_public_from_secret(
 
 // FFI thunks — extern-C entry points for `.pdx` callers.
 //
-// Kept in a nested module so the `#![allow(unsafe_code)]` lift is
+// Kept in a nested module so the `#[allow(unsafe_code)]` lift is
 // scoped to the C-ABI surface and does not spill into the trait /
 // test code above. Symbols are `#[unsafe(no_mangle)]` and live in
 // the crate's exported `nm` set at the same `paideia_crypto_*` path
@@ -944,8 +944,6 @@ pub fn ecdsa_p256_public_from_secret(
 // the `ecdsa_p256::` root below.
 #[allow(unsafe_code)]
 mod ffi {
-    #![allow(unsafe_code)]
-
     use core::slice;
 
     use super::{ecdsa_p256_sign, ecdsa_p256_verify};
@@ -1542,7 +1540,7 @@ mod tests {
     }
 
     #[test]
-    fn base_point_order_smoke_1G_2G_distinct() {
+    fn base_point_order_smoke_1g_2g_distinct() {
         // Cheap smoke: 1*G != 2*G. A full order check n*G == identity
         // would run 256 scalar bits × 3 muls × 512 reduce iterations
         // per field mul, prohibitive per-test cost.

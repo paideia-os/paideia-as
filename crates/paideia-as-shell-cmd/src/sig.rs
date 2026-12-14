@@ -371,7 +371,7 @@ impl Default for CommandWeight {
 /// Every field is `pub` so a functor implementation can build the
 /// struct with a struct literal (matching how the eventual `.pdx`
 /// port will read: `let name = "find" let input_schema = None ...`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct CommandSig {
     /// Shell name.
     pub name: String,
@@ -393,6 +393,21 @@ pub struct CommandSig {
     /// (spawn substrate process). Consumed by
     /// [`crate::dispatch_decision::decide_dispatch`].
     pub weight: CommandWeight,
+}
+
+// Hand-written so the `execute` address comparison is explicit (`fn_addr_eq`).
+impl PartialEq for CommandSig {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.input_schema == other.input_schema
+            && self.output_schema == other.output_schema
+            && self.arguments == other.arguments
+            && self.flags == other.flags
+            && self.effects == other.effects
+            && self.required_capabilities == other.required_capabilities
+            && core::ptr::fn_addr_eq(self.execute, other.execute)
+            && self.weight == other.weight
+    }
 }
 
 impl CommandSig {

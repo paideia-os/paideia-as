@@ -194,13 +194,11 @@ impl Blake3 {
 mod ffi {
     //! Extern-C thunk descriptors for [`super::Blake3`].
     //!
-    //! Kept in a nested module so the `#![allow(unsafe_code)]` lift
+    //! Kept in a nested module so the `#[allow(unsafe_code)]` lift
     //! is scoped to the C-ABI surface and does not spill into the
     //! trait / test code above. Symbols are `#[unsafe(no_mangle)]`
     //! and live in the crate's exported `nm` set at the same
     //! `paideia_crypto_*` path as the other cryptoops thunks.
-
-    #![allow(unsafe_code)]
 
     use core::slice;
 

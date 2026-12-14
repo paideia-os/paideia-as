@@ -65,8 +65,8 @@ impl core::fmt::Display for ExprId {
 /// * `handled`  — the effect row consumed on input.
 /// * `residual` — the effect row that survives after the handler runs.
 /// * `body`     — opaque handle to the IR expression implementing the
-///                handler. Composed handlers carry the outer handler's
-///                body id (see [`compose_handlers`]).
+///   handler. Composed handlers carry the outer handler's
+///   body id (see [`compose_handlers`]).
 #[derive(Clone, Debug)]
 pub struct Handler {
     /// Effect row consumed by this handler.

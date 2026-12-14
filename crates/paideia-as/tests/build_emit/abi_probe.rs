@@ -18,8 +18,7 @@ fn abi_ms_add_imm_lambda_compiles_and_uses_rcx() {
         .expect("Could not extract my_init function bytes from ELF");
 
     let has_lea_rcx_base = func_bytes.windows(4).any(|w| {
-        (w[0] == 0x48 && w[1] == 0x8d && w[2] == 0x41)
-            || (w[0] == 0x48 && w[1] == 0x8d && w[2] == 0x49)
+        w[0] == 0x48 && w[1] == 0x8d && matches!(w[2], 0x41 | 0x49)
     });
     assert!(has_lea_rcx_base, "Expected lea with RCX base in my_init bytecode");
 
@@ -70,7 +69,7 @@ fn abi_ms_identity_lambda_compiles() {
 
     if let Some(func_bytes) = elf::symbol_bytes(&bytes, "my_id") {
         let has_mov_or_lea = func_bytes.windows(3).any(|w| {
-            (w[0] == 0x48 && w[1] == 0x89) || (w[0] == 0x48 && w[1] == 0x8d)
+            w[0] == 0x48 && matches!(w[1], 0x89 | 0x8d)
         });
         assert!(has_mov_or_lea, "Expected mov or lea in my_id bytecode");
     }
@@ -85,7 +84,7 @@ fn abi_ms_literal_return_lambda_compiles() {
 
     if let Some(func_bytes) = elf::symbol_bytes(&bytes, "my_lit") {
         let has_mov_imm = func_bytes.windows(2).any(|w| {
-            (w[0] == 0x48 && w[1] == 0xb8) || (w[0] == 0x48 && w[1] == 0xc7)
+            w[0] == 0x48 && matches!(w[1], 0xb8 | 0xc7)
         });
         assert!(has_mov_imm, "Expected mov with immediate in my_lit bytecode");
     }

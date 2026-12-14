@@ -58,7 +58,6 @@ impl LambdaParamTable {
     }
 
     /// Iterate over all entries (lambda_id, params).
-    #[must_use]
     pub fn iter(&self) -> impl Iterator<Item = (&IrNodeId, &Vec<IrNodeId>)> {
         self.entries.iter()
     }

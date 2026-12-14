@@ -25,6 +25,7 @@ use super::store_lvalue::store_children;
 /// `nodes_in_unsafe_blocks` comes from `unsafe_scan::collect_nodes_in_unsafe_blocks`
 /// and is used to suppress child transfer for Loop/While nodes that live
 /// inside an unsafe block (PA-R17-012c / #990).
+#[allow(clippy::too_many_arguments)] // per-node lowering inputs; no shared lowering context exists yet
 pub(super) fn collect_ast_children(
     ast: &AstArena,
     ir: &IrArena,

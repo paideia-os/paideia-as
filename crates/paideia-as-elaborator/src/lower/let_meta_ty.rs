@@ -41,6 +41,7 @@ use std::collections::HashMap;
 /// * `caps` - Capability set interner (mutable for interning)
 /// * `registry` - Struct registry for type lookup
 /// * `enum_registry` - Enum registry for enum type lookup
+#[allow(clippy::too_many_arguments)] // three interners and two registries; no shared lowering context exists yet
 pub fn populate_let_meta_ty(
     ast: &AstArena,
     ir: &mut IrArena,

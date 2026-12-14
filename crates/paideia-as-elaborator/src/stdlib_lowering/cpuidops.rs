@@ -34,7 +34,7 @@
 //! -> CpuidRegs` recipe is registered in `enumerate_record_return_
 //! recipes` and its lowering arm lives in `try_lower` below. The
 //! Wave-51 (#1559) plumbing (`LoweringRecipe::return_record_layout`
-//! + `LoweringRecipe::skip_sret_splice` + the recipe-registry loop
+//! and `LoweringRecipe::skip_sret_splice` and the recipe-registry loop
 //! in `populate_return_record_layouts`) carries the layout into the
 //! caller-side `emit_call.rs` Slice-B site probe by way of a
 //! synthetic `"CpuidOps::cpuid_leaf"` Symbol.
@@ -124,7 +124,7 @@
 //! populated and is not `@no_frame`. For a hand-written body whose
 //! block itself writes the return slots, Slice C would append a
 //! duplicate `sub rsp, padded` + copy-from-uninitialised-source-buffer
-//! + `mov rax, rdi` sequence, garbling the hand-written stores. The
+//! and `mov rax, rdi` sequence, garbling the hand-written stores. The
 //! `@no_frame` opt-out is the only current escape hatch and interacts
 //! poorly with CPUID's callee-saved RBX bracket (push/pop around
 //! CPUID is trivially compatible with `@no_frame`, but discipline in
@@ -147,13 +147,14 @@
 //!
 //! A minimum-scope Path B (`ArgConvention::SysVSret { layout }`
 //! variant + emit_call.rs arg-shift wiring for recipe-driven callees
-//! + per-recipe suppression of `emit_callee_sret_splice`) requires:
+//! and per-recipe suppression of `emit_callee_sret_splice`) requires:
 //!   * A new `ArgConvention` variant (opt-in per recipe).
 //!   * A recipe-side layout side-table keyed by trait method (Gap C).
 //!   * A callee-side suppression flag so recipes that emit register
 //!     packing manually skip the Slice C splice (Gap B in a new form).
 //!   * Composition tests against the existing 40+ `SysVRegs` recipes
 //!     to prove none of them changed byte-shape.
+//!
 //! Estimated at one Wave dedicated to Path B; not compatible with
 //! landing alongside the Slice A-D reference machinery that just
 //! shipped.

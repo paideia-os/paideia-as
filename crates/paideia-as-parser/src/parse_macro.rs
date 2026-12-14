@@ -334,13 +334,8 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         // Second pass: convert raw → structured, allocating Ident
         // arena nodes and emitting P0110 for unknown fragment kinds.
         let mut fragments: Vec<MacroFragment> = Vec::new();
-        let elems = self.materialize_pattern_elems(
-            pattern_span.file(),
-            start,
-            &pattern_text,
-            &raw,
-            &mut fragments,
-        );
+        let elems =
+            self.materialize_pattern_elems(pattern_span.file(), start, &raw, &mut fragments);
         Ok((elems, fragments))
     }
 
@@ -353,7 +348,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         &mut self,
         file: FileId,
         start: usize,
-        pattern_text: &str,
         raw: &[RawPatternElem],
         fragments: &mut Vec<MacroFragment>,
     ) -> Vec<MacroPatternElem> {
@@ -417,7 +411,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                     // the fragment projection — downstream matchers key
                     // by name only and expect a flat lookup shape.
                     let inner_elems =
-                        self.materialize_pattern_elems(file, start, pattern_text, inner, fragments);
+                        self.materialize_pattern_elems(file, start, inner, fragments);
                     let separator = sep.map(|(s, e)| {
                         Span::new(file, (start + s) as u32, (e - s) as u32)
                     });
@@ -473,7 +467,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
 
         let mut cursor = 0usize;
         let raw = scan_raw_template_elems(&template_text, &mut cursor, template_text.len(), false);
-        self.materialize_template_elems(template_span.file(), start, &template_text, &raw)
+        self.materialize_template_elems(template_span.file(), start, &raw)
     }
 
     /// Convert a slice of raw template elements into the AST form,
@@ -483,7 +477,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         &mut self,
         file: FileId,
         start: usize,
-        template_text: &str,
         raw: &[RawTemplateElem],
     ) -> Vec<MacroTemplateElem> {
         let mut out: Vec<MacroTemplateElem> = Vec::with_capacity(raw.len());
@@ -527,7 +520,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                     end_off,
                 } => {
                     let inner_elems =
-                        self.materialize_template_elems(file, start, template_text, inner);
+                        self.materialize_template_elems(file, start, inner);
                     let separator = sep.map(|(s, e)| {
                         Span::new(file, (start + s) as u32, (e - s) as u32)
                     });

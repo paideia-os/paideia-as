@@ -176,6 +176,7 @@ fn try_extract_integer_pattern(
 /// Returns true if:
 /// 1. The pattern is a NodeKind::PatWildcard with PatternData::Wildcard, OR
 /// 2. The pattern is a NodeKind::PatIdent with identifier text "_"
+///
 /// Issue #1002: Transparently unwrap PatBinding patterns.
 fn is_wildcard_pattern(ast: &AstArena, pattern_id: NodeId, source_map: &SourceMap) -> bool {
     let mut current_pattern_id = pattern_id;

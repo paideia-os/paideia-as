@@ -98,13 +98,13 @@ fn r221m2_tr29_10_multi_diacritic_one_cluster() {
 }
 
 #[test]
-fn r221m2_tr29_11_hangul_L_V_one_cluster_gb6_gb7() {
+fn r221m2_tr29_11_hangul_l_v_one_cluster_gb6_gb7() {
     // GB6/GB7: L × V.
     assert_graphemes("\u{1100}\u{1161}", 1, "r221m2-tr29-11");
 }
 
 #[test]
-fn r221m2_tr29_12_hangul_L_V_T_one_cluster_gb8() {
+fn r221m2_tr29_12_hangul_l_v_t_one_cluster_gb8() {
     // GB8: LVT × T.
     assert_graphemes("\u{1100}\u{1161}\u{11A8}", 1, "r221m2-tr29-12");
 }

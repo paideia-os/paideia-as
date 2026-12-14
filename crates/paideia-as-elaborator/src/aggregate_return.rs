@@ -731,6 +731,7 @@ mod tests {
     /// - `movq xmm1, r10`   = `66 49 0F 6E CA`
     ///   (ModRM=C0 | (xmm1=1 << 3) | (r10&7=2) = 0xCA.)
     /// - `ret`              = `C3`
+    ///
     /// Total: 4 + 5 + 4 + 5 + 1 = 19 bytes.
     #[test]
     fn callee_sse_pair_epilogue_bytes_exact() {
@@ -761,6 +762,7 @@ mod tests {
     ///   → `4C 89 55 F0`
     /// - `movq r10, xmm1` = `66 49 0F 7E CA` (ModRM=C0 | (xmm1=1<<3) | 2 = 0xCA.)
     /// - `mov [rbp-8], r10` = `4C 89 55 F8`
+    ///
     /// Total: 5 + 4 + 5 + 4 = 18 bytes.
     #[test]
     fn caller_sse_pair_readback_bytes_exact() {
@@ -796,7 +798,7 @@ mod tests {
     /// - `mov [rdi+0], r10`  = REX(W+R)=4C, 89, mod=00 no-disp (base=RDI is not
     ///   the RBP/R13 escape), ModRM=17: reg=r10&7=2, rm=RDI(7)
     ///   → `4C 89 17` (3 bytes — no displacement byte because disp=0 and
-    ///     base is not RBP/R13; see `emit_mem_base_disp` in the encoder).
+    ///   base is not RBP/R13; see `emit_mem_base_disp` in the encoder).
     /// - `mov r10, [rbp-16]` = `4C 8B 55 F0`
     /// - `mov [rdi+8], r10`  = REX(W+R)=4C, 89, mod=01 disp8=08, ModRM=57
     ///   → `4C 89 57 08`
@@ -805,6 +807,7 @@ mod tests {
     /// - `mov rax, rdi`      = REX.W=48, 89, ModRM=F8 (mod=11, reg=RDI(7), rm=RAX(0))
     ///   → `48 89 F8`
     /// - `ret`               = `C3`
+    ///
     /// Total: 4 + 3 + 4 + 4 + 4 + 4 + 3 + 1 = 27 bytes.
     #[test]
     fn callee_sret_24byte_epilogue_bytes_exact() {
@@ -1017,6 +1020,7 @@ mod tests {
     /// - `mov r10, [rbp-8]`  = `4C 8B 55 F8`
     /// - `movq xmm0, r10`    = `66 49 0F 6E C2`
     /// - `ret`               = `C3`
+    ///
     /// Total = 10 bytes.
     ///
     /// Byte-identical to the SysV `SseSingle` sequence — the register
@@ -1075,7 +1079,7 @@ mod tests {
     /// - `mov r10, [rbp-24]` = `4C 8B 55 E8` (REX.W+R=4C, 8B, ModRM=55, disp8=E8)
     /// - `mov [rcx+0], r10`  = `4C 89 11`
     ///   (REX.W+R=4C, 89, ModRM=0x11: mod=00, reg=r10&7=2, rm=RCX(1) —
-    ///    disp elides because base=RCX is not the RBP/R13 escape.)
+    ///   disp elides because base=RCX is not the RBP/R13 escape.)
     /// - `mov r10, [rbp-16]` = `4C 8B 55 F0`
     /// - `mov [rcx+8], r10`  = `4C 89 51 08`
     ///   (ModRM=0x51: mod=01 disp8, reg=2, rm=RCX(1); disp8=0x08.)
@@ -1084,6 +1088,7 @@ mod tests {
     /// - `mov rax, rcx`      = `48 89 C8`
     ///   (REX.W=48, 89, ModRM=0xC8: mod=11, reg=RCX(1), rm=RAX(0).)
     /// - `ret`               = `C3`
+    ///
     /// Total = 4 + 3 + 4 + 4 + 4 + 4 + 3 + 1 = 27 bytes.
     ///
     /// Same shape as the SysV 24-byte sret sequence, with RCX/RDI

@@ -287,6 +287,7 @@ fn literal_body_leaves_sret_source_buffer_unpopulated() {
 ///      `caller_sret_frame_bump_table`).
 ///   2. Emits `mov [rbp-16], rax; mov [rbp-8], rdx` after the CALL
 ///      (via `sysv_caller_read_return_pair`).
+///
 /// Neither happened in Slice C — the pass gate on Memory-only
 /// suppressed both.
 #[test]

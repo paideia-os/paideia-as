@@ -72,6 +72,7 @@ fn decode_body(bytes: &[u8]) -> Result<Vec<WasmOp>, &'static str> {
 /// Args are passed on the stack per SysV calling convention:
 /// - arg0 at [rsp + 16]
 /// - arg1 at [rsp + 24]
+///
 /// (displacement assumes no local variables; a real engine would compute this
 /// from the function signature and local declarations.)
 fn lower(op: &WasmOp, stack_depth: usize) -> Vec<Instruction> {

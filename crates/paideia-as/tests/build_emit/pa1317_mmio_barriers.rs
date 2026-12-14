@@ -3,9 +3,9 @@
 //! End-to-end witness that the fence primitives survive the whole
 //! pdx→AST→IR→encode→ELF pipeline with:
 //!   1. their canonical byte encoding (SDM Vol. 2A):
-//!        sfence = 0F AE F8
-//!        mfence = 0F AE F0
-//!        lfence = 0F AE E8
+//!      sfence = 0F AE F8
+//!      mfence = 0F AE F0
+//!      lfence = 0F AE E8
 //!   2. their emission order relative to a preceding store — the property
 //!      NVMe SQyTDBL / AHCI CI doorbell writes depend on
 //!      (paideia-os design/hardware/nvme-and-disk-substrate.md §8.3).

@@ -412,7 +412,7 @@ mod tests {
         tmp.flush().unwrap();
 
         let path = tmp.path().to_path_buf();
-        let exit = run_paths(&[path.clone()], false, false, false);
+        let exit = run_paths(std::slice::from_ref(&path), false, false, false);
         assert_eq!(exit, ExitCode::SUCCESS);
 
         let written = fs::read_to_string(&path).unwrap();
@@ -550,7 +550,7 @@ mod tests {
         tmp.flush().unwrap();
 
         let path = tmp.path().to_path_buf();
-        let _ = run_paths(&[path.clone()], false, true, false);
+        let _ = run_paths(std::slice::from_ref(&path), false, true, false);
 
         let written = fs::read_to_string(&path).unwrap();
         assert_eq!(written, input);

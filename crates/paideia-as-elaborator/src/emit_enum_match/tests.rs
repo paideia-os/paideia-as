@@ -46,9 +46,11 @@ fn visit_match_jump_table_emits_dispatch_sequence() {
     );
 
     // Register arm metadata: non-default arm with index 0
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.variant_index = Some(0);
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        variant_index: Some(0),
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
 
     // Register literal value for the arm body
@@ -141,9 +143,11 @@ fn visit_match_fallback_uses_cmp_jne_cascade() {
         vec![(0, 0)],
     );
 
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.variant_index = Some(0);
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        variant_index: Some(0),
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
 
     arena.literal_values_mut().insert(arm_body_id, 0x5678i64);
@@ -201,9 +205,11 @@ fn end_label_resolves_via_label_to_instr_jump_table() {
     );
     arena.match_jump_table_arm_values_mut().insert(match_id, vec![(0, 0)]);
 
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.variant_index = Some(0);
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        variant_index: Some(0),
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
     arena.literal_values_mut().insert(arm_body_id, 0x1234i64);
 
@@ -271,9 +277,11 @@ fn end_label_resolves_via_label_to_instr_cmp_jne() {
     );
     arena.match_jump_table_arm_values_mut().insert(match_id, vec![(0, 0)]);
 
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.variant_index = Some(0);
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        variant_index: Some(0),
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
     arena.literal_values_mut().insert(arm_body_id, 0x5678i64);
 
@@ -335,9 +343,11 @@ fn arm_label_resolves_via_label_to_instr_cmp_jne() {
     );
     arena.match_jump_table_arm_values_mut().insert(match_id, vec![(0, 0)]);
 
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.variant_index = Some(0);
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        variant_index: Some(0),
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
     arena.literal_values_mut().insert(arm_body_id, 0x5678i64);
 
@@ -392,8 +402,10 @@ fn default_label_resolves_via_label_to_instr_cmp_jne_inline_default() {
     arena.match_jump_table_arm_values_mut().insert(match_id, vec![(0, 0)]);
 
     // Create a default arm (is_default = true)
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = true;
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: true,
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
     arena.literal_values_mut().insert(arm_body_id, 0xABCDi64);
 
@@ -448,9 +460,11 @@ fn body_label_resolves_via_label_to_instr_cmp_jne_multi_alt() {
     arena.match_jump_table_arm_values_mut().insert(match_id, vec![(0, 0), (1, 0)]);
 
     // Create a multi-alt arm (or-pattern)
-    let mut arm_meta = paideia_as_ir::MatchArmMeta::default();
-    arm_meta.is_default = false;
-    arm_meta.alt_variant_indices = vec![0, 1]; // Two alternatives
+    let arm_meta = paideia_as_ir::MatchArmMeta {
+        is_default: false,
+        alt_variant_indices: vec![0, 1], // Two alternatives
+        ..Default::default()
+    };
     arena.match_arm_meta_mut().insert(arm_id, arm_meta);
     arena.literal_values_mut().insert(arm_body_id, 0xFEDCi64);
 

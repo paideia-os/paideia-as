@@ -490,10 +490,7 @@ mod tests {
         let doc_tree = format_pattern_data(&ctx, pat_id);
         layout::render(
             &doc_tree,
-            &LayoutOptions {
-                max_width,
-                ..Default::default()
-            },
+            &LayoutOptions { max_width },
         )
     }
 

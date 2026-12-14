@@ -9,10 +9,10 @@
 //! - 3 → `splice(t)`   — pass through the term's node id.
 //! - 4 → `elab(t)`     — elaborate the term via `elab_builtin::elab`.
 //! - 5 → `elab_error(t)` — forward a hosted-DSL error diagnostic to the
-//!                         `paideia-as-reflection` router (R220.M9 wiring
-//!                         completed in R220.M12).
+//!   `paideia-as-reflection` router (R220.M9 wiring
+//!   completed in R220.M12).
 //! - 6 → `elab_warn(t)`  — forward a hosted-DSL warning to the same
-//!                         router.  Returns `Value::Unit`.
+//!   router.  Returns `Value::Unit`.
 
 use paideia_as_ast::{AstArena, ExprData, NodeId, Term};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity, Span};

@@ -7,6 +7,7 @@
 
 use super::*;
 
+/// Counters for the encoder's short-form tightening.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EncodeStats {
     /// Number of instructions tightened (used shorter encoding form).

@@ -638,13 +638,13 @@ impl OptPass for TailCallPass {
                             // Non-exhaustive `Mnemonic` — the
                             // wildcard arm keeps future variants
                             // safe by default (fall-through only).
-                            let is_branch = match earlier_inst.mnemonic {
+                            let is_branch = matches!(
+                                earlier_inst.mnemonic,
                                 Mnemonic::Jmp
-                                | Mnemonic::Jcc(_)
-                                | Mnemonic::Call
-                                | Mnemonic::FarJmp => true,
-                                _ => false,
-                            };
+                                    | Mnemonic::Jcc(_)
+                                    | Mnemonic::Call
+                                    | Mnemonic::FarJmp
+                            );
                             if is_branch {
                                 had_branch = true;
                                 break;

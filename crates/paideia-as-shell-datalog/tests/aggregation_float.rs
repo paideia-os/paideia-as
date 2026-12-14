@@ -8,16 +8,16 @@
 //! * 03     — `min` / `max` over a float column (order comparator).
 //! * 04     — empty-input identity behaviour on the float path.
 //! * 05     — mixed `Value::Num` + `Value::Float` in one group is
-//!            rejected as [`AggregationError::NonHomogeneousNumeric`].
+//!   rejected as [`AggregationError::NonHomogeneousNumeric`].
 //! * 06     — NaN taints a sum (documented — `SumF(NaN)`).
 //! * 07     — parser-driven float literal round-trip through
-//!            `parse_block` / `parse_query`.
+//!   `parse_block` / `parse_query`.
 //! * 08     — grouped sum on floats, two groups.
 //! * 09     — `sum` on an integer column still returns [`AggregateResult::Sum`]
-//!            (not `SumF`) — variant discrimination pinned.
+//!   (not `SumF`) — variant discrimination pinned.
 //! * 10     — programmatic `Value::Float` round-trip through
-//!            [`SessionEdb`], to prove `HashSet<Vec<Value>>` handles
-//!            floats correctly.
+//!   [`SessionEdb`], to prove `HashSet<Vec<Value>>` handles
+//!   floats correctly.
 
 mod common;
 
@@ -217,7 +217,7 @@ fn r226m6f_05_mixed_int_float_rejected() {
     // `Num` and `Float` in some order.
     let mut session = SessionEdb::new();
     session.assert("val", vec![Value::Num(42)]);
-    session.assert("val", vec![Value::Float(3.14)]);
+    session.assert("val", vec![Value::Float(2.5)]);
 
     let query = ungrouped_query(Aggregate::Sum, "val");
     let err = run_session_agg_err(fp, &Program::empty(), &query, &session);

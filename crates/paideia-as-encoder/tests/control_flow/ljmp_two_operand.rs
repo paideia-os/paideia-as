@@ -16,6 +16,7 @@ use smallvec::smallvec;
 /// - Opcode: 0xEA (1 byte)
 /// - Imm32 (offset): 4 bytes (contains symbol relocation)
 /// - Imm16 (selector): 2 bytes
+///
 /// Total: 7 bytes, relocation at byte offset 1 (immediately after opcode)
 #[test]
 fn ljmp_imm16_symbol_encodes_7_bytes() {

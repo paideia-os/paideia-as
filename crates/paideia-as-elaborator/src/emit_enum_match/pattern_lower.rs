@@ -16,7 +16,7 @@
 //! Extracted verbatim from the pre-split `emit_enum_match.rs` (issue #1409).
 
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId};
-use paideia_as_ir::{abi, IrArena, IrNodeId, SmallVec};
+use paideia_as_ir::{abi, IrNodeId, SmallVec};
 
 use crate::emit_walker::EmitWalker;
 
@@ -41,7 +41,6 @@ impl EmitWalker {
     /// # Panics
     /// None under normal operation; may emit diagnostics on register exhaustion or
     /// missing layout information.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn lower_pattern(
         &mut self,
         pattern: &paideia_as_ir::PatternBinding,
@@ -49,7 +48,6 @@ impl EmitWalker {
         base_offset: i32,
         arm_id: IrNodeId,
         slot: &mut u32,
-        arena: &IrArena,
         default_size_signed: (u8, bool),
     ) {
         // #1216: pool snapshot at outer entry; all sibling binders share one pool.
@@ -57,7 +55,7 @@ impl EmitWalker {
         let live = self.state.local_bindings.live_regs();
         let pool: SmallVec<[RegId; 5]> =
             base_pool.iter().copied().filter(|r| !live.contains(r)).collect();
-        self.lower_pattern_inner(pattern, base_reg, base_offset, arm_id, slot, arena, default_size_signed, &pool);
+        self.lower_pattern_inner(pattern, base_reg, base_offset, arm_id, slot, default_size_signed, &pool);
     }
 
     /// Private inner method for lower_pattern that threads the register pool through recursion.
@@ -70,7 +68,6 @@ impl EmitWalker {
         base_offset: i32,
         arm_id: IrNodeId,
         slot: &mut u32,
-        arena: &IrArena,
         default_size_signed: (u8, bool),
         pool: &[RegId],
     ) {
@@ -135,7 +132,7 @@ impl EmitWalker {
                 };
 
                 // Recurse with payload pattern
-                self.lower_pattern_inner(inner, base_reg, sub_offset, arm_id, slot, arena, (sub_size, sub_signed), pool);
+                self.lower_pattern_inner(inner, base_reg, sub_offset, arm_id, slot, (sub_size, sub_signed), pool);
             }
 
             PatternBinding::EnumVariant {
@@ -184,7 +181,6 @@ impl EmitWalker {
                         sub_offset,
                         arm_id,
                         slot,
-                        arena,
                         sub_size_signed,
                         pool,
                     );
@@ -218,7 +214,6 @@ impl EmitWalker {
         bit_offset: u32,  // Bit offset into source_reg (0, 32, etc.)
         arm_id: IrNodeId,
         slot: &mut u32,
-        arena: &IrArena,
         default_size_signed: (u8, bool),
     ) {
         // #1216: pool snapshot at outer entry; all sibling binders share one pool.
@@ -226,11 +221,12 @@ impl EmitWalker {
         let live = self.state.local_bindings.live_regs();
         let pool: SmallVec<[RegId; 4]> =
             base_pool.iter().copied().filter(|r| !live.contains(r)).collect();
-        self.lower_pattern_from_reg_inner(pattern, source_reg, bit_offset, arm_id, slot, arena, default_size_signed, &pool);
+        self.lower_pattern_from_reg_inner(pattern, source_reg, bit_offset, arm_id, slot, default_size_signed, &pool);
     }
 
     /// Private inner method for lower_pattern_from_reg that threads the register pool through recursion.
     /// Pool is snapshot once at outer entry and shared across all sibling binders.
+    #[allow(clippy::too_many_arguments)] // recursion state mirrors `lower_pattern_inner`
     fn lower_pattern_from_reg_inner(
         &mut self,
         pattern: &paideia_as_ir::PatternBinding,
@@ -238,7 +234,6 @@ impl EmitWalker {
         bit_offset: u32,  // Bit offset into source_reg (0, 32, etc.)
         arm_id: IrNodeId,
         slot: &mut u32,
-        arena: &IrArena,
         default_size_signed: (u8, bool),
         pool: &[RegId],
     ) {
@@ -435,7 +430,6 @@ impl EmitWalker {
                     sub_bit_offset,
                     arm_id,
                     slot,
-                    arena,
                     (sub_size, sub_signed),
                     pool,
                 );
@@ -488,7 +482,6 @@ impl EmitWalker {
                         sub_bit_offset,
                         arm_id,
                         slot,
-                        arena,
                         sub_size_signed,
                         pool,
                     );

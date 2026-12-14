@@ -293,8 +293,8 @@ impl fmt::Display for TypeCheckError {
 
 impl std::error::Error for TypeCheckError {}
 
-/// Type-check every atom mentioned in `program` (facts + rule heads
-/// + every body goal, positive and negative alike) against
+/// Type-check every atom mentioned in `program` (facts, rule heads
+/// and every body goal, positive and negative alike) against
 /// `registry`. Returns `Ok(())` iff every atom passes; otherwise
 /// returns every collected diagnostic — the pass does not
 /// short-circuit at the first error.

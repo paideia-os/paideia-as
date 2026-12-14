@@ -547,14 +547,14 @@ pub enum ExprData {
     /// `(e1, e2, ..., eN)` — heterogeneous tuple.
     ///
     /// Distinctions the parser preserves and this variant relies on:
-    /// - `()`     — unit literal, produced as `ExprLiteral { lit: Placeholder }`;
-    ///              never a zero-element tuple.
-    /// - `(x)`    — parenthesized single expression (grouping); the parser
-    ///              returns the inner expression unwrapped, never a 1-tuple.
-    /// - `(x,)`   — 1-tuple; the trailing comma is what promotes a single
-    ///              parenthesized expression into a tuple.
+    /// - `()` — unit literal, produced as `ExprLiteral { lit: Placeholder }`;
+    ///   never a zero-element tuple.
+    /// - `(x)` — parenthesized single expression (grouping); the parser
+    ///   returns the inner expression unwrapped, never a 1-tuple.
+    /// - `(x,)` — 1-tuple; the trailing comma is what promotes a single
+    ///   parenthesized expression into a tuple.
     /// - `(x, y)`, `(x, y, z)`, ... — N-tuples for N >= 2, trailing comma
-    ///              optional.
+    ///   optional.
     ///
     /// Elements are lowered/type-checked positionally by later passes.
     /// PAS-DEBT-B2-007 (paideia-as#1500).

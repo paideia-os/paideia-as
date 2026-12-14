@@ -10,7 +10,7 @@
 //! Keeping the dispatcher in its own module means:
 //!
 //! * The executor branch in `turn.rs` stays a two-liner (`collect argv`
-//!   + `execute_cmd`), matching the shape the R229.M4 pipeline stage
+//!   and `execute_cmd`), matching the shape the R229.M4 pipeline stage
 //!   integration will thread a `Stream<Record>` through — the arm gets
 //!   longer by lines that talk about streams, not lines that talk
 //!   about dispatch.

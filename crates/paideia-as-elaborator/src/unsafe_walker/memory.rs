@@ -348,13 +348,11 @@ fn combine_additive_terms(
                         Ok((left_base, left_index, left_scale, final_disp))
                     } else if op_str == Some("*") && !is_sub && left_index.is_none() {
                         // Extract index and scale from multiplication
-                        match extract_index_scale(ast, *mul_lhs, *mul_rhs, source_map)? {
-                            (idx, scale_factor) => {
-                                let scale = Scale::from_factor(scale_factor)
-                                    .ok_or(OperandError::MalformedOperand(span))?;
-                                Ok((left_base, Some(idx), scale, left_disp))
-                            }
-                        }
+                        let (idx, scale_factor) =
+                            extract_index_scale(ast, *mul_lhs, *mul_rhs, source_map)?;
+                        let scale = Scale::from_factor(scale_factor)
+                            .ok_or(OperandError::MalformedOperand(span))?;
+                        Ok((left_base, Some(idx), scale, left_disp))
                     } else {
                         Err(OperandError::MalformedOperand(span))
                     }

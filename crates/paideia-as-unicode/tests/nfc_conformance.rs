@@ -91,14 +91,14 @@ fn r221m1_nfc_08_multiple_combining_marks_canonical_order() {
 }
 
 #[test]
-fn r221m1_nfc_09_hangul_syllable_L_V_composes() {
+fn r221m1_nfc_09_hangul_syllable_l_v_composes() {
     // U+1100 (HANGUL CHOSEONG KIYEOK) + U+1161 (HANGUL JUNGSEONG A)
     // → U+AC00 (HANGUL SYLLABLE GA), per UAX#15 §16 algorithm.
     assert_nfc("\u{1100}\u{1161}", "\u{AC00}", "r221m1-nfc-09");
 }
 
 #[test]
-fn r221m1_nfc_10_hangul_syllable_L_V_T_composes() {
+fn r221m1_nfc_10_hangul_syllable_l_v_t_composes() {
     // U+1100 + U+1161 + U+11A8 (HANGUL JONGSEONG KIYEOK) → U+AC01.
     assert_nfc("\u{1100}\u{1161}\u{11A8}", "\u{AC01}", "r221m1-nfc-10");
 }

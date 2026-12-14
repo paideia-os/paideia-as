@@ -5,6 +5,7 @@
 //! Expected bytecode for set_counter:
 //! - `mov [rip+counter], rdi` (7 bytes: 48 89 3d NN NN NN NN) — write RDI to data-section counter
 //! - `ret` (1 byte: c3)
+//!
 //! Total: 8 bytes
 //!
 //! Expected relocation:

@@ -27,6 +27,9 @@ pub enum LoopContext {
     While,
 }
 
+/// Emission-order base reserved per `(unsafe_ir_node_id, statement_index)` (#1270).
+pub type StmtExprOrderBase = HashMap<(u32, usize), u32>;
+
 /// Tracks emission state during IR traversal.
 ///
 /// Accumulates instructions keyed by IrNodeId and tracks byte offsets
@@ -197,6 +200,7 @@ pub struct EmitPassState {
     ///     for annotated functions.
     ///   * `emit_ret`     — suppresses the `mov rsp, rbp; pop rbp` epilogue
     ///     before `ret`.
+    ///
     /// Membership is opt-OUT: absence from this set means the function gets
     /// the default SysV frame pointer prologue/epilogue.
     pub(crate) lambda_no_frame: HashSet<u32>,
@@ -286,6 +290,7 @@ pub struct EmitPassState {
     ///   * `visit_field_assign` copies the source into scratch,
     ///     byte-swaps the scratch, and stores from the scratch when
     ///     the resolved endianness is `Be`.
+    ///
     /// `Le` resolves to a no-op on the x86_64 target (native
     /// little-endian) but is retained end-to-end so cross-target
     /// retargeting or a big-endian host can flip the polarity in one
@@ -313,7 +318,7 @@ pub struct EmitPassState {
     /// here; `emit_pending_unsafe_bodies` looks it up and temporarily
     /// resumes the shared counter from that base while lowering the
     /// statement's real instructions, so they land in their true position.
-    pub(crate) unsafe_stmt_expr_order_base: HashMap<(u32, usize), u32>,
+    pub(crate) unsafe_stmt_expr_order_base: StmtExprOrderBase,
 }
 
 impl Default for EmitPassState {
@@ -865,7 +870,7 @@ impl EmitPassState {
     /// with raw asm.
     pub fn unsafe_walker_refs(
         &mut self,
-    ) -> (&mut HashMap<IrNodeId, u32>, &mut u32, &mut HashMap<(u32, usize), u32>) {
+    ) -> (&mut HashMap<IrNodeId, u32>, &mut u32, &mut StmtExprOrderBase) {
         (
             &mut self.instr_to_lambda,
             &mut self.next_emission_order,
@@ -876,7 +881,7 @@ impl EmitPassState {
     /// Read-only view of the #1270 StmtExpr-order-base map, keyed by
     /// `(unsafe_ir_node_id, statement_index_within_block)`.
     #[must_use]
-    pub fn unsafe_stmt_expr_order_base(&self) -> &HashMap<(u32, usize), u32> {
+    pub fn unsafe_stmt_expr_order_base(&self) -> &StmtExprOrderBase {
         &self.unsafe_stmt_expr_order_base
     }
 

@@ -13,11 +13,11 @@
 //! flat file and receives its helpers via `use super::*;`):
 //!
 //! - [`types`]         — public `EncodeError`, `EncodeOutput`, `EncodeStats`,
-//!                       `LabelFixup`, `RelocKind`, `RelocSite`
+//!   `LabelFixup`, `RelocKind`, `RelocSite`
 //! - [`common`]        — shared conversions and predicates
-//!                       (`reg64_from`, `reg32_from`, `cond_from`,
-//!                        `find_mem_seg`, `sib_scale_bits`, `resolve_reg8`,
-//!                        `rex`, `can_use_rel8`, `can_shorten_add_to_32bit`)
+//!   (`reg64_from`, `reg32_from`, `cond_from`,
+//!   `find_mem_seg`, `sib_scale_bits`, `resolve_reg8`,
+//!   `rex`, `can_use_rel8`, `can_shorten_add_to_32bit`)
 //! - [`sse`]           — scalar SSE dispatchers
 //! - [`mov`]           — `encode_mov`, `encode_mov_sized`
 //! - [`mov_special`]   — CR/DR MOV dispatch + `movnti`

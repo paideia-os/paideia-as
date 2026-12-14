@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.41.1 — 2026-12-13 — clippy clean
+
+  * `cargo clippy --workspace --all-targets -- -D warnings` passes (#1618). No behaviour change; paideia-os output byte-identical.
+  * API: `infer_with_diagnostic` returns `Box<TypeDiagnostic>`; `CapabilitySet` implements `FromIterator<String>`; `Point::to_affine` takes `self`.
+  * Dead code removed: `as_field_attr`, `emit_function_call`, `peek_separator`.
+
 ## v0.41.0 — 2026-12-13 — callee-saved verifier (B1711)
 
   * New warning **B1711**: an unsafe-bodied function returns with a callee-saved register (rbx, rbp, r12–r15; also rsi/rdi under `@abi("ms")`) not holding its entry value. Tracks push/pop and `[rsp+d]`/`[rbp+d]` spill slots, copies through other registers, cpuid/rep implicit writes; silent across untrackable stack switches. ISRs, `_start`, and no-`ret` functions are exempt. Bytes unchanged.

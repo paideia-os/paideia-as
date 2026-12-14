@@ -36,7 +36,7 @@
 //! # Companion surface
 //!
 //! The `.pdx` sibling at `pdx/cicp.pdx` declares the same [`CicpTag`] struct
-//! + a `CicpTuples` trait with five accessors, matching the option / result
+//! and a `CicpTuples` trait with five accessors, matching the option / result
 //! pattern (type + trait surface documented in `.pdx`, executable body
 //! carried by the Rust hook until the elaborator can lower struct-by-value
 //! returns end-to-end).
@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(BT709.colour_primaries, 1);
         assert_eq!(BT709.transfer, 1);
         assert_eq!(BT709.matrix, 1);
-        assert!(!BT709.full_range);
+        const { assert!(!BT709.full_range) };
         assert_eq!(BT709.to_bytes(), [1, 1, 1, 0]);
     }
 
@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(SRGB.colour_primaries, 1);
         assert_eq!(SRGB.transfer, 13);
         assert_eq!(SRGB.matrix, 0);
-        assert!(SRGB.full_range);
+        const { assert!(SRGB.full_range) };
         assert_eq!(SRGB.to_bytes(), [1, 13, 0, 1]);
     }
 
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(DISPLAY_P3.colour_primaries, 12);
         assert_eq!(DISPLAY_P3.transfer, 13);
         assert_eq!(DISPLAY_P3.matrix, 0);
-        assert!(DISPLAY_P3.full_range);
+        const { assert!(DISPLAY_P3.full_range) };
         assert_eq!(DISPLAY_P3.to_bytes(), [12, 13, 0, 1]);
     }
 
@@ -143,7 +143,7 @@ mod tests {
         assert_eq!(BT2020_PQ.colour_primaries, 9);
         assert_eq!(BT2020_PQ.transfer, 16);
         assert_eq!(BT2020_PQ.matrix, 0);
-        assert!(BT2020_PQ.full_range);
+        const { assert!(BT2020_PQ.full_range) };
         assert_eq!(BT2020_PQ.to_bytes(), [9, 16, 0, 1]);
     }
 
@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(BT2020_HLG.colour_primaries, 9);
         assert_eq!(BT2020_HLG.transfer, 18);
         assert_eq!(BT2020_HLG.matrix, 0);
-        assert!(BT2020_HLG.full_range);
+        const { assert!(BT2020_HLG.full_range) };
         assert_eq!(BT2020_HLG.to_bytes(), [9, 18, 0, 1]);
     }
 

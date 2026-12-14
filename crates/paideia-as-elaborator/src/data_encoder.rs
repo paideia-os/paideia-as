@@ -755,7 +755,8 @@ mod tests {
 
         // Test cases: (rhs_kind_name, mutability, section_expected, setup_closure)
         // Each closure returns (rhs_id, side_table_setup_fn)
-        let test_cases: Vec<(&str, bool, SectionKind, Box<dyn Fn(&mut IrArena) -> IrNodeId>)> = vec![
+        type Setup = Box<dyn Fn(&mut IrArena) -> IrNodeId>;
+        let test_cases: Vec<(&str, bool, SectionKind, Setup)> = vec![
             // Literal: immutable → Rodata, mutable → Data
             ("Literal_immutable", false, SectionKind::Rodata, Box::new(|arena| {
                 let rhs_id = arena.alloc(IrKind::Literal, span());

@@ -65,19 +65,13 @@ pub(super) fn compute_bss_size_from_type(
     // Extract the type annotation from Let.
     let ty_node_id = if ast_node.kind == NodeKind::Let {
         match ast_arena.item_data(ast_node_id) {
-            Some(paideia_as_ast::ItemData::Let { ty, .. }) => match ty {
-                Some(ty_id) => *ty_id,
-                None => return Ok(8),
-            },
+            Some(paideia_as_ast::ItemData::Let { ty: Some(ty_id), .. }) => *ty_id,
             _ => return Ok(8),
         }
     } else {
         // StmtLet case
         match ast_arena.stmt_data(ast_node_id) {
-            Some(paideia_as_ast::StmtData::Let { ty, .. }) => match ty {
-                Some(ty_id) => *ty_id,
-                None => return Ok(8),
-            },
+            Some(paideia_as_ast::StmtData::Let { ty: Some(ty_id), .. }) => *ty_id,
             _ => return Ok(8),
         }
     };
@@ -285,19 +279,13 @@ pub(super) fn array_element_byte_width(
     // Extract the type annotation from Let.
     let ty_node_id = if ast_node.kind == NodeKind::Let {
         match ast_arena.item_data(ast_node_id) {
-            Some(paideia_as_ast::ItemData::Let { ty, .. }) => match ty {
-                Some(ty_id) => ty_id,
-                None => return None,
-            },
+            Some(paideia_as_ast::ItemData::Let { ty: Some(ty_id), .. }) => ty_id,
             _ => return None,
         }
     } else {
         // StmtLet case
         match ast_arena.stmt_data(ast_node_id) {
-            Some(paideia_as_ast::StmtData::Let { ty, .. }) => match ty {
-                Some(ty_id) => ty_id,
-                None => return None,
-            },
+            Some(paideia_as_ast::StmtData::Let { ty: Some(ty_id), .. }) => ty_id,
             _ => return None,
         }
     };

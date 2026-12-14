@@ -157,6 +157,7 @@ pub fn movsx_reg64_mem_base_disp(buf: &mut CodeBuffer, dst: Reg64, base: Reg64, 
 /// - W16: 0x66 prefix + opcode = 0x8B (mov r16, r/m16)
 /// - W32: opcode = 0x8B (mov r32, r/m32)
 /// - W64: REX.W + opcode = 0x8B (mov r64, r/m64)
+///
 /// REX: W for W64, R for dst in r8–r15, X for index in r8–r15, B for base in r8–r15
 /// SIB: scale (2 bits) | index (3 bits) | base (3 bits)
 /// ModR/M: depends on displacement encoding (no disp, disp8, or disp32)

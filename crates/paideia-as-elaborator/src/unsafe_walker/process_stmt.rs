@@ -37,6 +37,7 @@ impl UnsafeWalker {
     ///
     /// Issue #1244: Thread next_emission_order counter to ensure raw asm statements
     /// interleave with call statements at their true source positions.
+    #[allow(clippy::too_many_arguments)] // threads UnsafeWalker::run's borrows; a context struct belongs to the unsafe_walker refactor
     pub(super) fn process_instruction_stmt(
         arena: &mut paideia_as_ir::IrArena,
         ast: &AstArena,

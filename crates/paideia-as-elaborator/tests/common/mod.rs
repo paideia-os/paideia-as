@@ -18,6 +18,7 @@ pub fn test_span() -> Span {
 /// This ensures that FileId(1) resolves properly in tests that need to lower
 /// AST to IR. Returns (SourceMap, VecSink) with the SourceMap pre-populated
 /// so that diagnostic sinks can safely reference FileId::new(1).
+#[allow(dead_code)] // shared by several test binaries; not every one calls it
 pub fn create_test_source_map_and_sink() -> (SourceMap, VecSink) {
     let mut source_map = SourceMap::new();
     let _file = source_map.add_file(

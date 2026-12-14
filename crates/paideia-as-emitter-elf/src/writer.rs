@@ -291,11 +291,7 @@ impl ElfWriter {
         } else {
             SectionKind::ReadOnlyData
         };
-        let segment_name = if writable {
-            self.obj.segment_name(StandardSegment::Data).to_vec()
-        } else {
-            self.obj.segment_name(StandardSegment::Data).to_vec()
-        };
+        let segment_name = self.obj.segment_name(StandardSegment::Data).to_vec();
 
         let section_id = self.obj.add_section(
             segment_name,
@@ -610,7 +606,7 @@ impl ElfWriter {
     /// Phase 7 m1-002 checks:
     /// - (b) No two symbols share the same name.
     /// - (a) Each symbol's range `[st_value, st_value + st_size)` is within its section bounds
-    ///       (deferred to m1-003 for overlap detection when symbols have distinct st_values).
+    ///   (deferred to m1-003 for overlap detection when symbols have distinct st_values).
     ///
     /// Note: We track section sizes as bytes/space are appended to catch violations early.
     fn validate_symbol_layout(&self) -> Result<(), crate::EmitterError> {

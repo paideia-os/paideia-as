@@ -344,15 +344,19 @@ mod tests {
         // Allocate 3 variant arms + 1 default.
         let arm_ids: Vec<_> = (0..4).map(|_| ir.alloc(IrKind::Action, span)).collect();
 
-        for i in 0..3 {
-            let mut meta = MatchArmMeta::default();
-            meta.variant_index = Some(i as u32);
-            ir.match_arm_meta_mut().insert(arm_ids[i], meta);
+        for (i, &arm_id) in arm_ids.iter().take(3).enumerate() {
+            let meta = MatchArmMeta {
+                variant_index: Some(i as u32),
+                ..Default::default()
+            };
+            ir.match_arm_meta_mut().insert(arm_id, meta);
         }
 
         // Last arm is default.
-        let mut default_meta = MatchArmMeta::default();
-        default_meta.is_default = true;
+        let default_meta = MatchArmMeta {
+            is_default: true,
+            ..Default::default()
+        };
         ir.match_arm_meta_mut()
             .insert(arm_ids[3], default_meta);
 

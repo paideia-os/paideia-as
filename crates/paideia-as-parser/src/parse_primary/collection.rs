@@ -120,14 +120,14 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     /// Parse parenthesized expressions: `()`, `(expr)`, `(expr,)`, or `(a, b, ...)`.
     ///
     /// Disambiguation (PAS-DEBT-B2-007):
-    /// - `()`         — unit literal (`ExprLiteral { lit: Placeholder }`); the
-    ///                  language already has a distinct unit type, so this is
-    ///                  never a zero-element tuple.
-    /// - `(expr)`     — parenthesized grouping; the inner expression is
-    ///                  returned unwrapped (parens are syntactic sugar).
-    /// - `(expr,)`    — 1-tuple; the trailing comma is what makes it a tuple
-    ///                  rather than a grouping.
-    /// - `(a, b, ...)`— N-tuple for N >= 2; trailing comma optional.
+    /// - `()` — unit literal (`ExprLiteral { lit: Placeholder }`); the
+    ///   language already has a distinct unit type, so this is
+    ///   never a zero-element tuple.
+    /// - `(expr)` — parenthesized grouping; the inner expression is
+    ///   returned unwrapped (parens are syntactic sugar).
+    /// - `(expr,)` — 1-tuple; the trailing comma is what makes it a tuple
+    ///   rather than a grouping.
+    /// - `(a, b, ...)` — N-tuple for N >= 2; trailing comma optional.
     pub(super) fn parse_paren_expr(&mut self) -> Result<paideia_as_ast::NodeId, ParseError> {
         let lparen_span = self.expect(TokenKind::LParen)?.span;
 

@@ -434,6 +434,7 @@ mod tests {
     /// Deliberately excludes full spans / node IDs so a downstream
     /// allocation-order change does not thrash the golden output.
     #[derive(Debug)]
+    #[allow(dead_code)] // fields are read only through Debug by insta snapshots
     struct ParseSummary {
         outcome: Outcome,
         handle_text: Option<String>,
@@ -442,12 +443,14 @@ mod tests {
     }
 
     #[derive(Debug)]
+    #[allow(dead_code)] // fields are read only through Debug by insta snapshots
     enum Outcome {
         Ok(&'static str),
         Err,
     }
 
     #[derive(Debug)]
+    #[allow(dead_code)] // fields are read only through Debug by insta snapshots
     struct DiagLine {
         code: String,
         message: String,

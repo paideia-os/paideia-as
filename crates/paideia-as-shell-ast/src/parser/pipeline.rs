@@ -287,8 +287,7 @@ pub(crate) fn parse_atom(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
             p.bump();
             // Fold `Ident '.' Ident` chains into `FieldAccess`.
             let mut acc = SyntaxNode::Ident { name, span: span0 };
-            loop {
-                let Some(dot) = p.peek() else { break };
+            while let Some(dot) = p.peek() {
                 if !matches!(dot.kind, TokenKind::Dot) || dot.context != ctx {
                     break;
                 }

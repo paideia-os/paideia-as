@@ -430,7 +430,6 @@ impl EmitWalker {
                         0,           // bit_offset = 0
                         arm_id,
                         &mut slot,
-                        arena,
                         (8, false),  // default: u64 unsigned
                     );
                 } else {
@@ -441,7 +440,6 @@ impl EmitWalker {
                         0,           // base_offset
                         arm_id,
                         &mut slot,
-                        arena,
                         (8, false),  // default: u64 unsigned
                     );
                 }

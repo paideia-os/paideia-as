@@ -88,14 +88,8 @@ fn driver_corpus_ahci_fis_stub_emits_all_sections() {
     let bss_idx = bss_section.index();
 
     // Helper to find a symbol by name
-    let find_symbol = |name: &str| {
-        for symbol in file.symbols() {
-            if symbol.name().unwrap_or("") == name {
-                return Some(symbol);
-            }
-        }
-        None
-    };
+    let find_symbol =
+        |name: &str| file.symbols().find(|symbol| symbol.name().unwrap_or("") == name);
 
     // 1. Verify register-offset constants exist in .rodata
     let ahci_cap = find_symbol("AHCI_CAP").expect("AHCI_CAP symbol should exist");

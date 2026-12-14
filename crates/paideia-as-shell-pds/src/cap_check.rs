@@ -64,13 +64,6 @@ impl CapabilitySet {
         Self(HashSet::new())
     }
 
-    /// Build a capability set from any iterator of owned capability
-    /// names. Duplicates in the input collapse to one entry (a set,
-    /// not a multiset).
-    pub fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
-        Self(iter.into_iter().collect())
-    }
-
     /// Insert one capability name into the set.
     ///
     /// Returns `true` if the name was newly added, `false` if it was
@@ -95,6 +88,14 @@ impl CapabilitySet {
     /// True iff [`Self::len`] is zero.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+}
+
+/// Build a capability set from any iterator of owned capability names.
+/// Duplicates in the input collapse to one entry (a set, not a multiset).
+impl FromIterator<String> for CapabilitySet {
+    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
     }
 }
 

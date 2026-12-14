@@ -169,15 +169,13 @@ pub fn jmp_mem_sib_no_base_indexed(
         return Err(EncodeError::InvalidOperand("RSP cannot be used as SIB index register"));
     }
 
-    let disp_offset;
-
     // Emit REX.X if index >= R8 (index_id >= 8)
-    if (index_id >> 3) != 0 {
+    let disp_offset = if (index_id >> 3) != 0 {
         buf.bytes.push(0x42); // REX prefix with X=1
-        disp_offset = 4; // disp32 starts at byte +4 after 0xFF, 0x24, SIB
+        4 // disp32 starts at byte +4 after 0xFF, 0x24, SIB
     } else {
-        disp_offset = 3; // disp32 starts at byte +3 after 0xFF, 0x24, SIB
-    }
+        3 // disp32 starts at byte +3 after 0xFF, 0x24, SIB
+    };
 
     // Emit: FF 24 SIB disp32
     buf.bytes.push(0xFF);

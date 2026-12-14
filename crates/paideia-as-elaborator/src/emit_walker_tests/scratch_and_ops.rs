@@ -807,6 +807,7 @@ fn field_access_var_receiver_base_rcx_offset_8() {
 /// Constructs a MovSized instruction with operands:
 /// - [base_reg + offset]
 /// - src_reg
+///
 /// Build a real Store→FieldAccess IR arena, run the walker end-to-end,
 /// and return the Instruction that visit_field_assign emits. Mirrors
 /// build_field_access (line ~7985) — proves the elaborator wiring,

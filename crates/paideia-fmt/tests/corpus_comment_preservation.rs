@@ -85,7 +85,11 @@ const MAX_DIRTY_PRINTED: usize = 10;
 enum CommentReport {
     /// Every input comment appears in the output at the same relative
     /// position, with identical text and kind.
-    Preserved { path: PathBuf, count: usize },
+    Preserved {
+        #[allow(dead_code)] // read only through Debug in failure messages
+        path: PathBuf,
+        count: usize,
+    },
     /// The comment lists diverge. Carries the first-diff summary for
     /// the harness diff printer.
     Mismatch {
@@ -113,14 +117,6 @@ enum CommentReport {
 impl CommentReport {
     fn is_mismatch(&self) -> bool {
         matches!(self, CommentReport::Mismatch { .. })
-    }
-
-    fn path(&self) -> &Path {
-        match self {
-            CommentReport::Preserved { path, .. }
-            | CommentReport::Mismatch { path, .. }
-            | CommentReport::Skipped { path, .. } => path,
-        }
     }
 }
 

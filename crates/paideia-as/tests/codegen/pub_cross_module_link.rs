@@ -52,9 +52,5 @@ fn pub_let_plain_let_no_collision() {
     // pa10_013_local_stub_no_collision.rs. The presence of the public flag
     // should not change the behavior of plain let.
 
-    // For now, this is a marker test to document the expected behavior.
-    assert!(
-        true,
-        "plain let (no pub) should remain STB_LOCAL per PA10-013"
-    );
+    // Marker test: plain let (no pub) should remain STB_LOCAL per PA10-013.
 }

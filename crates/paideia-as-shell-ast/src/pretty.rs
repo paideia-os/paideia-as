@@ -88,12 +88,8 @@ fn emit(node: &SyntaxNode, out: &mut String) {
         }
         SyntaxNode::DatalogBlock { items, .. } => {
             out.push_str("datalog {");
-            for (i, it) in items.iter().enumerate() {
-                if i == 0 {
-                    out.push(' ');
-                } else {
-                    out.push(' ');
-                }
+            for it in items {
+                out.push(' ');
                 emit_datalog_item(it, out);
             }
             if !items.is_empty() {

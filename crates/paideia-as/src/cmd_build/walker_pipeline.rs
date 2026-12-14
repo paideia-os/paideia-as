@@ -62,6 +62,7 @@ pub(super) fn find_outermost_root(ir: &paideia_as_ir::IrArena) -> Option<IrNodeI
 /// InstructionSideTable for downstream emit stages.
 ///
 /// This function is a no-op when `lowering.ir.is_empty()`.
+#[allow(clippy::too_many_arguments)] // build-stage inputs; no shared build context exists yet
 pub(super) fn run_walker_pipeline(
     arena: &AstArena,
     root_id: Option<paideia_as_ast::NodeId>,

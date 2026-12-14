@@ -29,7 +29,7 @@
 
 pub use paideia_as_ast::Endianness;
 
-use paideia_as_ast::{AstArena, FieldAttr, NodeId, TypeData};
+use paideia_as_ast::{AstArena, NodeId, TypeData};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
 use paideia_as_lexer::TokenKind;
 
@@ -249,13 +249,6 @@ fn describe_type_kind(ty: &TypeData) -> &'static str {
     }
 }
 
-/// Convenience: build a `FieldAttr::Endian(e)` — the sole variant currently
-/// produced by this module.
-#[must_use]
-pub fn as_field_attr(e: Endianness) -> FieldAttr {
-    FieldAttr::Endian(e)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,11 +411,5 @@ mod tests {
         assert!(diags
             .iter()
             .any(|d| d.code().category().letter() == 'P' && d.code().number() == 303));
-    }
-
-    #[test]
-    fn as_field_attr_builds_endian_variant() {
-        assert_eq!(as_field_attr(Endianness::Be), FieldAttr::Endian(Endianness::Be));
-        assert_eq!(as_field_attr(Endianness::Le), FieldAttr::Endian(Endianness::Le));
     }
 }

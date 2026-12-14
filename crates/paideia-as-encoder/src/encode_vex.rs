@@ -77,6 +77,7 @@ impl Vex3 {
     /// - VEX.X = NOT(REX.X): set bit when index is LOW
     /// - VEX.B = NOT(REX.B): set bit when base is LOW
     #[must_use]
+    #[allow(clippy::too_many_arguments)] // one parameter per VEX3 bit field (SDM Vol 2A §2.3.5)
     pub fn new(r_is_high: bool, x_is_high: bool, b_is_high: bool, map_select: u8, w: bool, vvvv: u8, l: bool, pp: u8) -> Self {
         let mut byte0 = 0u8;
         // VEX.R = NOT(REX.R): set bit when register is LOW (not high)

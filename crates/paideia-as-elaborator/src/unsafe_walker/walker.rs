@@ -36,6 +36,15 @@ pub(super) const STMT_EXPR_ORDER_RESERVE: u32 = 4096;
 /// then inserts an `Instruction` keyed by the statement's IrNodeId.
 pub struct UnsafeWalker;
 
+/// [`UnsafeWalker::run`] result: labels, label → instruction map, each block's first
+/// instruction, and diagnostics.
+pub type UnsafeWalkOutput = (
+    HashMap<String, u32>,
+    HashMap<String, IrNodeId>,
+    Vec<Option<IrNodeId>>,
+    Vec<Diagnostic>,
+);
+
 impl UnsafeWalker {
     /// Run the unsafe walker on a set of pending unsafe blocks.
     ///
@@ -62,6 +71,7 @@ impl UnsafeWalker {
     ///
     /// A tuple of (labels_map, diagnostics) where labels_map contains all collected
     /// local labels from the unsafe blocks (populated during label collection pass).
+    #[allow(clippy::too_many_arguments)] // borrows disjoint EmitPassState fields; a context struct belongs to the unsafe_walker refactor
     pub fn run(
         arena: &mut IrArena,
         ast: &AstArena,
@@ -76,12 +86,7 @@ impl UnsafeWalker {
         instr_to_lambda: &mut HashMap<IrNodeId, u32>,
         next_emission_order: &mut u32,
         stmt_expr_order_base: &mut HashMap<(u32, usize), u32>,
-    ) -> (
-        HashMap<String, u32>,
-        HashMap<String, paideia_as_ir::IrNodeId>,
-        Vec<Option<IrNodeId>>,
-        Vec<Diagnostic>,
-    ) {
+    ) -> UnsafeWalkOutput {
         let mut diags = Vec::new();
         let mut all_labels: HashMap<String, u32> = HashMap::new();
         let mut label_to_instr: HashMap<String, paideia_as_ir::IrNodeId> = HashMap::new();

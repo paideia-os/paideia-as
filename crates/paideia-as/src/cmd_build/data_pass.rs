@@ -582,7 +582,7 @@ pub(super) fn populate_data_table(
                                             DiagnosticCode::new(
                                                 Category::T,
                                                 Severity::Error,
-                                                0555, // T0555: enum payload must be encodable
+                                                555, // T0555: enum payload must be encodable
                                             ).expect("T0555 is valid")
                                         )
                                         .message("enum variant payload must be a literal or record literal")

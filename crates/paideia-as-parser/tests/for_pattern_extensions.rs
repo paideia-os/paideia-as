@@ -9,7 +9,7 @@
 //! are exercised end-to-end. Covers:
 //! - `for x in iter { 1 }`         — Ident regression.
 //! - `for _ in iter { 1 }`         — Wildcard (lexed as Ident today, so
-//!                                   parses to `PatIdent` — pin the shape).
+//!   parses to `PatIdent` — pin the shape).
 //! - `for (a, b) in iter { 1 }`    — Tuple pattern.
 //! - `for &p in iter { 1 }`        — Reference pattern.
 //! - `for [a, b, ..] in iter { 1 }`— Slice pattern with trailing rest.

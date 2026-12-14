@@ -624,10 +624,7 @@ mod tests {
         let doc_tree = format_type_data(&ctx, ty_id);
         let out = layout::render(
             &doc_tree,
-            &LayoutOptions {
-                max_width,
-                ..Default::default()
-            },
+            &LayoutOptions { max_width },
         );
         let span = arena.get(ty_id).unwrap().span;
         let raw = source.content()[span.byte_start() as usize..span.byte_end() as usize].to_string();

@@ -329,21 +329,15 @@ where
 {
     move |mut input: Input<'a>| {
         let mut out = Vec::new();
-        loop {
-            match p(input) {
-                Ok((rest, v)) => {
-                    // Forward-progress guard — a non-consuming success on
-                    // every iteration would loop forever. Break instead;
-                    // the caller has whatever it collected so far.
-                    if rest.offset() == input.offset() {
-                        out.push(v);
-                        break;
-                    }
-                    out.push(v);
-                    input = rest;
-                }
-                Err(_) => break,
+        while let Ok((rest, v)) = p(input) {
+            out.push(v);
+            // Forward-progress guard — a non-consuming success on
+            // every iteration would loop forever. Break instead;
+            // the caller has whatever it collected so far.
+            if rest.offset() == input.offset() {
+                break;
             }
+            input = rest;
         }
         Ok((input, out))
     }
@@ -359,18 +353,12 @@ where
     move |input: Input<'a>| {
         let (mut rest, first) = p(input)?;
         let mut out = vec![first];
-        loop {
-            match p(rest) {
-                Ok((next, v)) => {
-                    if next.offset() == rest.offset() {
-                        out.push(v);
-                        break;
-                    }
-                    out.push(v);
-                    rest = next;
-                }
-                Err(_) => break,
+        while let Ok((next, v)) = p(rest) {
+            out.push(v);
+            if next.offset() == rest.offset() {
+                break;
             }
+            rest = next;
         }
         Ok((rest, out))
     }

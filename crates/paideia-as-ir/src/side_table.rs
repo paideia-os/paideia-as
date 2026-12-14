@@ -272,7 +272,7 @@ mod tests {
     // key. This test's TestKey wasn't updated when that migration landed,
     // so the whole side_table test module fails to compile.
     #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
-    struct TestKey(u32);
+    pub(crate) struct TestKey(u32);
 
     #[test]
     fn new_is_empty() {
@@ -367,6 +367,16 @@ mod tests {
         t.insert(TestKey(2), 20);
         assert_eq!(t.iter().count(), 2);
         t.clear();
+        assert!(t.is_empty());
+    }
+
+    #[test]
+    fn macro_named_wrapper_delegates_get_mut_remove_and_entries() {
+        let mut t = MacroSmokeTable::with_capacity(4);
+        t.insert(TestKey(1), 10);
+        *t.get_mut(TestKey(1)).unwrap() += 1;
+        assert_eq!(t.entries().get(&TestKey(1)), Some(&11));
+        assert_eq!(t.remove(TestKey(1)), Some(11));
         assert!(t.is_empty());
     }
 
