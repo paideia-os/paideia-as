@@ -542,6 +542,7 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
                         "mov [r11 + disp], imm64 (out-of-i32-range): scratch-reg r11 collision — pick a different base register",
                     ));
                 }
+                debug_assert!(crate::stages_imm_via_r11(inst));
                 mov_reg64_imm64(buf, Reg64::R11, *imm as u64);
                 mov_mem_reg64_disp_reg64(buf, base_reg, disp32, Reg64::R11);
             }
@@ -578,6 +579,7 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
                         "mov [r11 or ...+r11*s + disp], imm64 (out-of-i32-range): scratch-reg r11 collision — pick a different base/index register",
                     ));
                 }
+                debug_assert!(crate::stages_imm_via_r11(inst));
                 mov_reg64_imm64(buf, Reg64::R11, *imm as u64);
                 mov_mem_sib_disp_reg64(buf, base_reg, index_reg, scale_bits, disp32, Reg64::R11);
             }

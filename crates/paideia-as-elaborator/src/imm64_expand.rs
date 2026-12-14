@@ -108,6 +108,8 @@ pub fn expand_bitop_imm64(
                 emission_order: op_order,
         };
     arena.instructions_mut().insert(op_id, op_inst);
+    arena.mark_r11_stage(mov_id);
+    arena.mark_r11_stage(op_id);
 
     // Return both node ids: mov_id is the head (labels alias to it), op_id
     // is needed by the caller so it can also be registered in instr_to_lambda.
@@ -176,6 +178,17 @@ mod tests {
     fn needs_expansion_zero() {
         // 0 fits in i32
         assert!(!needs_expansion(0i64));
+    }
+
+    #[test]
+    fn expansion_marks_both_instructions_as_r11_stage() {
+        let mut arena = IrArena::new();
+        let span = Span::new(paideia_as_diagnostics::FileId::new(1).unwrap(), 0, 1);
+        let mut order = 0;
+        let (mov_id, op_id) =
+            expand_bitop_imm64(&mut arena, span, Mnemonic::Or, abi::RCX, 1 << 32, InstrMode::Mode64, &mut order)
+                .expect("rcx is not r11");
+        assert!(arena.is_r11_stage(mov_id) && arena.is_r11_stage(op_id));
     }
 
     #[test]

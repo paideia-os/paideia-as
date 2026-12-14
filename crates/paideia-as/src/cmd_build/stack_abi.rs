@@ -3,11 +3,13 @@
 //! Unsafe bodies get no compiler prologue, so rsp is 8 (mod 16) at entry and the
 //! pass tracks `off`, the bytes pushed since entry. It never changes emitted bytes.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{HashMap, HashSet};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
 use paideia_as_ir::instruction::{InstrMode, Instruction, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
+
+use super::unsafe_cfg::{fn_streams, successors};
 
 /// Low-byte aliases of rsp/rbp in the `RegId` numbering.
 const SPL: RegId = RegId(33);
@@ -53,31 +55,12 @@ pub(super) fn verify(
     label_to_instr: &HashMap<String, IrNodeId>,
 ) -> Vec<Diagnostic> {
     let wanted: HashMap<u32, i64> = fns.iter().map(|f| (f.lambda_id, f.entry_off)).collect();
-    let mut by_fn: BTreeMap<u32, Vec<(u32, IrNodeId)>> = BTreeMap::new();
-    for (id, inst) in ir.instructions().iter() {
-        if let Some(lid) = instr_to_lambda.get(id).filter(|l| wanted.contains_key(l)) {
-            by_fn.entry(*lid).or_default().push((inst.emission_order, *id));
-        }
-    }
-
+    let ids: HashSet<u32> = wanted.keys().copied().collect();
     let mut diags = Vec::new();
-    for (lid, mut order) in by_fn {
-        // The text emitter's order, so analysis sees the bytes as laid out.
-        order.sort_unstable();
-        let ids: Vec<IrNodeId> = order.into_iter().map(|(_, id)| id).collect();
-        let instrs: Vec<&Instruction> =
-            ids.iter().filter_map(|id| ir.instructions().get(*id)).collect();
-        let pos: HashMap<IrNodeId, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-        let labels: HashMap<&str, usize> = label_to_instr
-            .iter()
-            .filter_map(|(name, id)| pos.get(id).map(|&i| (name.as_str(), i)))
-            .collect();
-
-        let name = IrNodeId::new(lid)
-            .and_then(|n| ir.symbols().lookup_by_ir_node(n))
-            .map_or_else(|| format!("<lambda {lid}>"), |s| s.name.clone());
-        let entry_off = wanted[&lid];
-        for finding in analyze(&instrs, &labels, entry_off) {
+    for f in fn_streams(ir, &ids, instr_to_lambda, label_to_instr) {
+        let name = &f.name;
+        let entry_off = wanted[&f.lambda_id];
+        for finding in analyze(&f.instrs, &f.labels, entry_off) {
             let (code, at, msg) = match finding {
                 Finding::MisalignedCall { at, off } => (
                     1709,
@@ -93,7 +76,7 @@ pub(super) fn verify(
             let code = DiagnosticCode::new(Category::B, Severity::Warning, code)
                 .expect("B1709/B1710 are in the B range");
             let mut diag = Diagnostic::warning(code).message(msg);
-            if let Some(node) = ir.get(ids[at]) {
+            if let Some(node) = ir.get(f.ids[at]) {
                 diag = diag.with_span(node.span);
             }
             diags.push(diag.finish());
@@ -138,30 +121,6 @@ pub(super) fn analyze(instrs: &[&Instruction], labels: &HashMap<&str, usize>, en
         }
     }
     call.into_iter().chain(ret).collect()
-}
-
-fn local_target(inst: &Instruction, labels: &HashMap<&str, usize>) -> Option<usize> {
-    match inst.operands.first() {
-        Some(Operand::LabelRef { name, addend: 0 }) => labels.get(name.as_str()).copied(),
-        _ => None,
-    }
-}
-
-fn successors(i: usize, instrs: &[&Instruction], labels: &HashMap<&str, usize>) -> Vec<usize> {
-    let inst = instrs[i];
-    let next = (i + 1 < instrs.len()).then_some(i + 1);
-    match inst.mnemonic {
-        Mnemonic::Ret
-        | Mnemonic::Iret
-        | Mnemonic::Iretq
-        | Mnemonic::Sysret
-        | Mnemonic::Ud2
-        | Mnemonic::FarJmp => Vec::new(),
-        // A non-local jmp is a tail call or jump table: the path leaves the function.
-        Mnemonic::Jmp => local_target(inst, labels).into_iter().collect(),
-        Mnemonic::Jcc(_) => next.into_iter().chain(local_target(inst, labels)).collect(),
-        _ => next.into_iter().collect(),
-    }
 }
 
 fn transfer(inst: &Instruction, s: State) -> State {

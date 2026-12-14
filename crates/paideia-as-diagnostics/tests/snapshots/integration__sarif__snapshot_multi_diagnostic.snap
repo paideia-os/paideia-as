@@ -2441,6 +2441,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "An immediate that does not fit a sign-extended imm32 is loaded into r11 before `and`/`or`/`xor`/`add`/`sub`/`cmp` or a `mov [mem], imm` store. The function reads r11 later on some path without redefining it, so it sees the immediate instead of its own value. Keep the value in another register, or load the immediate into a free register yourself."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/U1617",
+              "id": "U1617",
+              "name": "hidden r11 staging clobbers a live r11",
+              "shortDescription": {
+                "text": "an immediate staged through r11 overwrites a value the function reads later"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "The @abi(\"ms\") calling convention annotation is accepted at parse time and emits successfully for MVP-supported shapes (identity `fn(x) -> x`, add-imm `fn(x) -> x + literal`, literal-return `fn() -> N`, with 0–4 integer arguments). Unsupported shapes — 5+ arguments, non-identity/non-add-imm/non-literal bodies (multiplication, function calls, complex expressions), aggregate returns, or float arguments — fire this gate. SysV-annotated (@abi(\"sysv\")) and unannotated functions emit normally using the paideia default calling convention."
               },
               "helpUri": "https://paideia-os.org/diagnostics/U1620",

@@ -1,0 +1,56 @@
+// r11-liveness verifier (U1617): one function per case; the test matches errors by function name.
+module R11LiveVerify = structure {
+  let rl_or_live : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "elaborator expansion clobbers a live r11",
+    block: {
+      mov r11, rdi;
+      or rcx, 0x100000000;
+      mov rax, r11;
+      ret
+    }
+  }
+
+  let rl_add_live : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "encoder staging clobbers a live r11",
+    block: {
+      mov r11, rdi;
+      add rcx, 0x100000000;
+      mov rax, r11;
+      ret
+    }
+  }
+
+  let rl_redefined : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "r11 is redefined before the read",
+    block: {
+      mov r11, rdi;
+      or rcx, 0x100000000;
+      mov r11, rsi;
+      mov rax, r11;
+      ret
+    }
+  }
+
+  let rl_after_call : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the call clobbers r11 before the read",
+    block: {
+      push rbx;
+      mov r11, rdi;
+      add rcx, 0x100000000;
+      call rl_ext;
+      mov rax, r11;
+      pop rbx;
+      ret
+    }
+  }
+
+  let rl_and_mask : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "and with the low-32 mask needs no scratch",
+    block: {
+      mov r11, rdi;
+      and rcx, 0xFFFFFFFF;
+      mov rax, r11;
+      ret
+    }
+  }
+}

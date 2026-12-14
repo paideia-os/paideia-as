@@ -87,6 +87,7 @@ pub fn encode_and(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutp
             // This mirrors mov's #1526 lowering for the store shape and retires
             // ~5 hand-rolled paideia-os staging sites (paideia-os#2509).
             let scratch = stage_imm64_r11(
+                inst,
                 buf,
                 dst_reg,
                 imm_i64 as u64,
@@ -183,6 +184,7 @@ pub fn encode_or(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutpu
             //     or     r64, r11
             // Retires the idt.pdx IST-field r11-staging sites (paideia-os#2509).
             let scratch = stage_imm64_r11(
+                inst,
                 buf,
                 dst_reg,
                 imm_i64 as u64,
@@ -249,6 +251,7 @@ pub fn encode_xor(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutp
             // Retires journal_csum:358 and phys_free:71 paideia-os staging sites
             // (paideia-os#2509).
             let scratch = stage_imm64_r11(
+                inst,
                 buf,
                 dst_reg,
                 imm_i64 as u64,

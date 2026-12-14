@@ -155,6 +155,9 @@ pub struct IrArena {
     /// Issue #1212: tracks which let bindings are `NodeKind::StmtLet` (statement-scope)
     /// vs. `NodeKind::Let` (module-scope), used to gate data-section emission.
     stmt_lets: HashSet<IrNodeId>,
+    /// Instructions the elaborator synthesized to stage an imm64 through r11
+    /// (the `mov r11, imm64` and the op reading it). The r11-liveness check treats them as transparent.
+    r11_stage_instrs: HashSet<IrNodeId>,
     /// Side-table: integer-scrutinee match metadata indexed by Match node ID.
     /// Issue #1210: populated by populate_int_match_meta for integer-scrutinee matches;
     /// consumed by visit_int_match to route around the enum-only pipeline.
@@ -261,6 +264,7 @@ impl IrArena {
             addr_of_table: AddrOfSideTable::new(),
             public_lets: HashSet::new(),
             stmt_lets: HashSet::new(),
+            r11_stage_instrs: HashSet::new(),
             int_match_scrutinee: IntMatchScrutineeTable::new(),
             lambda_param_enum_types: LambdaParamEnumTypeTable::new(),
             call_sites: CallSideTable::new(),
@@ -803,6 +807,17 @@ impl IrArena {
     #[must_use]
     pub fn is_stmt_let(&self, id: IrNodeId) -> bool {
         self.stmt_lets.contains(&id)
+    }
+
+    /// Mark `id` as an elaborator-synthesized r11 staging instruction.
+    pub fn mark_r11_stage(&mut self, id: IrNodeId) {
+        self.r11_stage_instrs.insert(id);
+    }
+
+    /// Whether `id` was synthesized to stage an imm64 through r11.
+    #[must_use]
+    pub fn is_r11_stage(&self, id: IrNodeId) -> bool {
+        self.r11_stage_instrs.contains(&id)
     }
 
     /// Borrow the integer-scrutinee match side-table (read-only).

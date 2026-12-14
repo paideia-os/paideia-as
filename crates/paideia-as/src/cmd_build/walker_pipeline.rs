@@ -504,6 +504,10 @@ pub(super) fn run_walker_pipeline(
             ) {
                 let _ = walker_sink.emit(diag);
             }
+            let ids = fns.iter().map(|f| f.lambda_id).collect();
+            for diag in super::r11_live::verify(&lowering.ir, &ids, state.instr_to_lambda(), state.label_to_instr()) {
+                let _ = walker_sink.emit(diag);
+            }
         }
 
         for d in unsafe_diags {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.39.0 — 2026-12-13 — r11 staging: scratch-free mask, liveness error
+
+  * `and r, 0xFFFFFFFF` encodes as `mov r32, r32; test r, r`, so it no longer stages through r11 (paideia-os compositor `selection_owner` lost a live r11 value this way). `and r11, 0xFFFFFFFF` now compiles too, where it used to be U1615.
+  * New error **U1617**: an immediate staged through r11 (and/or/xor/add/sub/cmp with an imm that doesn't fit imm32, or `mov [mem], imm64`) while r11 is still live. The encoder and the check share one predicate, `stages_imm_via_r11`. Bytes are otherwise unchanged.
+
 ## v0.38.1 — 2026-12-13 — `dev-opt` profile
 
   * `cargo build --profile dev-opt`: release opt-level without LTO, 16 codegen units, incremental. A one-line edit rebuilds in 3–10 s (release: ~55 s); paideia-os output is byte-identical. Tags still ship `release`.

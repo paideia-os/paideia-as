@@ -1050,6 +1050,15 @@ safely.
 since = "0.17.0"
 deprecated = false
 
+[diagnostic.U1617]
+severity = "error"
+category = "unsafe"
+title = "hidden r11 staging clobbers a live r11"
+brief = "an immediate staged through r11 overwrites a value the function reads later"
+description = "An immediate that does not fit a sign-extended imm32 is loaded into r11 before `and`/`or`/`xor`/`add`/`sub`/`cmp` or a `mov [mem], imm` store. The function reads r11 later on some path without redefining it, so it sees the immediate instead of its own value. Keep the value in another register, or load the immediate into a free register yourself."
+since = "0.39.0"
+deprecated = false
+
 [diagnostic.T0521]
 severity = "error"
 category = "type"

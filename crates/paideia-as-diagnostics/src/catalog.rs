@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn lookup_unknown_returns_none() {
         let catalog = Catalog::embedded();
-        assert!(catalog.lookup("Z9099").is_none());
+        assert!(catalog.lookup("Q0000").is_none());
     }
 
     /// Test 6: Lookup of invalid strings returns None.

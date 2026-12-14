@@ -68,6 +68,7 @@ pub(super) fn encode_add(
                 // Retires aspace_map.pdx add/sub r64, imm64 staging sites
                 // (paideia-os#2509).
                 let scratch = crate::imm64_stage::stage_imm64_r11(
+                    inst,
                     buf,
                     dest_reg,
                     imm_i64 as u64,
@@ -140,6 +141,7 @@ pub(super) fn encode_sub(
                 // Retires aspace_map.pdx sub r64, imm64 staging sites
                 // (paideia-os#2509).
                 let scratch = crate::imm64_stage::stage_imm64_r11(
+                    inst,
                     buf,
                     dest_reg,
                     imm_i64 as u64,

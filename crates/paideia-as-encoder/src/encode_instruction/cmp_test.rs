@@ -84,6 +84,7 @@ pub(super) fn encode_cmp(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
                 // gpe_io, gpe_ack, ec_event, thermal_policy, journal_ondisk,
                 // journal_csum, block_cache_flush) — see paideia-os#2509.
                 let scratch = crate::imm64_stage::stage_imm64_r11(
+                    inst,
                     buf,
                     dest_reg,
                     imm_i64 as u64,
