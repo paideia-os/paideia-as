@@ -98,11 +98,10 @@ fn visit_match_jump_table_emits_dispatch_sequence() {
         }
         if found_ja && instr.mnemonic == Mnemonic::Jmp {
             // Check if the operand is MemSymIndexed
-            if let Some(Operand::MemSymIndexed { name, index, scale, .. }) = instr.operands.first() {
-                if name.starts_with("_jt_") && *index == abi::RAX && *scale == paideia_as_ir::instruction::Scale::X8 {
+            if let Some(Operand::MemSymIndexed { name, index, scale, .. }) = instr.operands.first()
+                && name.starts_with("_jt_") && *index == abi::RAX && *scale == paideia_as_ir::instruction::Scale::X8 {
                     found_jmp_memidx = true;
                 }
-            }
         }
     }
 

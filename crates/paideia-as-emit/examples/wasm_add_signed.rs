@@ -239,15 +239,14 @@ fn main() {
         }
         // Pad to align comments
         let printed = chunk.len() * 3;
-        let padding = if printed < 48 { 48 - printed } else { 0 };
+        let padding = 48_usize.saturating_sub(printed);
         print!("{}", " ".repeat(padding));
 
         // Disassemble this chunk on the same line
-        if let Ok(decoded) = verify_with_iced(&emitted[offset..]) {
-            if !decoded.is_empty() {
+        if let Ok(decoded) = verify_with_iced(&emitted[offset..])
+            && !decoded.is_empty() {
                 print!("; {}", decoded[0].split(']').nth(1).unwrap_or("").trim());
             }
-        }
         println!();
         offset += chunk.len();
     }

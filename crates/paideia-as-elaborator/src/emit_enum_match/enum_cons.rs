@@ -35,14 +35,12 @@ impl EmitWalker {
         // handled (by the pre-pass for data-let EnumCons), skip code generation.
         // The data_encoder has already serialized the enum to binary data.
         let children = arena.children(enum_cons_id);
-        if let Some(&payload_id) = children.first() {
-            if let Some(_payload_node) = arena.get(payload_id) {
-                if self.state.was_record_cons_handled(payload_id.get()) {
+        if let Some(&payload_id) = children.first()
+            && let Some(_payload_node) = arena.get(payload_id)
+                && self.state.was_record_cons_handled(payload_id.get()) {
                     // This is a data-encoder-owned enum value; skip emission.
                     return;
                 }
-            }
-        }
 
         self.emit_enum_cons_inner(enum_cons_id, arena);
     }
@@ -195,8 +193,7 @@ impl EmitWalker {
                     let payload_id = IrNodeId::new(enum_cons_id.get() * 10 + 1)
                         .expect("virtual payload id");
                     let children = arena.children(enum_cons_id);
-                    let payload_val = children.first()
-                        .and_then(|&c| Some(arena.literal_values().get(c).unwrap_or(0)))
+                    let payload_val = children.first().map(|&c| arena.literal_values().get(c).unwrap_or(0))
                         .unwrap_or(0);
 
                     let mut payload_operands: SmallVec<[Operand; 3]> = SmallVec::new();

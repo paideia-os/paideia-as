@@ -8,8 +8,8 @@ use super::*;
 pub(super) fn encode_lgdt_inst(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutput, EncodeError> {
     // lgdt [base + disp] - load GDT descriptor
     // Mode32 short-circuit: lgdt [symbol] with absolute 32-bit addressing
-    if inst.mode == InstrMode::Mode32 {
-        if let [Operand::SymbolRef { name, addend }] = inst.operands.as_slice() {
+    if inst.mode == InstrMode::Mode32
+        && let [Operand::SymbolRef { name, addend }] = inst.operands.as_slice() {
             buf.bytes.push(0x0F);
             buf.bytes.push(0x01);
             buf.bytes.push(0x15);
@@ -23,7 +23,6 @@ pub(super) fn encode_lgdt_inst(inst: &Instruction, buf: &mut CodeBuffer) -> Resu
             });
             return Ok(output);
         }
-    }
 
     match inst.operands.as_slice() {
         [

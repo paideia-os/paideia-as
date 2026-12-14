@@ -133,13 +133,12 @@ pub(crate) fn resolve_var_operands(
                     } else {
                         // PA10-005 §3.5: Binding not found in local table;
                         // check module SymbolTable for module-scoped symbol.
-                        if let Some(ref sym_table) = symbol_table {
-                            if sym_table.lookup_by_name(name).is_some() {
+                        if let Some(ref sym_table) = symbol_table
+                            && sym_table.lookup_by_name(name).is_some() {
                                 diagnostics.push(make_t0531(name));
                                 // Leave Var in place for downstream error recovery.
                                 continue;
                             }
-                        }
                         diagnostics.push(make_t0528(name));
                         // Leave Var in place for downstream error recovery.
                     }

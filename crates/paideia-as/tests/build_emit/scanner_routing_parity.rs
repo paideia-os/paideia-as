@@ -57,9 +57,9 @@ fn scanner_routing_parity_all_bindings() {
             if name.is_empty() {
                 continue; // Skip unnamed symbols
             }
-            if let Some(section_index) = sym.section_index() {
-                if let Ok(section) = file.section_by_index(section_index) {
-                    if let Ok(section_name) = section.name() {
+            if let Some(section_index) = sym.section_index()
+                && let Ok(section) = file.section_by_index(section_index)
+                    && let Ok(section_name) = section.name() {
                         eprintln!(
                             "  {}: {} (size={}, is_definition={})",
                             name,
@@ -72,8 +72,6 @@ fn scanner_routing_parity_all_bindings() {
                             .or_default()
                             .push(name.to_string());
                     }
-                }
-            }
         }
     }
 
@@ -115,12 +113,11 @@ fn scanner_routing_g_byt_rw_symbol_name_and_section() {
     // Find G_BYT_RW symbol
     let mut g_byt_rw_sym = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "G_BYT_RW" {
+        if let Ok(name) = sym.name()
+            && name == "G_BYT_RW" {
                 g_byt_rw_sym = Some(sym);
                 break;
             }
-        }
     }
 
     let sym = g_byt_rw_sym.expect("Symbol 'G_BYT_RW' must exist (proves real naming from Scanner 2)");
@@ -146,8 +143,7 @@ fn scanner_routing_g_byt_rw_symbol_name_and_section() {
     );
 
     eprintln!(
-        "✓ G_BYT_RW symbol name and section verified: {} in {}",
-        "G_BYT_RW", ".data"
+        "✓ G_BYT_RW symbol name and section verified: G_BYT_RW in .data"
     );
 }
 
@@ -166,20 +162,16 @@ fn scanner_routing_rodata_bindings() {
     for binding_name in &rodata_bindings {
         let mut found_in_rodata = false;
         for sym in file.symbols() {
-            if let Ok(name) = sym.name() {
-                if name == *binding_name {
-                    if let Some(section_index) = sym.section_index() {
-                        if let Ok(section) = file.section_by_index(section_index) {
-                            if let Ok(section_name) = section.name() {
-                                if section_name == ".rodata" {
+            if let Ok(name) = sym.name()
+                && name == *binding_name {
+                    if let Some(section_index) = sym.section_index()
+                        && let Ok(section) = file.section_by_index(section_index)
+                            && let Ok(section_name) = section.name()
+                                && section_name == ".rodata" {
                                     found_in_rodata = true;
                                 }
-                            }
-                        }
-                    }
                     break;
                 }
-            }
         }
         assert!(
             found_in_rodata,
@@ -208,20 +200,16 @@ fn scanner_routing_data_bindings() {
     for binding_name in &data_bindings {
         let mut found_in_data = false;
         for sym in file.symbols() {
-            if let Ok(name) = sym.name() {
-                if name == *binding_name {
-                    if let Some(section_index) = sym.section_index() {
-                        if let Ok(section) = file.section_by_index(section_index) {
-                            if let Ok(section_name) = section.name() {
-                                if section_name == ".data" {
+            if let Ok(name) = sym.name()
+                && name == *binding_name {
+                    if let Some(section_index) = sym.section_index()
+                        && let Ok(section) = file.section_by_index(section_index)
+                            && let Ok(section_name) = section.name()
+                                && section_name == ".data" {
                                     found_in_data = true;
                                 }
-                            }
-                        }
-                    }
                     break;
                 }
-            }
         }
         assert!(
             found_in_data,
@@ -248,20 +236,16 @@ fn scanner_routing_bss_bindings() {
     for binding_name in &bss_bindings {
         let mut found_in_bss = false;
         for sym in file.symbols() {
-            if let Ok(name) = sym.name() {
-                if name == *binding_name {
-                    if let Some(section_index) = sym.section_index() {
-                        if let Ok(section) = file.section_by_index(section_index) {
-                            if let Ok(section_name) = section.name() {
-                                if section_name == ".bss" {
+            if let Ok(name) = sym.name()
+                && name == *binding_name {
+                    if let Some(section_index) = sym.section_index()
+                        && let Ok(section) = file.section_by_index(section_index)
+                            && let Ok(section_name) = section.name()
+                                && section_name == ".bss" {
                                     found_in_bss = true;
                                 }
-                            }
-                        }
-                    }
                     break;
                 }
-            }
         }
         assert!(
             found_in_bss,

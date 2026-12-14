@@ -78,31 +78,28 @@ pub fn parse_datalog_block(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError>
 /// Parse one item: rule or fact (possibly negated). Terminates at `.`.
 fn parse_item(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
     // Negated fact: `not atom .`
-    if let Some(t) = p.peek() {
-        if let TokenKind::Op(s) = &t.kind {
-            if s == "not" {
+    if let Some(t) = p.peek()
+        && let TokenKind::Op(s) = &t.kind
+            && s == "not" {
                 let neg = p.bump().unwrap();
                 let neg_span = p.token_span(neg);
                 let inner = parse_atom(p)?;
                 // Optional `.` terminator.
-                if let Some(t) = p.peek() {
-                    if matches!(t.kind, TokenKind::Dot) {
+                if let Some(t) = p.peek()
+                    && matches!(t.kind, TokenKind::Dot) {
                         p.bump();
                     }
-                }
                 let span = neg_span.union(inner.span());
                 return Ok(SyntaxNode::NotAtom {
                     inner: Box::new(inner),
                     span,
                 });
             }
-        }
-    }
 
     let head = parse_atom(p)?;
     // Rule? `atom => body_atom (, body_atom)* .`
-    if let Some(t) = p.peek() {
-        if matches!(t.kind, TokenKind::FatArrow) {
+    if let Some(t) = p.peek()
+        && matches!(t.kind, TokenKind::FatArrow) {
             p.bump();
             let mut body = Vec::new();
             loop {
@@ -133,13 +130,11 @@ fn parse_item(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
                 span,
             });
         }
-    }
     // Fact: `atom .` (dot optional at end-of-block).
-    if let Some(t) = p.peek() {
-        if matches!(t.kind, TokenKind::Dot) {
+    if let Some(t) = p.peek()
+        && matches!(t.kind, TokenKind::Dot) {
             p.bump();
         }
-    }
     Ok(head)
 }
 
@@ -156,15 +151,14 @@ fn parse_atom(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
     let head_span = p.token_span(head);
     let mut args = Vec::new();
     // Optional argument list.
-    if let Some(t) = p.peek() {
-        if matches!(t.kind, TokenKind::LParen) {
+    if let Some(t) = p.peek()
+        && matches!(t.kind, TokenKind::LParen) {
             p.bump();
             loop {
-                if let Some(t) = p.peek() {
-                    if matches!(t.kind, TokenKind::RParen) {
+                if let Some(t) = p.peek()
+                    && matches!(t.kind, TokenKind::RParen) {
                         break;
                     }
-                }
                 let term = parse_term(p)?;
                 args.push(term);
                 match p.peek() {
@@ -186,7 +180,6 @@ fn parse_atom(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
                 span,
             });
         }
-    }
     Ok(SyntaxNode::Atom {
         pred,
         args,

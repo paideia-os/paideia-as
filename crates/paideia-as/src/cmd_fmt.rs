@@ -302,12 +302,11 @@ fn run_one_file(file: &Path, check: bool, diff: bool, list_different: bool) -> F
         return if changed { FileOutcome::Changed } else { FileOutcome::Unchanged };
     }
 
-    if changed {
-        if let Err(e) = fs::write(file, &formatted) {
+    if changed
+        && let Err(e) = fs::write(file, &formatted) {
             eprintln!("paideia-as fmt: failed to write {}: {e}", file.display());
             return FileOutcome::Error;
         }
-    }
     FileOutcome::Unchanged
 }
 

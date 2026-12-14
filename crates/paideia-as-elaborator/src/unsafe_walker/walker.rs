@@ -110,9 +110,9 @@ impl UnsafeWalker {
             // This ensures each unsafe block is processed exactly once.
             let mut current_unsafe_idx = 0;
             for ast_idx in 1..=ast.len() {
-                if let Some(ast_node_id) = NodeId::new(ast_idx as u32) {
-                    if let Some(ast_node) = ast.get(ast_node_id) {
-                        if ast_node.kind == NodeKind::ExprUnsafe {
+                if let Some(ast_node_id) = NodeId::new(ast_idx as u32)
+                    && let Some(ast_node) = ast.get(ast_node_id)
+                        && ast_node.kind == NodeKind::ExprUnsafe {
                             // Check if this ExprUnsafe matches our target index
                             if current_unsafe_idx == unsafe_block_idx {
                                 // Found our target ExprUnsafe; process it.
@@ -123,14 +123,13 @@ impl UnsafeWalker {
                                     // Pass 1: Collect all label declarations into a HashMap.
                                     let mut labels: HashMap<String, u32> = HashMap::new();
                                     for &stmt_id in block {
-                                        if let Some(ast_stmt_node) = ast.get(stmt_id) {
-                                            if ast_stmt_node.kind == NodeKind::StmtLabel {
+                                        if let Some(ast_stmt_node) = ast.get(stmt_id)
+                                            && ast_stmt_node.kind == NodeKind::StmtLabel {
                                                 // Collect label: extract label name from StmtData::Label
                                                 if let Some(StmtData::Label { name }) =
                                                     ast.stmt_data(stmt_id)
-                                                {
-                                                    if let Some(name_node) = ast.get(*name) {
-                                                        if name_node.kind == NodeKind::Ident {
+                                                    && let Some(name_node) = ast.get(*name)
+                                                        && name_node.kind == NodeKind::Ident {
                                                             // Extract the label name from source
                                                             let span = name_node.span;
                                                             let file_id = span.file();
@@ -162,10 +161,7 @@ impl UnsafeWalker {
                                                                 );
                                                             }
                                                         }
-                                                    }
-                                                }
                                             }
-                                        }
                                     }
 
                                     // Collect labels from this unsafe block into all_labels
@@ -185,9 +181,8 @@ impl UnsafeWalker {
                                             if ast_stmt_node.kind == NodeKind::StmtLabel {
                                                 if let Some(StmtData::Label { name }) =
                                                     ast.stmt_data(stmt_id)
-                                                {
-                                                    if let Some(name_node) = ast.get(*name) {
-                                                        if name_node.kind == NodeKind::Ident {
+                                                    && let Some(name_node) = ast.get(*name)
+                                                        && name_node.kind == NodeKind::Ident {
                                                             let span = name_node.span;
                                                             let source =
                                                                 source_map.content(span.file());
@@ -198,8 +193,6 @@ impl UnsafeWalker {
                                                                         as usize];
                                                             pending_labels.push(label_text.to_string());
                                                         }
-                                                    }
-                                                }
                                             } else if ast_stmt_node.kind
                                                 == NodeKind::StmtInstruction
                                             {
@@ -359,8 +352,6 @@ impl UnsafeWalker {
                             }
                             current_unsafe_idx += 1;
                         }
-                    }
-                }
             }
             unsafe_block_idx += 1;
         }

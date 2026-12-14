@@ -39,8 +39,8 @@ use super::{datalog, lambda};
 /// Entry point: parse one pipeline expression (may be `Pipe`-chained).
 pub fn parse_pipeline_expr(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
     let lhs = parse_stage(p)?;
-    if let Some(t) = p.peek() {
-        if matches!(t.kind, TokenKind::Pipe) && matches!(t.context, Context::Pipeline) {
+    if let Some(t) = p.peek()
+        && matches!(t.kind, TokenKind::Pipe) && matches!(t.context, Context::Pipeline) {
             p.bump();
             let rhs = parse_pipeline_expr(p)?;
             let span = lhs.span().union(rhs.span());
@@ -50,7 +50,6 @@ pub fn parse_pipeline_expr(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError>
                 span,
             });
         }
-    }
     Ok(lhs)
 }
 

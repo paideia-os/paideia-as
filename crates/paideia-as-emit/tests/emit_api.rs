@@ -49,7 +49,7 @@ fn emit_mov_r64_imm64_writes_10_bytes() {
         Mnemonic::Mov,
         vec![
             Operand::Reg(RegId(0)),
-            Operand::Imm64(0x0123456789ABCDEF as i64),
+            Operand::Imm64(0x0123456789ABCDEF_i64),
         ],
     );
 
@@ -172,7 +172,7 @@ fn emit_operand_shape_error() {
     let ins = make_instr(
         Mnemonic::Mov,
         vec![
-            Operand::Imm64(0x1234567890ABCDEF as i64),
+            Operand::Imm64(0x1234567890ABCDEF_i64),
             Operand::Reg(RegId(0)),
         ],
     );
@@ -344,7 +344,7 @@ fn emit_error_rolls_back_buffer() {
     let ins = make_instr(
         Mnemonic::Mov,
         vec![
-            Operand::Imm64(0x1234567890ABCDEF as i64),
+            Operand::Imm64(0x1234567890ABCDEF_i64),
             Operand::Reg(RegId(0)),
         ],
     );

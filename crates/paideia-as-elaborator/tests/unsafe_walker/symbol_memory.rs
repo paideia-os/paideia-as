@@ -123,7 +123,7 @@ fn mov_symbol_memory_operand(source: &str, ast: &mut AstArena, memref_operand: N
     let mut next_emission_order = 1u32;
     let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
         &mut ir,
-        &ast,
+        ast,
         vec![ir_unsafe.get()],
         &source_map,
         &mut sink,

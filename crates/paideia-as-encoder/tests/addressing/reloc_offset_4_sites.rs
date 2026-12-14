@@ -18,7 +18,7 @@ fn assert_reloc_byte_offset(inst: &Instruction, expected_offset: u32, desc: &str
     let mut stats = EncodeStats::new();
 
     let output = paideia_as_encoder::encode_instruction(inst, &mut buf, &mut stats)
-        .expect(&format!("encoding failed for {}", desc));
+        .unwrap_or_else(|_| panic!("encoding failed for {}", desc));
 
     let relocs = &output.reloc_sites;
     assert_eq!(relocs.len(), 1, "{}: expected exactly 1 relocation", desc);

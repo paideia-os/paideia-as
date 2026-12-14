@@ -49,9 +49,9 @@ pub(super) fn populate_data_table(
 
     // First pass: collect data entries (using only immutable borrows).
     for i in 1..=arena_len as u32 {
-        if let Some(node_id) = IrNodeId::new(i) {
-            if let Some(node) = lowering.ir.get(node_id) {
-                if node.kind == paideia_as_ir::IrKind::Let {
+        if let Some(node_id) = IrNodeId::new(i)
+            && let Some(node) = lowering.ir.get(node_id)
+                && node.kind == paideia_as_ir::IrKind::Let {
                     // Issue #1212: Skip statement-scope Lets (function-local bindings).
                     if lowering.ir.is_stmt_let(node_id) {
                         continue;
@@ -102,8 +102,8 @@ pub(super) fn populate_data_table(
                         .or(inline_bytes_id)
                         .or_else(|| children.first().copied());
 
-                    if let Some(rhs_id) = rhs_id {
-                        if let Some(rhs_node) = lowering.ir.get(rhs_id) {
+                    if let Some(rhs_id) = rhs_id
+                        && let Some(rhs_node) = lowering.ir.get(rhs_id) {
                             // PA10-007 m1-001: Use actual binding name from binding_names table
                             let symbol_name = lowering
                                 .ir
@@ -361,8 +361,8 @@ pub(super) fn populate_data_table(
                                 // No [u8; N] annotation: the literal's length.
                                 let declared_len = declared_array_len_from_type(node_id, arena, source_map, file);
                                 let lit_len = lowering.ir.literal_bytes().get(rhs_id).map(|b| b.len());
-                                if let (Some(n), Some(len)) = (declared_len, lit_len) {
-                                    if (n as usize) < len {
+                                if let (Some(n), Some(len)) = (declared_len, lit_len)
+                                    && (n as usize) < len {
                                         let code = paideia_as_diagnostics::DiagnosticCode::new(
                                             paideia_as_diagnostics::Category::T,
                                             paideia_as_diagnostics::Severity::Warning,
@@ -376,7 +376,6 @@ pub(super) fn populate_data_table(
                                             .finish();
                                         let _ = sink.emit(diag);
                                     }
-                                }
                                 if let Some(bytes) = lowering.ir.literal_bytes().get(rhs_id) {
                                     let is_mutable = lowering.ir.let_meta().get(node_id)
                                         .map(|info| info.mutable).unwrap_or(false);
@@ -475,12 +474,12 @@ pub(super) fn populate_data_table(
                                     let mut relocs = Vec::new();
 
                                     // Walk fields to collect Borrow relocations (only Borrow nodes need relocs)
-                                    if let Some(type_id) = record_type_id {
-                                        if let Some(layout) = lowering.ir.finalised_record_layouts().get(*type_id) {
+                                    if let Some(type_id) = record_type_id
+                                        && let Some(layout) = lowering.ir.finalised_record_layouts().get(*type_id) {
                                             let field_children = lowering.ir.children(rhs_id);
                                             for (i, &field_id) in field_children[1..].iter().enumerate() {
-                                                if let Some(field_node) = lowering.ir.get(field_id) {
-                                                    if field_node.kind == paideia_as_ir::IrKind::Borrow {
+                                                if let Some(field_node) = lowering.ir.get(field_id)
+                                                    && field_node.kind == paideia_as_ir::IrKind::Borrow {
                                                         // Borrow field: use tight-pack offset from layout
                                                         if i < layout.fields.len() {
                                                             let offset = layout.fields[i].offset;
@@ -495,10 +494,8 @@ pub(super) fn populate_data_table(
                                                             }
                                                         }
                                                     }
-                                                }
                                             }
                                         }
-                                    }
 
                                     let let_info = lowering.ir.let_meta().get(node_id);
                                     let explicit_align = let_info.and_then(|i| i.align);
@@ -606,8 +603,8 @@ pub(super) fn populate_data_table(
                                     let declared_len = declared_array_len_from_type(
                                         node_id, arena, source_map, file,
                                     );
-                                    if let Some(n) = declared_len {
-                                        if (n as usize) != bytes.len() {
+                                    if let Some(n) = declared_len
+                                        && (n as usize) != bytes.len() {
                                             let span = lowering.ir.get(node_id)
                                                 .map(|n| n.span)
                                                 .unwrap_or_else(|| paideia_as_diagnostics::Span::new(file, 0, 0));
@@ -624,7 +621,6 @@ pub(super) fn populate_data_table(
                                             let _ = sink.emit(diag);
                                             continue;  // Skip this entry
                                         }
-                                    }
 
                                     let let_info = lowering.ir.let_meta().get(node_id);
                                     let is_mutable = let_info
@@ -651,10 +647,7 @@ pub(super) fn populate_data_table(
                                 }
                             }
                         }
-                    }
                 }
-            }
-        }
     }
 
     // Second pass: populate the data table (using mutable borrow).
@@ -673,11 +666,11 @@ pub(super) fn populate_data_table(
 
         // Collect ring bindings and their metadata.
         for i in 1..=arena_len as u32 {
-            if let Some(node_id) = IrNodeId::new(i) {
-                if let Some(node) = lowering.ir.get(node_id) {
-                    if node.kind == paideia_as_ir::IrKind::Let {
-                        if let Some(let_info) = lowering.ir.let_meta().get(node_id) {
-                            if let Some((slots, slot_size)) = let_info.ring {
+            if let Some(node_id) = IrNodeId::new(i)
+                && let Some(node) = lowering.ir.get(node_id)
+                    && node.kind == paideia_as_ir::IrKind::Let
+                        && let Some(let_info) = lowering.ir.let_meta().get(node_id)
+                            && let Some((slots, slot_size)) = let_info.ring {
                                 let symbol_name = lowering
                                     .ir
                                     .binding_names()
@@ -687,10 +680,6 @@ pub(super) fn populate_data_table(
 
                                 ring_entries.push((node_id, symbol_name, slots, slot_size));
                             }
-                        }
-                    }
-                }
-            }
         }
 
         // For each ring entry, allocate fresh IrNodeIds and create data structures.

@@ -579,7 +579,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paideia_as_diagnostics::{DiagnosticSink, Severity, VecSink};
+    use paideia_as_diagnostics::{DiagnosticSink, VecSink};
     use paideia_as_lexer::{Lexer, SourceText};
 
     fn parse_pat(
@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn parse_pattern_ident() {
         let (pat_id, _diags) = parse_pat("x");
-        let arena = paideia_as_ast::AstArena::new();
+        let _arena = paideia_as_ast::AstArena::new();
         // Basic sanity check that we got a node
         assert_ne!(pat_id.get(), 0);
     }

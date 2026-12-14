@@ -420,8 +420,8 @@ fn classify_match_integer(
         // registered enum type — which is always true here, since this function only
         // runs for integer scrutinees. Without this, `x @ 5u64 if x > 3u64 => ...`
         // silently loses its guard and the arm always matches unconditionally.
-        if let Some(guard_ast_id) = arm.guard {
-            if let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
+        if let Some(guard_ast_id) = arm.guard
+            && let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
                 if let Some(meta) = ir.match_arm_meta_mut().get_mut(arm_ir_id) {
                     meta.guard = Some(guard_ir_id);
                 } else {
@@ -430,7 +430,6 @@ fn classify_match_integer(
                     ir.match_arm_meta_mut().insert(arm_ir_id, meta);
                 }
             }
-        }
     }
 
     // Step 5: Only classify if we found at least one integer pattern or default arm
@@ -507,10 +506,10 @@ pub(super) fn populate_int_match_meta(
     let binding_type_map = build_binding_type_map(ast, source_map);
 
     for ast_id in 1..=ast.len() {
-        if let Some(match_ast_id) = NodeId::new(ast_id as u32) {
-            if let Some(ast_node) = ast.get(match_ast_id) {
-                if ast_node.kind == NodeKind::ExprMatch {
-                    if let Some(match_ir_id) = ast_to_ir.get(&match_ast_id) {
+        if let Some(match_ast_id) = NodeId::new(ast_id as u32)
+            && let Some(ast_node) = ast.get(match_ast_id)
+                && ast_node.kind == NodeKind::ExprMatch
+                    && let Some(match_ir_id) = ast_to_ir.get(&match_ast_id) {
                         classify_match_integer(
                             ast,
                             ir,
@@ -521,8 +520,5 @@ pub(super) fn populate_int_match_meta(
                             ast_to_ir,
                         );
                     }
-                }
-            }
-        }
     }
 }

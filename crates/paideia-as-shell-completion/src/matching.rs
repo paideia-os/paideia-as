@@ -109,15 +109,14 @@ pub fn score_match(prefix: &str, candidate: &str) -> Option<i32> {
     let mut first_match: Option<usize> = None;
     let mut last_match: usize = 0;
     for (pos, ch) in candidate.chars().enumerate() {
-        if let Some(want) = wanted {
-            if ch == want {
+        if let Some(want) = wanted
+            && ch == want {
                 if first_match.is_none() {
                     first_match = Some(pos);
                 }
                 last_match = pos;
                 wanted = prefix_iter.next();
             }
-        }
     }
     if wanted.is_some() {
         // Prefix has characters we never consumed -> no match.

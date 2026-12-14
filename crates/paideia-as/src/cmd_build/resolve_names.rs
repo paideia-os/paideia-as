@@ -32,10 +32,10 @@ pub(super) fn resolve_symbol_names_and_let_meta(
 
     // Walk AST to find all Let bindings and extract their names, visibility, mutability, and alignment
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
-                    if let Some(paideia_as_ast::ItemData::Let {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let
+                    && let Some(paideia_as_ast::ItemData::Let {
                         public,
                         mutable,
                         name: name_id,
@@ -85,9 +85,6 @@ pub(super) fn resolve_symbol_names_and_let_meta(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 
     // Now rebuild the symbol table with updated names and visibility

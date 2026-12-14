@@ -185,9 +185,9 @@ fn array_of_symbol_addresses_emits_relocated_pointer_slots() {
                 if offset != want_offset {
                     continue;
                 }
-                if let RelocationTarget::Symbol(sym_idx) = relocation.target() {
-                    if let Ok(sym) = file.symbol_by_index(sym_idx) {
-                        if sym.name().unwrap_or("") == *expected_symbol {
+                if let RelocationTarget::Symbol(sym_idx) = relocation.target()
+                    && let Ok(sym) = file.symbol_by_index(sym_idx)
+                        && sym.name().unwrap_or("") == *expected_symbol {
                             assert_eq!(
                                 relocation.kind(),
                                 RelocationKind::Absolute,
@@ -200,8 +200,6 @@ fn array_of_symbol_addresses_emits_relocated_pointer_slots() {
                             );
                             found = true;
                         }
-                    }
-                }
             }
         }
         assert!(

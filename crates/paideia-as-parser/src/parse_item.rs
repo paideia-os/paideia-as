@@ -348,17 +348,13 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     /// Returns `true` if the sequence is `Hash` + `Bang` + `LBracket`,
     /// `false` otherwise (or if we hit EOF).
     fn peek_bang_bracket(&self) -> bool {
-        if let Some(first) = self.peek_at(0) {
-            if first.kind == TokenKind::Hash {
-                if let Some(second) = self.peek_at(1) {
-                    if second.kind == TokenKind::Bang {
-                        if let Some(third) = self.peek_at(2) {
+        if let Some(first) = self.peek_at(0)
+            && first.kind == TokenKind::Hash
+                && let Some(second) = self.peek_at(1)
+                    && second.kind == TokenKind::Bang
+                        && let Some(third) = self.peek_at(2) {
                             return third.kind == TokenKind::LBracket;
                         }
-                    }
-                }
-            }
-        }
         false
     }
 
@@ -706,21 +702,16 @@ mod tests {
 
         // Verify the binding is not marked as mutable
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let { mutable, .. } =
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let { mutable, .. } =
                             arena.item_data(item_id).unwrap()
                         {
                             assert!(!mutable, "immutable let should have mutable=false");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -737,21 +728,16 @@ mod tests {
 
         // Verify the binding is marked as mutable
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let { mutable, .. } =
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let { mutable, .. } =
                             arena.item_data(item_id).unwrap()
                         {
                             assert!(mutable, "mutable let should have mutable=true");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -768,13 +754,12 @@ mod tests {
 
         // Verify the binding is marked as mutable
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let { mutable, ty, .. } =
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let { mutable, ty, .. } =
                             arena.item_data(item_id).unwrap()
                         {
                             assert!(mutable, "mutable let should have mutable=true");
@@ -783,10 +768,6 @@ mod tests {
                                 "let with type annotation should have ty=Some(...)"
                             );
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -802,21 +783,16 @@ mod tests {
 
         // Verify the binding is marked as public
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let { public, .. } =
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let { public, .. } =
                             arena.item_data(item_id).unwrap()
                         {
                             assert!(*public, "pub let should have public=true");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -832,21 +808,16 @@ mod tests {
 
         // Verify the binding is not marked as public
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let { public, .. } =
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let { public, .. } =
                             arena.item_data(item_id).unwrap()
                         {
                             assert!(!public, "plain let should have public=false");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -874,23 +845,18 @@ mod tests {
 
         // Verify the binding is marked as public and mutable
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&item_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Let {
+                    && let Some(&item_id) = items.first()
+                        && let paideia_as_ast::ItemData::Let {
                             public, mutable, ..
                         } = arena.item_data(item_id).unwrap()
                         {
                             assert!(*public, "pub let mut should have public=true");
                             assert!(*mutable, "pub let mut should have mutable=true");
                         }
-                    }
-                }
-            }
-        }
     }
 
     // Struct field parsing tests (Issue #1071: pa-r17-010b)
@@ -908,21 +874,16 @@ mod tests {
 
         // Verify the struct has two fields
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&struct_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Struct { fields, .. } =
+                    && let Some(&struct_id) = items.first()
+                        && let paideia_as_ast::ItemData::Struct { fields, .. } =
                             arena.item_data(struct_id).unwrap()
                         {
                             assert_eq!(fields.len(), 2, "struct should have 2 fields");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -938,22 +899,17 @@ mod tests {
 
         // Verify the struct has one field
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&struct_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Struct { fields, generic_params, .. } =
+                    && let Some(&struct_id) = items.first()
+                        && let paideia_as_ast::ItemData::Struct { fields, generic_params, .. } =
                             arena.item_data(struct_id).unwrap()
                         {
                             assert_eq!(fields.len(), 1, "struct should have 1 field");
                             assert_eq!(generic_params.len(), 1, "struct should have 1 generic param");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -969,21 +925,16 @@ mod tests {
 
         // Verify the struct has no fields
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&struct_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Struct { fields, .. } =
+                    && let Some(&struct_id) = items.first()
+                        && let paideia_as_ast::ItemData::Struct { fields, .. } =
                             arena.item_data(struct_id).unwrap()
                         {
                             assert_eq!(fields.len(), 0, "struct should have 0 fields");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -999,21 +950,16 @@ mod tests {
 
         // Verify the struct has one field
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&struct_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Struct { fields, .. } =
+                    && let Some(&struct_id) = items.first()
+                        && let paideia_as_ast::ItemData::Struct { fields, .. } =
                             arena.item_data(struct_id).unwrap()
                         {
                             assert_eq!(fields.len(), 1, "struct should have 1 field");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -1029,21 +975,16 @@ mod tests {
 
         // Verify the struct has one field
         let root = result.unwrap();
-        if let Some(node) = arena.get(root) {
-            if let paideia_as_ast::NodeKind::Structure = node.kind {
-                if let paideia_as_ast::ItemData::Structure { items, .. } =
+        if let Some(node) = arena.get(root)
+            && let paideia_as_ast::NodeKind::Structure = node.kind
+                && let paideia_as_ast::ItemData::Structure { items, .. } =
                     arena.item_data(root).unwrap()
-                {
-                    if let Some(&struct_id) = items.first() {
-                        if let paideia_as_ast::ItemData::Struct { fields, .. } =
+                    && let Some(&struct_id) = items.first()
+                        && let paideia_as_ast::ItemData::Struct { fields, .. } =
                             arena.item_data(struct_id).unwrap()
                         {
                             assert_eq!(fields.len(), 1, "struct should have 1 field");
                         }
-                    }
-                }
-            }
-        }
     }
 
     #[test]

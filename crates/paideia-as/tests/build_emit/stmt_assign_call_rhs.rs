@@ -20,7 +20,7 @@ fn call_rhs_assignment_lowers_via_rax() {
     let bytes = out.artifact_bytes();
     let text = text_bytes(&bytes);
     assert!(
-        text.iter().any(|&b| b == 0xe8),
+        text.contains(&0xe8),
         ".text must contain a CALL (0xe8) for compute(v)"
     );
     assert!(

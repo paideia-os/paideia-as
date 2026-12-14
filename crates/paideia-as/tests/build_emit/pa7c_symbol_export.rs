@@ -61,11 +61,10 @@ fn three_function_symbols_emitted_with_real_names() {
     let mut func_symbols = Vec::new();
     for sym in file.symbols() {
         // Skip section symbols, undefined symbols, and others.
-        if sym.kind() == object::SymbolKind::Text && sym.is_definition() {
-            if let Ok(name) = sym.name() {
+        if sym.kind() == object::SymbolKind::Text && sym.is_definition()
+            && let Ok(name) = sym.name() {
                 func_symbols.push(name.to_string());
             }
-        }
     }
 
     // Verify we have exactly three function symbols with the right names.
@@ -130,11 +129,10 @@ fn single_function_symbol_has_correct_name() {
 
     let mut func_symbols = Vec::new();
     for sym in file.symbols() {
-        if sym.kind() == object::SymbolKind::Text && sym.is_definition() {
-            if let Ok(name) = sym.name() {
+        if sym.kind() == object::SymbolKind::Text && sym.is_definition()
+            && let Ok(name) = sym.name() {
                 func_symbols.push(name.to_string());
             }
-        }
     }
 
     // Verify the function is named "myFunc" and not a fallback.

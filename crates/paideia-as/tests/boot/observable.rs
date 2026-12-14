@@ -231,7 +231,7 @@ fn boot_observable_qemu_smoke() {
     // Check for qemu-system-x86_64
     let qemu_check = Command::new("which").arg("qemu-system-x86_64").output();
 
-    if !qemu_check.map_or(false, |o| o.status.success()) {
+    if !qemu_check.is_ok_and(|o| o.status.success()) {
         eprintln!("qemu-system-x86_64 not found, skipping QEMU smoke test");
         return;
     }
@@ -239,7 +239,7 @@ fn boot_observable_qemu_smoke() {
     // Check for ld
     let ld_check = Command::new("which").arg("ld").output();
 
-    if !ld_check.map_or(false, |o| o.status.success()) {
+    if !ld_check.is_ok_and(|o| o.status.success()) {
         eprintln!("ld not found, skipping QEMU smoke test");
         return;
     }

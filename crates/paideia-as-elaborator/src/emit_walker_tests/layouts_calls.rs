@@ -1,5 +1,4 @@
 use super::super::*;
-use crate::emit_fixture::EmitFixture;
 use paideia_as_diagnostics::{FileId, Span};
 use paideia_as_ir::CallMeta;
 
@@ -624,7 +623,7 @@ fn emit_walker_m3_003_5_stmt_body_fires_t0517() {
     walker.state_mut().current_function = 3;
 
     // Emit first four field accesses (should succeed).
-    for (_, &field_access_id) in field_access_ids.iter().take(4).enumerate() {
+    for &field_access_id in field_access_ids.iter().take(4) {
         walker.visit_let_field_access(field_access_id, field_access_id, &arena);
         assert!(
             walker.diagnostics().is_empty(),
@@ -730,7 +729,7 @@ fn emit_walker_m3_004_cap_mint_4_stores_from_arg_regs() {
 
     // Create RecordCons with 4 Literal children.
     let record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids);
 
     // Register layout: cap-mint shape.
     let layout = RecordLayout::new(
@@ -819,7 +818,7 @@ fn emit_walker_m3_004_cap_mint_with_arg_registers() {
 
     // Create RecordCons with 4 Var children.
     let record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, var_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, var_ids);
 
     // Register layout: cap-mint shape.
     let layout = RecordLayout::new(
@@ -894,7 +893,7 @@ fn emit_walker_m3_004_cap_mint_wrong_field_count_fires_t0518() {
         .collect();
 
     let record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids);
 
     // Register layout with 3 fields.
     let layout = RecordLayout::new(
@@ -947,7 +946,7 @@ fn emit_walker_m3_004_cap_mint_wrong_field_size_fires_t0518() {
         .collect();
 
     let record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids);
 
     // Register layout with one u32 field (wrong type).
     let layout = RecordLayout::new(
@@ -1003,7 +1002,7 @@ fn emit_walker_m3_004_cap_mint_wrong_field_offset_fires_t0518() {
         .collect();
 
     let record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids);
 
     // Register layout with misaligned offset.
     let layout = RecordLayout::new(
@@ -1056,7 +1055,7 @@ fn emit_walker_m3_004_no_layout_entry_fires_t0518() {
         .collect();
 
     let _record_cons_id =
-        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids.into_iter());
+        arena.alloc_with_children(IrKind::RecordCons, span_ref, lit_ids);
 
     // Do NOT register layout → should fire T0518 at walk time.
 
@@ -2139,11 +2138,10 @@ fn emit_walker_fnptr_object_call_rip_sym() {
     for (_id, inst) in insts.iter() {
         if inst.mnemonic == Mnemonic::Call {
             for op in &inst.operands {
-                if let Operand::MemRipRelSym { name, addend } = op {
-                    if name == "f" && *addend == 0 {
+                if let Operand::MemRipRelSym { name, addend } = op
+                    && name == "f" && *addend == 0 {
                         found_mem_rip_rel_sym_call = true;
                     }
-                }
             }
         }
     }
@@ -2159,7 +2157,7 @@ fn emit_walker_match_empty_arms_produces_diagnostic() {
 
     // Allocate: Var (scrutinee), then Match with only scrutinee.
     let scrutinee_id = arena.alloc(IrKind::Var, span());
-    let match_id = arena.alloc_with_children(IrKind::Match, span(), [scrutinee_id]);
+    let _match_id = arena.alloc_with_children(IrKind::Match, span(), [scrutinee_id]);
 
     // Walk the arena.
     let mut walker = EmitWalker::new();
@@ -2283,7 +2281,7 @@ fn emit_walker_loop_emits_instructions() {
     arena.literal_values_mut().insert(body_id, 42);
 
     // Allocate: Loop with body.
-    let loop_id = arena.alloc_with_children(IrKind::Loop, span(), [body_id]);
+    let _loop_id = arena.alloc_with_children(IrKind::Loop, span(), [body_id]);
 
     // Walk the arena.
     let mut walker = EmitWalker::new();
@@ -2679,7 +2677,7 @@ fn emit_walker_ms_five_arg_call_spills_fifth_arg_above_shadow_space() {
 
     let mut app_children = vec![callee_var_id];
     app_children.extend(args);
-    let app_id = arena.alloc_with_children(IrKind::App, span(), app_children.into_iter());
+    let app_id = arena.alloc_with_children(IrKind::App, span(), app_children);
     let action_id = arena.alloc_with_children(IrKind::Action, span(), [app_id]);
     let unsafe_id = arena.alloc_with_children(IrKind::Unsafe, span(), [action_id]);
 
@@ -2693,7 +2691,7 @@ fn emit_walker_ms_five_arg_call_spills_fifth_arg_above_shadow_space() {
         walker.structured_diagnostics.iter().all(|d| d.code().number() != 521),
         "5-arg MS call must not raise T0521"
     );
-    let mut insts: Vec<_> = walker.state().instructions.entries().iter().map(|(_, i)| i.clone()).collect();
+    let mut insts: Vec<_> = walker.state().instructions.entries().values().cloned().collect();
     insts.sort_by_key(|i| i.emission_order);
     let stack_store = insts.iter().position(|i| {
         i.mnemonic == paideia_as_ir::instruction::Mnemonic::Mov
@@ -3203,7 +3201,7 @@ fn absent_abi_lambda_matches_sysv() {
 #[test]
 fn ms_lambda_param_reg_helper_returns_ms_arg_regs() {
     // Verify param_index_to_reg_for_abi correctly maps MS x64 parameter indices.
-    use paideia_as_ir::let_meta::{LetInfo, CallingConvention};
+    use paideia_as_ir::let_meta::CallingConvention;
 
     // MS x64: [RCX, RDX, R8, R9]
     let idx0_ms = EmitWalker::param_index_to_reg_for_abi(CallingConvention::Ms, 0);

@@ -55,8 +55,8 @@ impl EmitWalker {
                         // Direct allocations (unit tests): [value], RHS at index 0.
                         let let_children = arena.children(child_id);
                         let rhs_idx = if let_children.len() > 1 { 1 } else { 0 };
-                        if let Some(&rhs_id) = let_children.get(rhs_idx) {
-                            if let Some(rhs_node) = arena.get(rhs_id) {
+                        if let Some(&rhs_id) = let_children.get(rhs_idx)
+                            && let Some(rhs_node) = arena.get(rhs_id) {
                                 // Assign next scratch register if available.
                                 if self.state.scratch_count() >= scratch_regs.len() {
                                     // Register pressure exceeded.
@@ -140,7 +140,7 @@ impl EmitWalker {
                                     }
                                 }
                                 // Edit B: Handle Unsafe RHS
-                                else if matches!(rhs_node.kind, IrKind::Unsafe { .. }) {
+                                else if matches!(rhs_node.kind, IrKind::Unsafe) {
                                     // Record binding in local_bindings but don't emit instruction
                                     // UnsafeWalker will handle the body via existing pending queue
                                     self.state
@@ -226,8 +226,8 @@ impl EmitWalker {
                                             self.emit_call_expr(lambda_id, meta.callee_name.clone(), &arg_ids, arena);
 
                                             // #1178 CRITICAL: emit payload capture FIRST (only if pair path AND payload_reg != RDX).
-                                            if let Some(preg) = payload_reg {
-                                                if preg != abi::RDX {
+                                            if let Some(preg) = payload_reg
+                                                && preg != abi::RDX {
                                                     let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
                                                     ops.push(Operand::Reg(preg));
                                                     ops.push(Operand::Reg(abi::RDX));
@@ -243,7 +243,6 @@ impl EmitWalker {
                                                         .expect("let-app payload capture id");
                                                     self.emit_inst(payload_inst_id, inst);
                                                 }
-                                            }
 
                                             // Existing mov scratch_reg, rax block (unchanged).
                                             if scratch_reg != abi::RAX {
@@ -448,7 +447,6 @@ impl EmitWalker {
                                     );
                                 }
                             }
-                        }
                     }
                     IrKind::Action => {
                         // This is a StmtExpr (statement expression). Emit it and discard result.
@@ -490,9 +488,9 @@ impl EmitWalker {
                             }
 
                             // Look up the variable's current register
-                            if let Some(var_name) = arena.binding_names().get(child_id) {
-                                if let Some(src_reg) = self.state.local_bindings.get(var_name) {
-                                    if src_reg != abi::RAX {
+                            if let Some(var_name) = arena.binding_names().get(child_id)
+                                && let Some(src_reg) = self.state.local_bindings.get(var_name)
+                                    && src_reg != abi::RAX {
                                         // Emit: mov rax, src_reg
                                         let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
                                         ops.push(Operand::Reg(abi::RAX));
@@ -509,8 +507,6 @@ impl EmitWalker {
                                             .expect("final var mov id");
                                         self.emit_inst(inst_id, inst);
                                     }
-                                }
-                            }
                         } else {
                             // Statement-form variable reference with no side effects
                             if cfg!(debug_assertions) {
@@ -715,11 +711,11 @@ impl EmitWalker {
                             // Real function call (callee is IrKind::Var with a binding name).
                             // Existing #1183 path preserved.
                             let app_children = arena.children(child_id);
-                            if app_children.len() > 0 {
+                            if !app_children.is_empty() {
                                 let callee_id = app_children[0];
-                                if let Some(callee_node) = arena.get(callee_id) {
-                                    if callee_node.kind == IrKind::Var {
-                                        if let Some(target_name) = arena.binding_names().get(callee_id) {
+                                if let Some(callee_node) = arena.get(callee_id)
+                                    && callee_node.kind == IrKind::Var
+                                        && let Some(target_name) = arena.binding_names().get(callee_id) {
                                             let lambda_id = IrNodeId::new(self.state.current_function)
                                                 .expect("current_function set by walker");
 
@@ -748,8 +744,6 @@ impl EmitWalker {
                                                     &app_children[1..], arena);
                                             }
                                         }
-                                    }
-                                }
                             }
                         }
                     }

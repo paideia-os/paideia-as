@@ -105,8 +105,8 @@ fn counter_symbol_exists_in_data_plain() {
 
     eprintln!("=== Data section symbols ===");
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "counter" {
+        if let Ok(name) = sym.name()
+            && name == "counter" {
                 eprintln!(
                     "Found counter: size={}, section_index={:?}",
                     sym.size(),
@@ -114,7 +114,6 @@ fn counter_symbol_exists_in_data_plain() {
                 );
                 counter_syms.push(sym);
             }
-        }
     }
 
     assert_eq!(
@@ -159,12 +158,11 @@ fn bump_relocation_at_correct_offset() {
     // Find bump symbol offset
     let mut bump_offset = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "bump" {
+        if let Ok(name) = sym.name()
+            && name == "bump" {
                 bump_offset = Some(sym.address() as usize);
                 break;
             }
-        }
     }
 
     let bump_off = bump_offset.expect("bump symbol must exist");

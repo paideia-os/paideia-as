@@ -271,15 +271,15 @@ impl EmitWalker {
         };
 
         // Check if receiver is a Var and it's a module-level symbol (not local)
-        if receiver_node.kind == IrKind::Var {
-            if let Some(name) = arena.binding_names().get(receiver_id) {
-                if !self.state.local_bindings.contains(name)
+        if receiver_node.kind == IrKind::Var
+            && let Some(name) = arena.binding_names().get(receiver_id)
+                && !self.state.local_bindings.contains(name)
                     && arena.symbols().lookup_by_name(name).is_some()
                 {
                     // This is a module-level record: emit RIP-relative write
                     // Materialize the RHS value into RAX
-                    if let Some(value_node) = arena.get(value_id) {
-                        if value_node.kind == IrKind::Literal {
+                    if let Some(value_node) = arena.get(value_id)
+                        && value_node.kind == IrKind::Literal {
                             // Extract immediate value from the literal
                             if let Some(imm_val) = arena.literal_values().get(value_id) {
                                 // Emit width-appropriate immediate load into RAX
@@ -329,10 +329,7 @@ impl EmitWalker {
                                 return;
                             }
                         }
-                    }
                 }
-            }
-        }
 
         // Fallthrough: unsafe deref case, e.g. `(*p).field = value`.
         //
@@ -673,14 +670,14 @@ impl EmitWalker {
         //      or captured pointer receivers.
         let base_reg = match arena.binding_names().get(ptr_id) {
             None => abi::RDI,
-            Some(name) => match self.state.local_bindings.get(&name) {
+            Some(name) => match self.state.local_bindings.get(name) {
                 Some(reg) => reg,
                 None => {
                     // Name is bound but not to a Reg home. Do not silently
                     // encode through RDI — that would corrupt the address
                     // for any lambda arg spilled to the stack, any closure
                     // capture, or any RegPair binding.
-                    if self.state.local_bindings.get_home(&name).is_some() {
+                    if self.state.local_bindings.get_home(name).is_some() {
                         self.push_typed_diag(
                             u1648_code(),
                             format!(

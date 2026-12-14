@@ -568,16 +568,13 @@ impl<'a> Parser<'a> {
         // Term list — at least one.
         let mut terms = Vec::new();
         // Guard against `foo()` — see ZeroArityAtom docs.
-        match self.peek_kind() {
-            Some(TokenKind::RParen) => {
-                let span = self.last_span();
-                self.advance();
-                return Err(ParseError {
-                    span,
-                    kind: ParseErrorKind::ZeroArityAtom { predicate: name },
-                });
-            }
-            _ => {}
+        if let Some(TokenKind::RParen) = self.peek_kind() {
+            let span = self.last_span();
+            self.advance();
+            return Err(ParseError {
+                span,
+                kind: ParseErrorKind::ZeroArityAtom { predicate: name },
+            });
         }
         terms.push(self.parse_term()?);
         loop {

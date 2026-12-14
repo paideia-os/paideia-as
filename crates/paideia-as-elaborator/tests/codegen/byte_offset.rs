@@ -184,13 +184,11 @@ fn mixed_instructions_maintain_correct_offsets() {
     }
 
     // Verify all offsets
-    for (id, _, expected_offset) in vec![
-        (1, Mnemonic::Call, 0),
+    for (id, _, expected_offset) in [(1, Mnemonic::Call, 0),
         (2, Mnemonic::Mov, 5),
         (3, Mnemonic::Call, 8),
         (4, Mnemonic::Add, 13),
-        (5, Mnemonic::Call, 16),
-    ] {
+        (5, Mnemonic::Call, 16)] {
         let node_id = IrNodeId::new(id).unwrap();
         let inst = table.get(node_id).unwrap();
         assert_eq!(inst.byte_offset_in_text, Some(expected_offset as u32));
@@ -235,7 +233,7 @@ fn call_with_addend_preserves_offset_accuracy() {
 /// offset AFTER pushing bytes, it gets buf.bytes.len() which is AFTER the push.
 #[test]
 fn after_encoding_offset_would_be_incorrect() {
-    let mut table = InstructionSideTable::new();
+    let _table = InstructionSideTable::new();
 
     let mut call1 = Instruction {
         mnemonic: Mnemonic::Call,

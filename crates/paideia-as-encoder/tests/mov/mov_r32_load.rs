@@ -281,7 +281,7 @@ fn mov_r32_r10d_rsi_rax_scale8_roundtrip() {
     let mut decoder = Decoder::new(64, buf.as_slice(), DecoderOptions::NONE);
     let decoded = decoder.decode();
     assert_eq!(decoded.mnemonic(), IcedMnem::Mov);
-    assert!(buf.len() > 0, "encoding produced no bytes");
+    assert!(!buf.is_empty(), "encoding produced no bytes");
 }
 
 /// Round-trip: mov r15d, [r13+256] verifies disp32 + both REX.R and REX.B
@@ -314,7 +314,7 @@ fn mov_r32_r15d_r13_disp32_roundtrip() {
     let mut decoder = Decoder::new(64, buf.as_slice(), DecoderOptions::NONE);
     let decoded = decoder.decode();
     assert_eq!(decoded.mnemonic(), IcedMnem::Mov);
-    assert!(buf.len() > 0, "encoding produced no bytes");
+    assert!(!buf.is_empty(), "encoding produced no bytes");
 }
 
 // ===== Suite C: RIP-Relative Addressing (PA-R14-002b) =====
@@ -442,5 +442,5 @@ fn mov_r32_r10d_rip_sym_roundtrip() {
     let mut decoder = Decoder::new(64, buf.as_slice(), DecoderOptions::NONE);
     let decoded = decoder.decode();
     assert_eq!(decoded.mnemonic(), IcedMnem::Mov);
-    assert!(buf.len() > 0, "encoding produced no bytes");
+    assert!(!buf.is_empty(), "encoding produced no bytes");
 }

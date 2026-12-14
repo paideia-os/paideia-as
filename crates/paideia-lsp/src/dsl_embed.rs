@@ -57,7 +57,7 @@ pub fn to_lsp_diagnostics(handle: &DslDiagnosticHandle, source_text: &str) -> Ve
 /// at the same byte offset.
 #[must_use]
 pub fn interleave_by_span(native: &[Diagnostic], hosted: &[Diagnostic]) -> Vec<Diagnostic> {
-    let mut merged: Vec<Diagnostic> = native.iter().cloned().collect();
+    let mut merged: Vec<Diagnostic> = native.to_vec();
     merged.extend(hosted.iter().cloned());
     merged.sort_by_key(|d| d.primary_span().map(|s| s.byte_start()).unwrap_or(0));
     merged

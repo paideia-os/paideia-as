@@ -42,7 +42,7 @@ fn caller_no_premature_ret() {
     );
 
     // Assertion: the function should still END with a RET (terminal RET from emit_block_body).
-    let has_terminal_ret = bytes.iter().any(|&b| b == 0xC3);
+    let has_terminal_ret = bytes.contains(&0xC3);
     assert!(
         has_terminal_ret,
         "expected a terminal RET (0xC3) in .text section"

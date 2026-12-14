@@ -379,7 +379,7 @@ fn test_malformed_operand_incomplete_memory() {
         .filter(|d| d.code().number() == 1606)
         .collect();
     assert!(
-        u1606_diags.len() > 0,
+        !u1606_diags.is_empty(),
         "should emit at least one U1606 diagnostic for malformed operand"
     );
 
@@ -1136,7 +1136,7 @@ fn parse_branch_instruction_with_label(
 
     let mut sink = VecSink::new();
     let record_layouts = HashMap::new();
-    let mut local_bindings = LocalBindingTable::new();
+    let local_bindings = LocalBindingTable::new();
 
     // Add the label to the labels map (simulating label collection pass)
     let mut labels = HashMap::new();
@@ -1435,7 +1435,7 @@ fn test_undefined_label_as_symbol_ref() {
     // because it's treated as a symbol reference.
 
     // Verify instruction was parsed
-    if ir.instructions().len() > 0 {
+    if !ir.instructions().is_empty() {
         let instruction = ir
             .instructions()
             .entries()

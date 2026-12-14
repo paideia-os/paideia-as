@@ -179,7 +179,7 @@ impl EmitWalker {
             return;
         }
 
-        let _cond_id = if children.len() >= 1 { Some(children[0]) } else { None };
+        let _cond_id = if !children.is_empty() { Some(children[0]) } else { None };
         let _body_id = if children.len() >= 2 { Some(children[1]) } else { None };
 
         // Generate label names unique per while node.

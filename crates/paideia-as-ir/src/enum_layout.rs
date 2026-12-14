@@ -942,6 +942,7 @@ impl PatternBinding {
 /// Records information about a match arm including the variant being matched,
 /// any payload binder, and whether this is a default/wildcard arm.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Default)]
 pub struct MatchArmMeta {
     /// 0-based variant index if matching a specific variant, None for wildcard/default.
     pub variant_index: Option<u32>,
@@ -967,21 +968,6 @@ pub struct MatchArmMeta {
     pub outer_binder: Option<String>,
 }
 
-impl Default for MatchArmMeta {
-    fn default() -> Self {
-        Self {
-            variant_index: None,
-            payload_binder: None,
-            is_default: false,
-            pattern_binding: None,
-            int_pattern_value: None,
-            guard: None,
-            alt_int_values: Vec::new(),
-            alt_variant_indices: Vec::new(),
-            outer_binder: None,
-        }
-    }
-}
 
 /// Dispatch strategy metadata for match expressions with `@jump_table`.
 ///

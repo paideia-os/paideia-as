@@ -9,8 +9,6 @@ use super::{OptDiagSink, OptPass};
 use crate::IrArena;
 use crate::instruction::Mnemonic;
 
-#[cfg(test)]
-use crate::instruction::InstrMode;
 use crate::node::IrNodeId;
 
 /// The branch-hint optimization pass.
@@ -54,15 +52,14 @@ impl OptPass for BranchHintPass {
                 // Set the encoding_hint with the branch-hint prefix marker.
                 // Use opcode 0x3E for taken (likely branch), 0x2E for not-taken (unlikely).
                 // For now, default to 0x3E (taken/likely) as the common case.
-                if let Some(inst) = arena.instructions_mut().get_mut(*jcc_id) {
-                    if inst.encoding_hint.is_none() {
+                if let Some(inst) = arena.instructions_mut().get_mut(*jcc_id)
+                    && inst.encoding_hint.is_none() {
                         inst.encoding_hint = Some(crate::instruction::EncodingHint {
                             opcode: 0x3E,      // Branch-hint taken prefix
                             operand_size: 255, // Marker for branch-hint
                         });
                         rewrote += 1;
                     }
-                }
             }
         }
 

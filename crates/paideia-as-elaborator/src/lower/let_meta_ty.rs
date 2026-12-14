@@ -102,13 +102,11 @@ pub fn populate_let_meta_ty(
                 info.ty = Some(TypeId(types_tid.get()));
 
                 // Re-inspect the annotation to see if it was an enum name
-                if let Some(paideia_as_ast::TypeData::Name { name, .. }) = ast.type_data(ty_node) {
-                    if let Ok(name_text) = super::super::lower_type::get_ident_text(ast, *name, source_map) {
-                        if let Some(eid) = enum_registry.get_by_name(&name_text) {
+                if let Some(paideia_as_ast::TypeData::Name { name, .. }) = ast.type_data(ty_node)
+                    && let Ok(name_text) = super::super::lower_type::get_ident_text(ast, *name, source_map)
+                        && let Some(eid) = enum_registry.get_by_name(&name_text) {
                             info.enum_type_id = Some(eid);
                         }
-                    }
-                }
 
                 ir.let_meta_mut().insert(*let_ir_id, info);
             }

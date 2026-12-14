@@ -787,7 +787,7 @@ impl EmitWalker {
                     if !is_operator_callee(&meta.callee_name) {
                         self.push_typed_diag(
                             t0540_code(),
-                            format!("nested function calls not supported in BinOp RHS"),
+                            "nested function calls not supported in BinOp RHS".to_string(),
                         );
                         return false;
                     }
@@ -1294,9 +1294,9 @@ pub(crate) fn is_operator_callee(s: &str) -> bool {
 /// #1196: authoritative operator-lexeme lookup for an App IR node.
 /// Returns the lexeme string from call_sites() if the App has an entry and
 /// the lexeme is a known operator.
-pub(crate) fn operator_lexeme_of<'a>(
-    arena: &'a IrArena, app_id: IrNodeId,
-) -> Option<&'a str> {
+pub(crate) fn operator_lexeme_of(
+    arena: &IrArena, app_id: IrNodeId,
+) -> Option<&str> {
     let lexeme = arena.call_sites().get(app_id)?.callee_name.as_str();
     is_operator_callee(lexeme).then_some(lexeme)
 }

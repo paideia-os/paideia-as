@@ -206,7 +206,7 @@ fn all_register_ids_zero_to_fifteen() {
     // Smoke test: all reg_id 0–15 should encode without panic.
     for reg_id in 0..=15 {
         let mut buf = CodeBuffer::new();
-        let needs_rex = reg_id >= 4 && reg_id <= 7;
+        let needs_rex = (4..=7).contains(&reg_id);
         setcc_reg8(&mut buf, Cond::Eq, reg_id, needs_rex);
         assert!(buf.len() >= 3, "reg_id {} should produce at least 3 bytes", reg_id);
     }

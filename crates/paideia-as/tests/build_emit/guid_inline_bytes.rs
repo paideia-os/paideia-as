@@ -51,8 +51,8 @@ fn guid_inline_bytes_emits_correct_rodata_bytes() {
     // Find the my_guid symbol and extract its bytes from .rodata
     let mut my_guid_bytes: Option<Vec<u8>> = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "my_guid" {
+        if let Ok(name) = sym.name()
+            && name == "my_guid" {
                 let addr = sym.address() as usize;
                 let size = sym.size() as usize;
                 if size == 16 && addr + size <= rodata.len() {
@@ -60,7 +60,6 @@ fn guid_inline_bytes_emits_correct_rodata_bytes() {
                 }
                 break;
             }
-        }
     }
 
     let actual_bytes = my_guid_bytes.expect("my_guid symbol should exist in .rodata with size 16");

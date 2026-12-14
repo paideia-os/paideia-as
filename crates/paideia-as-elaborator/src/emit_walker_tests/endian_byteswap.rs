@@ -92,9 +92,7 @@ fn build_endian_load(
     let mut owned: Vec<(u32, Instruction)> = walker
         .state()
         .instructions()
-        .entries()
-        .iter()
-        .map(|(_, inst)| (inst.emission_order, inst.clone()))
+        .entries().values().map(|inst| (inst.emission_order, inst.clone()))
         .collect();
     owned.sort_by_key(|(order, _)| *order);
     owned.into_iter().map(|(_, i)| i).collect()
@@ -161,9 +159,7 @@ fn build_endian_store(
     let mut owned: Vec<(u32, Instruction)> = walker
         .state()
         .instructions()
-        .entries()
-        .iter()
-        .map(|(_, inst)| (inst.emission_order, inst.clone()))
+        .entries().values().map(|inst| (inst.emission_order, inst.clone()))
         .collect();
     owned.sort_by_key(|(order, _)| *order);
     owned.into_iter().map(|(_, i)| i).collect()

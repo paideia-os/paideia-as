@@ -104,16 +104,15 @@ fn test_4_integration_qemu_kernel_acceptance() {
     // 4. Verifies no "Error loading uncompressed kernel" message
 
     // Check if tools are available
-    if !Command::new("qemu-system-x86_64")
+    if Command::new("qemu-system-x86_64")
         .arg("--version")
-        .output()
-        .is_ok()
+        .output().is_err()
     {
         eprintln!("qemu-system-x86_64 not found, skipping test_4");
         return;
     }
 
-    if !Command::new("ld").arg("--version").output().is_ok() {
+    if Command::new("ld").arg("--version").output().is_err() {
         eprintln!("ld not found, skipping test_4");
         return;
     }

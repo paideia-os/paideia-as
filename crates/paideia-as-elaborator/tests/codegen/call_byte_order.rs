@@ -5,7 +5,7 @@
 //! Byte-order verification (actual instruction encoding) is tested in
 //! paideia-as-emitter-pe/tests/text_emitter.rs.
 
-use paideia_as_ir::{IrArena, IrKind, IrNodeId, CallMeta, Symbol, SymbolKind};
+use paideia_as_ir::{IrArena, IrKind, CallMeta, Symbol, SymbolKind};
 use paideia_as_ir::instruction::Mnemonic;
 use paideia_as_diagnostics::{Span, FileId};
 use paideia_as_elaborator::EmitWalker;

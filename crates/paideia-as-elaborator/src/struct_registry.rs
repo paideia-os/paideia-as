@@ -115,14 +115,14 @@ impl StructRegistry {
             max_align = max_align.max(size);
 
             // Align offset to field size
-            offset = ((offset + size - 1) / size) * size;
+            offset = offset.div_ceil(size) * size;
 
             // Add field size
             offset += size;
         }
 
         // Tail-pad to max field alignment
-        offset = ((offset + max_align - 1) / max_align) * max_align;
+        offset = offset.div_ceil(max_align) * max_align;
 
         Some(offset)
     }
@@ -148,10 +148,10 @@ pub fn build_struct_registry(
 
     // Walk all nodes; for each NodeKind::Struct item:
     for i in 0..ast.len() {
-        if let Some(node_id) = NodeId::new((i + 1) as u32) {
-            if let Some(node) = ast.get(node_id) {
-                if node.kind == NodeKind::Struct {
-                    if let Some(ItemData::Struct { name, fields, .. }) = ast.item_data(node_id) {
+        if let Some(node_id) = NodeId::new((i + 1) as u32)
+            && let Some(node) = ast.get(node_id)
+                && node.kind == NodeKind::Struct
+                    && let Some(ItemData::Struct { name, fields, .. }) = ast.item_data(node_id) {
                         // Extract struct name from AST
                         let struct_name = match extract_source_text(ast, source_map, *name) {
                             Some(name) => name,
@@ -202,8 +202,8 @@ pub fn build_struct_registry(
                                 });
 
                             // Check if this is a function-pointer type
-                            if let Some(type_data) = ast.type_data(*field_type_id) {
-                                if matches!(type_data, TypeData::FnPtr { .. }) {
+                            if let Some(type_data) = ast.type_data(*field_type_id)
+                                && matches!(type_data, TypeData::FnPtr { .. }) {
                                     // Record the field type node ID for T0535 checking
                                     field_type_node_ids.push(*field_type_id);
                                     // Function-pointer fields are encoded as 8-byte pointers
@@ -216,7 +216,6 @@ pub fn build_struct_registry(
                                     field_endians.push(None);
                                     continue;
                                 }
-                            }
 
                             // Extract field type text for non-FnPtr types
                             let type_text = match extract_source_text(ast, source_map, *field_type_id) {
@@ -237,8 +236,8 @@ pub fn build_struct_registry(
                                 }
                                 None => {
                                     // Emit T0552 diagnostic for unsupported field type
-                                    if let Some(field_type_node) = ast.get(*field_type_id) {
-                                        if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
+                                    if let Some(field_type_node) = ast.get(*field_type_id)
+                                        && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
                                             let diag = Diagnostic::error(code)
                                                 .message(format!(
                                                     "Unsupported struct field type: {}",
@@ -248,7 +247,6 @@ pub fn build_struct_registry(
                                                 .finish();
                                             let _ = sink.emit(diag);
                                         }
-                                    }
                                     // Skip this field but continue processing others
                                 }
                             }
@@ -260,9 +258,6 @@ pub fn build_struct_registry(
                         registry.field_type_nodes.insert(type_id, field_type_node_ids);
                         registry.field_endian.insert(type_id, field_endians);
                     }
-                }
-            }
-        }
     }
 
     registry
@@ -395,7 +390,7 @@ mod tests {
 
         // Create an empty AST arena
         let ast = AstArena::new();
-        let mut source_map = SourceMap::new();
+        let source_map = SourceMap::new();
 
         // Build the registry from an empty AST
         let mut sink = VecSink::new();
@@ -409,7 +404,7 @@ mod tests {
     #[test]
     fn test_build_struct_registry_alignment_with_unsupported_field() {
         use paideia_as_ast::AstArena;
-        use paideia_as_diagnostics::{SourceMap, VecSink, FileId, Span};
+        use paideia_as_diagnostics::{SourceMap, VecSink, Span};
         use std::path::PathBuf;
 
         // Create minimal source content: "struct S { good: u64, bad: f32 }"

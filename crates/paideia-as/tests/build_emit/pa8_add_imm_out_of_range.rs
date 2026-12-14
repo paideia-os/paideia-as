@@ -55,7 +55,7 @@ fn pa8_add_imm_out_of_range_diagnostic() {
 
     // Verify symbol `f` exists with st_value=0, st_size=0 using readelf
     let readelf_output = Command::new("readelf")
-        .args(&["-sW", obj_path])
+        .args(["-sW", obj_path])
         .output()
         .expect("readelf failed");
 

@@ -417,7 +417,7 @@ mod tests {
         let ring_info = (256u32, 128u32);
         let link_sec = Some(".uefi_hdr".to_string());
         let abi_cc = Some(CallingConvention::Ms);
-        let info = LetInfo::with_abi(true, Some(ty), Some(64), Some(ring_info), link_sec.clone(), abi_cc.clone());
+        let info = LetInfo::with_abi(true, Some(ty), Some(64), Some(ring_info), link_sec.clone(), abi_cc);
         assert!(info.mutable);
         assert_eq!(info.ty, Some(ty));
         assert_eq!(info.align, Some(64));
@@ -436,7 +436,7 @@ mod tests {
         assert_eq!(no_abi.enum_type_id, None);
 
         let sysv_abi = Some(CallingConvention::Sysv);
-        let sysv_info = LetInfo::with_abi(true, Some(ty), None, None, None, sysv_abi.clone());
+        let sysv_info = LetInfo::with_abi(true, Some(ty), None, None, None, sysv_abi);
         assert_eq!(sysv_info.abi, sysv_abi);
         assert_eq!(sysv_info.enum_type_id, None);
     }

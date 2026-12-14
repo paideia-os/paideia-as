@@ -202,7 +202,7 @@ pub(crate) fn emit_mem_base_disp(buf: &mut CodeBuffer, reg_field: u8, base_id: u
     };
     if sib_escape {
         buf.bytes.push(mod_bits | (reg_low << 3) | 0b100);
-        buf.bytes.push((0b00 << 6) | (0b100 << 3) | base_low);
+        buf.bytes.push((0b100 << 3) | base_low);
     } else {
         buf.bytes.push(mod_bits | (reg_low << 3) | base_low);
     }

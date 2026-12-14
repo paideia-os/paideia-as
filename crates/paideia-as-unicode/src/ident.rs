@@ -380,7 +380,7 @@ pub fn mixed_script(s: &str) -> Vec<Script> {
         if matches!(sc, Script::Common | Script::Inherited) {
             continue;
         }
-        if !scripts.iter().any(|existing| *existing == sc) {
+        if !scripts.contains(&sc) {
             scripts.push(sc);
         }
     }

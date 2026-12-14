@@ -243,8 +243,7 @@ pub fn build_hello_efi_via_paideia_as(pdx_path: &Path, out_path: &Path) -> std::
         .output()?;
 
     if !out.status.success() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
+        return Err(std::io::Error::other(
             format!(
                 "paideia-as build failed: {}",
                 String::from_utf8_lossy(&out.stderr)

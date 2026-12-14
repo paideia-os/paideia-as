@@ -443,7 +443,7 @@ pub const fn is_name_char(b: u8) -> bool {
 /// ACPI 6.5 §20.2.2 `DigitChar := '0'-'9'`.
 #[inline]
 pub const fn is_digit_char(b: u8) -> bool {
-    matches!(b, b'0'..=b'9')
+    b.is_ascii_digit()
 }
 
 // ---------------------------------------------------------------------------

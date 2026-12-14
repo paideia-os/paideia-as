@@ -25,14 +25,13 @@ impl EmitWalker {
             let Some(unsafe_id) = IrNodeId::new(id_u32) else { continue };
 
             // #1139: Look up the enclosing lambda and re-register its params.
-            if let Some(&lid) = self.state.unsafe_body_to_lambda.get(&id_u32) {
-                if let Some(l_node) = IrNodeId::new(lid) {
+            if let Some(&lid) = self.state.unsafe_body_to_lambda.get(&id_u32)
+                && let Some(l_node) = IrNodeId::new(lid) {
                     // Clear and re-populate local_bindings with this unsafe body's enclosing lambda's params.
                     self.state.local_bindings.clear();
                     self.state.current_function = lid;
                     self.register_nested_lambda_params(l_node, arena, 0);
                 }
-            }
 
             for (child_idx, &child) in arena.children(unsafe_id).iter().enumerate() {
                 let Some(node) = arena.get(child) else { continue };

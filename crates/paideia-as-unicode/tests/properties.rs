@@ -69,7 +69,7 @@
 use paideia_as_unicode::{
     CaseFoldLocale, Form, GeneralCategory, IdentProfile, Script, Width, WidthMode, check_ident,
     eq_ignore_case_unicode, fold, general_category, grapheme_width_in, is_form, is_identifier,
-    is_letter, is_mark, is_nfc, is_nfd, is_number, is_other, is_punctuation, is_separator,
+    is_letter, is_mark, is_number, is_other, is_punctuation, is_separator,
     is_symbol, line_break_opportunities, nfc_normalize, nfd_normalize, nfkc_normalize,
     nfkd_normalize, normalize, script, str_width, str_width_in, uppercase, width_in, wrap_at_width,
 };

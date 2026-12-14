@@ -45,8 +45,8 @@ pub fn parse_lambda_block(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> 
 
     // Optional `|param1 param2 …|` header.
     let mut params = Vec::new();
-    if let Some(t) = p.peek() {
-        if matches!(t.kind, TokenKind::Pipe) {
+    if let Some(t) = p.peek()
+        && matches!(t.kind, TokenKind::Pipe) {
             p.bump();
             loop {
                 match p.peek() {
@@ -59,11 +59,10 @@ pub fn parse_lambda_block(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> 
                             params.push(name.clone());
                             p.bump();
                             // Allow optional `,` between params.
-                            if let Some(tt) = p.peek() {
-                                if matches!(tt.kind, TokenKind::Comma) {
+                            if let Some(tt) = p.peek()
+                                && matches!(tt.kind, TokenKind::Comma) {
                                     p.bump();
                                 }
-                            }
                         }
                         _ => {
                             p.exit_nesting();
@@ -77,7 +76,6 @@ pub fn parse_lambda_block(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> 
                 }
             }
         }
-    }
 
     // Body — one expression. Skip leading newlines (whitespace).
     skip_lambda_newlines(p);
@@ -185,9 +183,9 @@ fn parse_multiplicative(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
 }
 
 fn parse_unary(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
-    if let Some(t) = p.peek() {
-        if let TokenKind::Op(s) = &t.kind {
-            if s == "-" || s == "not" {
+    if let Some(t) = p.peek()
+        && let TokenKind::Op(s) = &t.kind
+            && (s == "-" || s == "not") {
                 let op = s.clone();
                 let op_tok = p.bump().unwrap();
                 let op_span = p.token_span(op_tok);
@@ -199,8 +197,6 @@ fn parse_unary(p: &mut Parser<'_>) -> Result<SyntaxNode, ParseError> {
                     span,
                 });
             }
-        }
-    }
     parse_postfix(p)
 }
 

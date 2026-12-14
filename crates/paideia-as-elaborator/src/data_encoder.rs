@@ -405,11 +405,10 @@ pub const SUPPORTED_FIELD_KINDS: &[IrKind] = &[
 #[must_use]
 pub fn first_unencodable_field(arena: &IrArena, record_id: IrNodeId) -> Option<IrNodeId> {
     for &field_id in arena.children(record_id).iter().skip(1) {
-        if let Some(node) = arena.get(field_id) {
-            if !SUPPORTED_FIELD_KINDS.contains(&node.kind) {
+        if let Some(node) = arena.get(field_id)
+            && !SUPPORTED_FIELD_KINDS.contains(&node.kind) {
                 return Some(field_id);
             }
-        }
     }
     None
 }
@@ -773,14 +772,14 @@ mod tests {
             ("ArrayLit_immutable", false, SectionKind::Rodata, Box::new(|arena| {
                 let elem_id = arena.alloc(IrKind::Literal, span());
                 arena.literal_values_mut().insert(elem_id, 10);
-                let array_id = arena.alloc_with_children(IrKind::ArrayLit, span(), [elem_id]);
-                array_id
+                
+                arena.alloc_with_children(IrKind::ArrayLit, span(), [elem_id])
             })),
             ("ArrayLit_mutable", true, SectionKind::Data, Box::new(|arena| {
                 let elem_id = arena.alloc(IrKind::Literal, span());
                 arena.literal_values_mut().insert(elem_id, 10);
-                let array_id = arena.alloc_with_children(IrKind::ArrayLit, span(), [elem_id]);
-                array_id
+                
+                arena.alloc_with_children(IrKind::ArrayLit, span(), [elem_id])
             })),
 
             // RecordCons: immutable → Rodata, mutable → Data

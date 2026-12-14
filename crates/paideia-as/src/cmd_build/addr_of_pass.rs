@@ -58,14 +58,13 @@ pub(super) fn run_addr_of_pass(
     let content_ref = source_map.content(file);
 
     for i in 0..arena.len() {
-        if let Some(ast_id) = AstNodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
+        if let Some(ast_id) = AstNodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id) {
                 // Handle ItemData::Let (module-level)
                 if node.kind == paideia_as_ast::NodeKind::Let {
                     if let Some(paideia_as_ast::ItemData::Let { name: name_id, .. }) =
                         arena.item_data(ast_id)
-                    {
-                        if let Some(name_node) = arena.get(*name_id) {
+                        && let Some(name_node) = arena.get(*name_id) {
                             let span = name_node.span;
                             let start = span.byte_start() as usize;
                             let len = span.byte_len() as usize;
@@ -75,14 +74,12 @@ pub(super) fn run_addr_of_pass(
                                 binding_name_to_ast_id.entry(binding_text).or_insert(ast_id);
                             }
                         }
-                    }
                 }
                 // Handle StmtData::Let (statement-level)
-                else if node.kind == paideia_as_ast::NodeKind::StmtLet {
-                    if let Some(paideia_as_ast::StmtData::Let { name: name_id, .. }) =
+                else if node.kind == paideia_as_ast::NodeKind::StmtLet
+                    && let Some(paideia_as_ast::StmtData::Let { name: name_id, .. }) =
                         arena.stmt_data(ast_id)
-                    {
-                        if let Some(name_node) = arena.get(*name_id) {
+                        && let Some(name_node) = arena.get(*name_id) {
                             let span = name_node.span;
                             let start = span.byte_start() as usize;
                             let len = span.byte_len() as usize;
@@ -92,10 +89,7 @@ pub(super) fn run_addr_of_pass(
                                 binding_name_to_ast_id.entry(binding_text).or_insert(ast_id);
                             }
                         }
-                    }
-                }
             }
-        }
     }
 
     // Collect all address-of entries first to avoid borrow issues.
@@ -113,16 +107,16 @@ pub(super) fn run_addr_of_pass(
     let mut array_addr_of_entries: Vec<(IrNodeId, String)> = Vec::new();
 
     for i in 1..=arena_len as u32 {
-        if let Some(let_id) = IrNodeId::new(i) {
-            if let Some(node) = lowering.ir.get(let_id) {
-                if node.kind == paideia_as_ir::IrKind::Let {
-                    let children: Vec<_> = lowering.ir.children(let_id).iter().copied().collect();
+        if let Some(let_id) = IrNodeId::new(i)
+            && let Some(node) = lowering.ir.get(let_id)
+                && node.kind == paideia_as_ir::IrKind::Let {
+                    let children: Vec<_> = lowering.ir.children(let_id).to_vec();
                     // Look for an RHS with IrKind::Borrow
                     for rhs_id in &children {
-                        if let Some(rhs_node) = lowering.ir.get(*rhs_id) {
-                            if rhs_node.kind == paideia_as_ir::IrKind::Borrow {
+                        if let Some(rhs_node) = lowering.ir.get(*rhs_id)
+                            && rhs_node.kind == paideia_as_ir::IrKind::Borrow {
                                 // Locate the Borrow's single child (the operand).
-                                let borrow_children: Vec<_> = lowering.ir.children(*rhs_id).iter().copied().collect();
+                                let borrow_children: Vec<_> = lowering.ir.children(*rhs_id).to_vec();
                                 if let Some(operand_id) = borrow_children.first() {
                                     // Use helper to extract and validate var_name
                                     if let Some(var_name) = extract_var_name_from_operand(
@@ -139,26 +133,25 @@ pub(super) fn run_addr_of_pass(
                                     }
                                 }
                             }
-                        }
                     }
 
                     // #988 v2: Also handle RecordCons fields with Borrow children
                     for rhs_id in &children {
-                        if let Some(rhs_node) = lowering.ir.get(*rhs_id) {
-                            if rhs_node.kind == paideia_as_ir::IrKind::RecordCons {
+                        if let Some(rhs_node) = lowering.ir.get(*rhs_id)
+                            && rhs_node.kind == paideia_as_ir::IrKind::RecordCons {
                                 // Skip type_name child (index 0), process field children
-                                let field_children: Vec<_> = lowering.ir.children(*rhs_id).iter().copied().collect();
+                                let field_children: Vec<_> = lowering.ir.children(*rhs_id).to_vec();
                                 for (field_idx, &field_id) in field_children.iter().enumerate() {
                                     if field_idx == 0 {
                                         // Skip type_name at index 0
                                         continue;
                                     }
-                                    if let Some(field_node) = lowering.ir.get(field_id) {
-                                        if field_node.kind == paideia_as_ir::IrKind::Borrow {
+                                    if let Some(field_node) = lowering.ir.get(field_id)
+                                        && field_node.kind == paideia_as_ir::IrKind::Borrow {
                                             // Get the Borrow's operand
-                                            let borrow_children: Vec<_> = lowering.ir.children(field_id).iter().copied().collect();
-                                            if let Some(operand_id) = borrow_children.first() {
-                                                if let Some(var_name) = extract_var_name_from_operand(
+                                            let borrow_children: Vec<_> = lowering.ir.children(field_id).to_vec();
+                                            if let Some(operand_id) = borrow_children.first()
+                                                && let Some(var_name) = extract_var_name_from_operand(
                                                     *operand_id,
                                                     lowering,
                                                     source_map,
@@ -170,12 +163,9 @@ pub(super) fn run_addr_of_pass(
                                                     // field_idx is 1-based (0 is type_name), so field_idx0 = field_idx - 1
                                                     addr_of_entries.push((let_id, field_id, var_name, Some((*rhs_id, field_idx - 1))));
                                                 }
-                                            }
                                         }
-                                    }
                                 }
                             }
-                        }
                     }
 
                     // #1310: Also handle ArrayLit elements with Borrow children — a
@@ -186,15 +176,15 @@ pub(super) fn run_addr_of_pass(
                     // so the AddrOfSideTable can be populated ahead of the ArrayLit
                     // data-packing pass.
                     for rhs_id in &children {
-                        if let Some(rhs_node) = lowering.ir.get(*rhs_id) {
-                            if rhs_node.kind == paideia_as_ir::IrKind::ArrayLit {
-                                let array_children: Vec<_> = lowering.ir.children(*rhs_id).iter().copied().collect();
+                        if let Some(rhs_node) = lowering.ir.get(*rhs_id)
+                            && rhs_node.kind == paideia_as_ir::IrKind::ArrayLit {
+                                let array_children: Vec<_> = lowering.ir.children(*rhs_id).to_vec();
                                 for &elem_id in &array_children {
-                                    if let Some(elem_node) = lowering.ir.get(elem_id) {
-                                        if elem_node.kind == paideia_as_ir::IrKind::Borrow {
-                                            let borrow_children: Vec<_> = lowering.ir.children(elem_id).iter().copied().collect();
-                                            if let Some(operand_id) = borrow_children.first() {
-                                                if let Some(var_name) = extract_var_name_from_operand(
+                                    if let Some(elem_node) = lowering.ir.get(elem_id)
+                                        && elem_node.kind == paideia_as_ir::IrKind::Borrow {
+                                            let borrow_children: Vec<_> = lowering.ir.children(elem_id).to_vec();
+                                            if let Some(operand_id) = borrow_children.first()
+                                                && let Some(var_name) = extract_var_name_from_operand(
                                                     *operand_id,
                                                     lowering,
                                                     source_map,
@@ -204,16 +194,11 @@ pub(super) fn run_addr_of_pass(
                                                 ) {
                                                     array_addr_of_entries.push((elem_id, var_name));
                                                 }
-                                            }
                                         }
-                                    }
                                 }
                             }
-                        }
                     }
                 }
-            }
-        }
     }
 
     // #1310: Populate the AddrOfSideTable for ArrayLit-of-Borrow elements. Kept
@@ -327,8 +312,8 @@ pub(super) fn run_addr_of_pass(
                 // Get the RecordTypeId from the IR's record_layout_table
                 if let Some(record_type_id) = lowering.ir.record_layout_table().get(rc_ir_id) {
                     // Get the field type node for this field index
-                    if let Some(field_type_nodes) = registry.field_type_nodes.get(&record_type_id) {
-                        if field_idx0 < field_type_nodes.len() {
+                    if let Some(field_type_nodes) = registry.field_type_nodes.get(record_type_id)
+                        && field_idx0 < field_type_nodes.len() {
                             let field_ty_node = field_type_nodes[field_idx0];
 
                             // Lower the field type
@@ -395,7 +380,6 @@ pub(super) fn run_addr_of_pass(
                                 }
                             }
                         }
-                    }
                 }
             }
         }

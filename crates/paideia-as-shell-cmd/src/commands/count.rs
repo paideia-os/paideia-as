@@ -8,7 +8,7 @@
 
 use crate::schema::{SchemaRef, SchemasSig};
 use crate::sig::{
-    ArgSpec, CapSpec, CommandSig, CommandWeight, EffectRow, ExecuteResult, FlagSpec,
+    CapSpec, CommandSig, CommandWeight, EffectRow, ExecuteResult, FlagSpec,
     InvocationCtx,
 };
 

@@ -147,9 +147,9 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         let value = self.parse_expr()?;
 
         // Validation: if value is Uninit, check mutability
-        if let Some(expr_data) = self.arena().expr_data(value) {
-            if let paideia_as_ast::ExprData::Uninit = expr_data {
-                if !mutable {
+        if let Some(expr_data) = self.arena().expr_data(value)
+            && let paideia_as_ast::ExprData::Uninit = expr_data
+                && !mutable {
                     // uninit only valid for let mut
                     let expr_node = self.arena().get(value).expect("expr exists");
                     let code = DiagnosticCode::new(Category::P, Severity::Error, 220)
@@ -161,8 +161,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                     self.emit_diagnostic(diag);
                     return Err(ParseError);
                 }
-            }
-        }
 
         // Expect optional `;` (or it's the end of block)
         self.eat(TokenKind::Semicolon);

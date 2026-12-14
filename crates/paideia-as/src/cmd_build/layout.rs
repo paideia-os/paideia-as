@@ -110,8 +110,8 @@ pub(super) fn compute_bss_size_from_type(
 
         if length_node.kind == NodeKind::ExprLiteral {
             // Get the literal span and parse it.
-            if let Some(ExprData::Literal { lit }) = ast_arena.expr_data(*length) {
-                if let Some(lit_node) = ast_arena.get(*lit) {
+            if let Some(ExprData::Literal { lit }) = ast_arena.expr_data(*length)
+                && let Some(lit_node) = ast_arena.get(*lit) {
                     let span = lit_node.span;
                     let content = source_map.content(file_id);
                     let start = span.byte_start() as usize;
@@ -124,7 +124,6 @@ pub(super) fn compute_bss_size_from_type(
                         }
                     }
                 }
-            }
 
             return Err(UnresolvedArrayLength {
                 span: length_node.span,
@@ -138,10 +137,10 @@ pub(super) fn compute_bss_size_from_type(
         // (`pub let CONST : u64 = <literal>`); anything more (a binary
         // expression, a multi-segment path, an unresolvable name) is a hard
         // error rather than a silent 8-byte guess.
-        if length_node.kind == NodeKind::ExprPath {
-            if let Some(ExprData::Path { segments }) = ast_arena.expr_data(*length) {
-                if segments.len() == 1 {
-                    if let Some(name_node) = ast_arena.get(segments[0]) {
+        if length_node.kind == NodeKind::ExprPath
+            && let Some(ExprData::Path { segments }) = ast_arena.expr_data(*length)
+                && segments.len() == 1
+                    && let Some(name_node) = ast_arena.get(segments[0]) {
                         let span = name_node.span;
                         let content = source_map.content(file_id);
                         let start = span.byte_start() as usize;
@@ -155,9 +154,6 @@ pub(super) fn compute_bss_size_from_type(
                             }
                         }
                     }
-                }
-            }
-        }
 
         let content = source_map.content(file_id);
         let span = length_node.span;
@@ -307,20 +303,14 @@ pub(super) fn array_element_byte_width(
     };
 
     // Check if this type is an array type [T; N].
-    let type_node = match ast_arena.get(*ty_node_id) {
-        Some(node) => node,
-        None => return None,
-    };
+    let type_node = ast_arena.get(*ty_node_id)?;
 
     if type_node.kind != NodeKind::TypeArray {
         return None;
     }
 
     // Extract TypeData to get the element type.
-    let type_data = match ast_arena.type_data(*ty_node_id) {
-        Some(td) => td,
-        None => return None,
-    };
+    let type_data = ast_arena.type_data(*ty_node_id)?;
 
     if let TypeData::Array { element, .. } = type_data {
         // Get the element type node

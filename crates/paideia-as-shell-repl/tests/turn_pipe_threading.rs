@@ -327,7 +327,7 @@ fn r229m4_pipe_05_mid_stage_halt() {
     let reason = result
         .halt_reason
         .as_deref()
-        .expect(&format!("{FP}: halt_reason must be Some when halted_at is Some"));
+        .unwrap_or_else(|| panic!("{FP}: halt_reason must be Some when halted_at is Some"));
     assert!(
         reason.contains("argparse") || reason.contains("Int"),
         "{FP}: halt reason must mention argparse / Int mismatch, got: {reason:?}"
@@ -375,7 +375,7 @@ fn r229m4_pipe_06_unknown_command_at_stage_2() {
     let reason = result
         .halt_reason
         .as_deref()
-        .expect(&format!("{FP}: halt_reason must be Some when halted_at is Some"));
+        .unwrap_or_else(|| panic!("{FP}: halt_reason must be Some when halted_at is Some"));
     assert!(
         reason.contains("unknown command: xyz"),
         "{FP}: halt reason must name the missing command verbatim, got: {reason:?}"

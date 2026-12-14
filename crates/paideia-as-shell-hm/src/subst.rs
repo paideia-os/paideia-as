@@ -76,7 +76,7 @@ impl Substitution {
                 .0
                 .get(v)
                 .cloned()
-                .unwrap_or_else(|| MonoType::Var(*v)),
+                .unwrap_or(MonoType::Var(*v)),
             MonoType::Con(name) => MonoType::Con(name.clone()),
             MonoType::Arrow(a, b) => MonoType::Arrow(
                 Box::new(self.apply(a)),

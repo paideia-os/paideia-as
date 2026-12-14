@@ -366,7 +366,7 @@ fn enclosing_node(arena: &AstArena, child: NodeId, exclude: NodeId) -> Option<No
         // strictly larger (equal-span siblings do not qualify).
         if ps <= cs && pe >= ce && (pe - ps) > (ce - cs) {
             let len = pe - ps;
-            if best.map_or(true, |(_, blen)| len < blen) {
+            if best.is_none_or(|(_, blen)| len < blen) {
                 best = Some((id, len));
             }
         }
@@ -585,7 +585,7 @@ mod tests {
             middle_att
                 .doc_blocks
                 .iter()
-                .any(|b| b.is_inner && b.lines.first().map_or(false, |l| l.starts_with("//!"))),
+                .any(|b| b.is_inner && b.lines.first().is_some_and(|l| l.starts_with("//!"))),
             "middle must carry //! as inner block: {:?}",
             middle_att.doc_blocks
         );
@@ -627,7 +627,7 @@ mod tests {
         // Either no entry, or an entry with empty doc_blocks.
         let empty = map
             .get(root)
-            .map_or(true, |a| a.doc_blocks.is_empty());
+            .is_none_or(|a| a.doc_blocks.is_empty());
         assert!(empty, "no doc comments should produce no doc blocks");
     }
 

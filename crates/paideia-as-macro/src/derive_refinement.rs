@@ -574,14 +574,13 @@ pub fn expand_derive_refinement(
     // already stripped extra or missing arguments; a `Some` value here
     // is a wrong-arity witness. `None` = the well-formed two-argument
     // case.
-    if let Some(n) = input.reported_arity {
-        if n != 2 {
+    if let Some(n) = input.reported_arity
+        && n != 2 {
             return Err(MacroErr::WrongArity {
                 found: n,
                 span: input.span,
             });
         }
-    }
 
     // Step 2: the derived-type name must be non-empty. `type = @derive(…)`
     // without a target binding is a lexical error upstream, but we

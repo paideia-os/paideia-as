@@ -97,8 +97,8 @@ fn item_kind_and_name(line: &str) -> Option<(&'static str, String)> {
         "capability",
         "module",
     ] {
-        if let Some(rest) = line.strip_prefix(kind) {
-            if let Some(rest) = rest.strip_prefix(' ') {
+        if let Some(rest) = line.strip_prefix(kind)
+            && let Some(rest) = rest.strip_prefix(' ') {
                 let name: String = rest
                     .chars()
                     .take_while(|c| c.is_alphanumeric() || *c == '_')
@@ -107,7 +107,6 @@ fn item_kind_and_name(line: &str) -> Option<(&'static str, String)> {
                     return Some((kind, name));
                 }
             }
-        }
     }
     None
 }
@@ -204,7 +203,7 @@ fn render_doc_markdown(doc: &str, corpus: &DocCorpus) -> String {
             if ch == '[' {
                 let mut bracket_content = String::new();
                 let mut found_close = false;
-                while let Some(inner_ch) = chars.next() {
+                for inner_ch in chars.by_ref() {
                     if inner_ch == ']' {
                         found_close = true;
                         break;

@@ -114,14 +114,13 @@ fn rep_movsb_smoke_elf_structure_valid() {
     let mut text_data = Vec::new();
 
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_section_found = true;
                 text_size = section.size();
                 text_data = section.data().unwrap_or(&[]).to_vec();
                 break;
             }
-        }
     }
 
     assert!(text_section_found, ".text section should exist");
@@ -179,12 +178,11 @@ fn rep_movsb_smoke_bare_rep_movsb_sequence() {
 
     let mut text_data = Vec::new();
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_data = section.data().unwrap_or(&[]).to_vec();
                 break;
             }
-        }
     }
 
     // The bare_rep_movsb function should contain F3 A4 C3 sequence
@@ -230,12 +228,11 @@ fn rep_movsb_smoke_after_cld_sequence() {
 
     let mut text_data = Vec::new();
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_data = section.data().unwrap_or(&[]).to_vec();
                 break;
             }
-        }
     }
 
     // The after_cld function should contain FC F3 A4 C3 sequence
@@ -281,12 +278,11 @@ fn rep_movsb_smoke_after_label_offset() {
 
     let mut text_data = Vec::new();
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_data = section.data().unwrap_or(&[]).to_vec();
                 break;
             }
-        }
     }
 
     // The after_label function should contain F3 A4 C3 sequence starting at offset 0

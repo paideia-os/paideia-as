@@ -912,7 +912,7 @@ fn evaluate_stratified(
     // inside [`seminaive_fixpoint`] restarts per stratum so a caller
     // can attribute a slow stratum to its own iteration count rather
     // than reading a monotonic global.
-    for (_stratum, rules) in &rules_by_stratum {
+    for rules in rules_by_stratum.values() {
         seminaive_fixpoint(rules, &mut db, progress);
     }
 
@@ -1004,7 +1004,7 @@ fn evaluate_stratified_with_session(
         rules_by_stratum.entry(s).or_default().push(rule);
     }
 
-    for (_stratum, rules) in &rules_by_stratum {
+    for rules in rules_by_stratum.values() {
         seminaive_fixpoint(rules, &mut db, progress);
     }
 

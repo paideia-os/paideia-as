@@ -371,13 +371,12 @@ impl OptPass for PeepholePass {
                         "peephole",
                         format!("O1503 (compare-to-test): i{}", id.get()),
                     );
-                    if let Some(inst) = arena.instructions_mut().get_mut(id) {
-                        if let Operand::Reg(r) = inst.operands[0] {
+                    if let Some(inst) = arena.instructions_mut().get_mut(id)
+                        && let Operand::Reg(r) = inst.operands[0] {
                             inst.mnemonic = Mnemonic::Test;
                             inst.operands[1] = Operand::Reg(r);
                             changed = true;
                         }
-                    }
                     i += 1;
                 }
                 Some(Pending::ReplaceImulWithShl { id, shift }) => {
@@ -389,15 +388,14 @@ impl OptPass for PeepholePass {
                             shift
                         ),
                     );
-                    if let Some(inst) = arena.instructions_mut().get_mut(id) {
-                        if let Operand::Reg(dst) = inst.operands[0] {
+                    if let Some(inst) = arena.instructions_mut().get_mut(id)
+                        && let Operand::Reg(dst) = inst.operands[0] {
                             inst.mnemonic = Mnemonic::Shl;
                             inst.operands.clear();
                             inst.operands.push(Operand::Reg(dst));
                             inst.operands.push(Operand::Imm64(shift as i64));
                             changed = true;
                         }
-                    }
                     i += 1;
                 }
                 Some(Pending::ReplacePushPopWithMov {

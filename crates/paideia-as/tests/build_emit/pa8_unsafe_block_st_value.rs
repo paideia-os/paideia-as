@@ -60,14 +60,13 @@ fn build_emit_pa8_unsafe_block_st_value() {
     // Collect symbols for f1, f2.
     let mut symbols = std::collections::HashMap::new();
     for symbol in obj.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "f1" || name == "f2" {
+        if let Ok(name) = symbol.name()
+            && (name == "f1" || name == "f2") {
                 symbols.insert(
                     name.to_string(),
                     (symbol.address() as u32, symbol.size() as u32),
                 );
             }
-        }
     }
 
     assert_eq!(

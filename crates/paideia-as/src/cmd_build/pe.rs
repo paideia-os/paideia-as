@@ -240,11 +240,10 @@ pub(super) fn build_pe_object(
                 continue;
             }
             let lambda_id = symbol.ir_node.get();
-            if let Some(first_instr) = lambda_first_instr.get(&lambda_id) {
-                if let Some(&byte_off) = emit_result.offset_map.get(first_instr) {
+            if let Some(first_instr) = lambda_first_instr.get(&lambda_id)
+                && let Some(&byte_off) = emit_result.offset_map.get(first_instr) {
                     function_offsets.insert(symbol.name.clone(), byte_off);
                 }
-            }
         }
     }
 
@@ -286,8 +285,8 @@ pub(super) fn build_pe_object(
     // Convert symbol offsets to RVAs and process each relocation.
     for (symbol_name, section_idx, data_offset, width, addend) in reloc_specs {
         // Get the target symbol's RVA
-        if let Some((target_section_idx, target_offset)) = data_symbol_offsets.get(&symbol_name) {
-            if *target_section_idx < sections.sections.len() {
+        if let Some((target_section_idx, target_offset)) = data_symbol_offsets.get(&symbol_name)
+            && *target_section_idx < sections.sections.len() {
                 let target_section = &sections.sections[*target_section_idx];
                 let target_rva = target_section.header.virtual_address + *target_offset as u32;
 
@@ -315,15 +314,14 @@ pub(super) fn build_pe_object(
                 // Record the relocation for the .reloc section
                 sections.add_relocation(section_idx, data_offset, paideia_as_emitter_pe::IMAGE_REL_BASED_DIR64);
             }
-        }
     }
 
     // Populate the .reloc section if we have relocations
     if has_relocations {
         let reloc_section = sections.build_reloc_section();
         let reloc_bytes = reloc_section.to_bytes();
-        if let Some(reloc_sec_idx) = sections.find_section_by_name(".reloc") {
-            if reloc_sec_idx < sections.sections.len() {
+        if let Some(reloc_sec_idx) = sections.find_section_by_name(".reloc")
+            && reloc_sec_idx < sections.sections.len() {
                 let reloc_sec = &mut sections.sections[reloc_sec_idx];
                 reloc_sec.content = reloc_bytes;
                 let content_len = reloc_sec.content.len() as u32;
@@ -339,7 +337,6 @@ pub(super) fn build_pe_object(
                     opt.size_of_image = reloc_end;
                 }
             }
-        }
     }
 
     // Issues #1291 + #1292: Resolve text→data and text→text RIP-relative
@@ -365,8 +362,8 @@ pub(super) fn build_pe_object(
     // symbol emitted into this .text (e.g. a call into a not-yet-linked module)
     // are silently skipped — matches pre-fix behaviour and avoids regressing
     // shapes this fix does not claim to cover.
-    if !text_reloc_sites.is_empty() {
-        if let Some(text_idx) = sections.find_section_by_name(".text") {
+    if !text_reloc_sites.is_empty()
+        && let Some(text_idx) = sections.find_section_by_name(".text") {
             let text_rva = sections.sections[text_idx].header.virtual_address;
 
             // Two-pass to avoid overlapping borrows on `sections.sections`:
@@ -393,14 +390,7 @@ pub(super) fn build_pe_object(
                             } else {
                                 None
                             }
-                        } else if let Some(fn_byte_off) =
-                            function_offsets.get(&site.symbol)
-                        {
-                            // text→text: target lives in .text at fn_byte_off.
-                            Some(text_rva.wrapping_add(*fn_byte_off as u32))
-                        } else {
-                            None
-                        };
+                        } else { function_offsets.get(&site.symbol).map(|fn_byte_off| text_rva.wrapping_add(*fn_byte_off as u32)) };
 
                         if let Some(target_rva) = target_rva_opt {
                             let field_rva = text_rva.wrapping_add(site.byte_offset);
@@ -433,7 +423,6 @@ pub(super) fn build_pe_object(
                 }
             }
         }
-    }
 
     coff.number_of_sections = sections.sections.len() as u16;
 

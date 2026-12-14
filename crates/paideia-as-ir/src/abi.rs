@@ -460,7 +460,7 @@ pub fn classify_sysv_aggregate(layout: &RecordLayout) -> Vec<AggregateClass> {
         return Vec::new();
     }
 
-    let eightbyte_count = ((layout.size + 7) / 8) as usize;
+    let eightbyte_count = layout.size.div_ceil(8) as usize;
     let mut classes = vec![AggregateClass::Nothing; eightbyte_count];
 
     for field in &layout.fields {

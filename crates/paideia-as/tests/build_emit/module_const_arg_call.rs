@@ -91,14 +91,14 @@ fn call_site_emits_mov_rip_sym_for_constant() {
     );
 
     // Check for CALL opcode (0xe8)
-    let has_call = actual.iter().any(|&b| b == 0xe8);
+    let has_call = actual.contains(&0xe8);
     assert!(
         has_call,
         ".text must contain a CALL (0xe8) for take2()"
     );
 
     // Check for RET opcode (0xc3)
-    let has_ret = actual.iter().any(|&b| b == 0xc3);
+    let has_ret = actual.contains(&0xc3);
     assert!(has_ret, ".text must contain RET (0xc3)");
 }
 
@@ -115,13 +115,12 @@ fn shift_symbol_has_relocation() {
     let mut shift_found = false;
     eprintln!("=== Checking for SHIFT symbol ===");
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "SHIFT" {
+        if let Ok(name) = sym.name()
+            && name == "SHIFT" {
                 eprintln!("Found SHIFT symbol");
                 shift_found = true;
                 break;
             }
-        }
     }
     assert!(shift_found, "SHIFT symbol must exist in symbol table");
 
@@ -132,9 +131,9 @@ fn shift_symbol_has_relocation() {
     for section in file.sections() {
         for (offset, relocation) in section.relocations() {
             eprintln!("Relocation: offset={} kind={:?}", offset, relocation.kind());
-            if let RelocationTarget::Symbol(sym_idx) = relocation.target() {
-                if let Ok(sym) = file.symbol_by_index(sym_idx) {
-                    if let Ok(name) = sym.name() {
+            if let RelocationTarget::Symbol(sym_idx) = relocation.target()
+                && let Ok(sym) = file.symbol_by_index(sym_idx)
+                    && let Ok(name) = sym.name() {
                         eprintln!("  -> targets symbol: {}", name);
                         if name == "SHIFT" {
                             // Verify the relocation type is R_X86_64_PC32 (RelocationKind::Relative with size 32)
@@ -151,8 +150,6 @@ fn shift_symbol_has_relocation() {
                             shift_relocation_found = true;
                         }
                     }
-                }
-            }
         }
     }
     assert!(

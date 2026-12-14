@@ -42,11 +42,10 @@ fn r221m6_span_04_context_datalog_inside_block() {
     let n = parse("datalog { p(x). }").unwrap();
     if let SyntaxNode::DatalogBlock { items, .. } = &n {
         assert_eq!(items[0].span().context, Context::Datalog);
-    } else if let SyntaxNode::Cmd { name, .. } = &n {
-        if let SyntaxNode::DatalogBlock { items, .. } = name.as_ref() {
+    } else if let SyntaxNode::Cmd { name, .. } = &n
+        && let SyntaxNode::DatalogBlock { items, .. } = name.as_ref() {
             assert_eq!(items[0].span().context, Context::Datalog);
         }
-    }
 }
 
 #[test]

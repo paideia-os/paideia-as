@@ -48,13 +48,12 @@ fn build_emit_pa8_cross_module_call() {
     let mut callee_addr: Option<u64> = None;
     let mut callee_size: Option<u64> = None;
     for symbol in obj_a.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "add_one" {
+        if let Ok(name) = symbol.name()
+            && name == "add_one" {
                 callee_addr = Some(symbol.address());
                 callee_size = Some(symbol.size());
                 break;
             }
-        }
     }
 
     let callee_addr = callee_addr.expect("add_one symbol not found");
@@ -100,13 +99,12 @@ fn build_emit_pa8_cross_module_call() {
     let mut caller_addr: Option<u64> = None;
     let mut caller_size: Option<u64> = None;
     for symbol in obj_b.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "call_add_one" {
+        if let Ok(name) = symbol.name()
+            && name == "call_add_one" {
                 caller_addr = Some(symbol.address());
                 caller_size = Some(symbol.size());
                 break;
             }
-        }
     }
 
     let caller_addr = caller_addr.expect("call_add_one symbol not found");

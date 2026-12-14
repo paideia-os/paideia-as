@@ -18,7 +18,6 @@
 
 use super::super::*;
 use paideia_as_diagnostics::{FileId, Span};
-use paideia_as_ir::let_meta::CallingConvention;
 use paideia_as_ir::record_layout::{FieldAccessInfo, FieldLayout, RecordLayout, RecordTypeId};
 use paideia_as_ir::{CallMeta, CallerSretSlot, Symbol, SymbolKind};
 
@@ -373,7 +372,7 @@ fn sysv_intpair_caller_with_frame_emits_persistent_slot_and_pair_unpack() {
     let has_rax_store = post_call.iter().any(|i| {
         i.mnemonic == Mnemonic::Mov
             && matches!(
-                (&i.operands.get(0), &i.operands.get(1)),
+                (&i.operands.first(), &i.operands.get(1)),
                 (Some(Operand::MemSib { base, disp, .. }), Some(Operand::Reg(r)))
                     if *base == abi::RBP && *disp == -16 && *r == abi::RAX
             )
@@ -381,7 +380,7 @@ fn sysv_intpair_caller_with_frame_emits_persistent_slot_and_pair_unpack() {
     let has_rdx_store = post_call.iter().any(|i| {
         i.mnemonic == Mnemonic::Mov
             && matches!(
-                (&i.operands.get(0), &i.operands.get(1)),
+                (&i.operands.first(), &i.operands.get(1)),
                 (Some(Operand::MemSib { base, disp, .. }), Some(Operand::Reg(r)))
                     if *base == abi::RBP && *disp == -8 && *r == abi::RDX
             )
@@ -474,15 +473,14 @@ fn intpair_no_frame_caller_falls_back_to_slice_b_byte_identity() {
     );
 
     for inst in &insts {
-        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add) {
-            if let Some(Operand::Reg(r)) = inst.operands.first() {
+        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add)
+            && let Some(Operand::Reg(r)) = inst.operands.first() {
                 assert_ne!(
                     *r, abi::RSP,
                     "@no_frame fallback must NOT emit rsp sub/add: {:?}",
                     inst
                 );
             }
-        }
         assert_ne!(
             inst.mnemonic, Mnemonic::Lea,
             "@no_frame fallback must NOT emit an sret LEA"

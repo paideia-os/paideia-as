@@ -93,13 +93,12 @@ fn unsafe_call_stmt_order_call_before_ret_elf_structure_valid() {
     let mut text_size = 0u64;
 
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_section_found = true;
                 text_size = section.size();
                 break;
             }
-        }
     }
 
     assert!(text_section_found, ".text section should exist");

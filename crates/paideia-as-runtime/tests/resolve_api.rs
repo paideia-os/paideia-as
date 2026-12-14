@@ -45,7 +45,7 @@ fn resolve_symbolref_call_becomes_imm64() {
 
     assert_eq!(
         instructions[0].operands[0],
-        Operand::Imm64(0xDEAD_BEEF as i64)
+        Operand::Imm64(0xDEAD_BEEF_i64)
     );
 }
 
@@ -68,7 +68,7 @@ fn resolve_symbolref_addend_applied() {
     let result = resolve_symbols(&mut instructions, &symbols, &labels, ResolvePolicy::AbsoluteImm64);
     assert!(result.is_ok());
 
-    assert_eq!(instructions[0].operands[0], Operand::Imm64(0x1008 as i64));
+    assert_eq!(instructions[0].operands[0], Operand::Imm64(0x1008_i64));
 }
 
 /// R-3: LabelRef backward references resolve to correct offset.

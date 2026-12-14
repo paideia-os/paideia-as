@@ -74,8 +74,8 @@ pub(super) fn populate_record_layout_table(
             }
             None => {
                 // Emit T0552 diagnostic: unknown struct type
-                if let Some(type_name_node) = ast.get(*type_name_id) {
-                    if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
+                if let Some(type_name_node) = ast.get(*type_name_id)
+                    && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
                         let diag = Diagnostic::error(code)
                             .message(format!(
                                 "Unsupported struct type: '{}' (not found in struct registry)",
@@ -85,7 +85,6 @@ pub(super) fn populate_record_layout_table(
                             .finish();
                         let _ = sink.emit(diag);
                     }
-                }
             }
         }
     }

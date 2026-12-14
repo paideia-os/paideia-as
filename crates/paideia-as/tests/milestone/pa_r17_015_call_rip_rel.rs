@@ -126,8 +126,8 @@ fn emit_indirect_call_via_mem_rip_sym_no_intermediate_mov() {
     for (node_id, inst) in instructions.iter() {
         if inst.mnemonic == Mnemonic::Call {
             // Check if the call operand is MemRipRelSym
-            if inst.operands.len() >= 1 {
-                if let Operand::MemRipRelSym { name, addend } = &inst.operands[0] {
+            if !inst.operands.is_empty()
+                && let Operand::MemRipRelSym { name, addend } = &inst.operands[0] {
                     // Verify symbol name and addend
                     assert_eq!(
                         name, "vops",
@@ -149,7 +149,6 @@ fn emit_indirect_call_via_mem_rip_sym_no_intermediate_mov() {
                         );
                     }
                 }
-            }
         }
 
         // Check for the intermediate mov r11, ... that should NOT appear
@@ -259,8 +258,8 @@ fn emit_indirect_call_via_mem_rip_sym_with_field_offset() {
     let mut found_correct_addend = false;
 
     for (_, inst) in instructions.iter() {
-        if inst.mnemonic == Mnemonic::Call && inst.operands.len() >= 1 {
-            if let Operand::MemRipRelSym { name, addend } = &inst.operands[0] {
+        if inst.mnemonic == Mnemonic::Call && !inst.operands.is_empty()
+            && let Operand::MemRipRelSym { name, addend } = &inst.operands[0] {
                 assert_eq!(name, "vtable");
                 assert_eq!(
                     *addend, 16,
@@ -269,7 +268,6 @@ fn emit_indirect_call_via_mem_rip_sym_with_field_offset() {
                 );
                 found_correct_addend = true;
             }
-        }
     }
 
     assert!(

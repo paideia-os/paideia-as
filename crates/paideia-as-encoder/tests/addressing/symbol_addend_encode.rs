@@ -98,7 +98,7 @@ fn symbol_addend_reloc_metadata() {
                 name: "kernel_data".to_string(),
                 addend: 8,
             },
-            Operand::Imm64(0xFFFFFFFF as i64),
+            Operand::Imm64(0xFFFFFFFF_i64),
         ],
         byte_offset_in_text: None,
         mode: InstrMode::Mode32,

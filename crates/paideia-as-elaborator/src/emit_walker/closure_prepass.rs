@@ -30,14 +30,14 @@ impl EmitWalker {
     pub(super) fn register_closure_body_symbols(&mut self, arena: &mut IrArena) {
         // Scan all nodes looking for ClosureCons instances
         for i in 1..=arena.len() as u32 {
-            if let Some(cc_id) = IrNodeId::new(i) {
-                if let Some(cc_node) = arena.get(cc_id) {
-                    if cc_node.kind == IrKind::ClosureCons {
+            if let Some(cc_id) = IrNodeId::new(i)
+                && let Some(cc_node) = arena.get(cc_id)
+                    && cc_node.kind == IrKind::ClosureCons {
                         // Extract the closure body Lambda (first child of ClosureCons)
                         let cc_children = arena.children(cc_id);
-        if let Some(&lambda_id) = cc_children.first() {
-                            if let Some(lambda_node) = arena.get(lambda_id) {
-                                if lambda_node.kind == IrKind::Lambda {
+        if let Some(&lambda_id) = cc_children.first()
+                            && let Some(lambda_node) = arena.get(lambda_id)
+                                && lambda_node.kind == IrKind::Lambda {
                                     // Issue #994: read the mangled name from ClosureMetaTable — the
                                     // single source of truth populated by the elaborator's
                                     // closure-dispatch pass (closure_dispatch::convert_closure_lets),
@@ -65,11 +65,7 @@ impl EmitWalker {
                                     );
                                     arena.symbols_mut().insert(sym);
                                 }
-                            }
-                        }
                     }
-                }
-            }
         }
     }
 
@@ -120,8 +116,8 @@ impl EmitWalker {
 
         // Assign slots for each ClosureCons node
         for cc_id in closure_cons_nodes {
-            if let Some(cc_node) = arena.get(cc_id) {
-                if cc_node.kind == IrKind::ClosureCons {
+            if let Some(cc_node) = arena.get(cc_id)
+                && cc_node.kind == IrKind::ClosureCons {
                     // Get the closure meta to determine env size
                     let cc_children = arena.children(cc_id);
                     let env_size = if let Some(&lambda_id) = cc_children.first() {
@@ -146,12 +142,11 @@ impl EmitWalker {
                     // Advance for next closure
                     current_offset = env_offset + env_size;
                 }
-            }
         }
 
         // Round total size up to 16-byte alignment (SysV requirement)
         if current_offset > 0 {
-            frame_layout.total_size = ((current_offset + 15) / 16) * 16;
+            frame_layout.total_size = current_offset.div_ceil(16) * 16;
             arena.closure_frame_meta_mut().insert(caller_lambda_id, frame_layout);
         }
     }
@@ -179,15 +174,12 @@ impl EmitWalker {
                         let children = arena.children(id);
                         // stmt-form Let: [name_var, value, ty?]
                         let rhs_idx = if children.len() > 1 { 1 } else { 0 };
-                        if let Some(&rhs_id) = children.get(rhs_idx) {
-                            if let Some(rhs_node) = arena.get(rhs_id) {
-                                if rhs_node.kind == IrKind::ClosureCons {
-                                    if let Some(binding_name) = arena.binding_names().get(id) {
+                        if let Some(&rhs_id) = children.get(rhs_idx)
+                            && let Some(rhs_node) = arena.get(rhs_id)
+                                && rhs_node.kind == IrKind::ClosureCons
+                                    && let Some(binding_name) = arena.binding_names().get(id) {
                                         names.insert(binding_name.to_string());
                                     }
-                                }
-                            }
-                        }
                     }
                     IrKind::Lambda | IrKind::Unsafe => {
                         // Stop at boundaries
@@ -212,23 +204,19 @@ impl EmitWalker {
                 match n.kind {
                     IrKind::App => {
                         let children = arena.children(id);
-                        if let Some(&callee_id) = children.first() {
-                            if let Some(callee_node) = arena.get(callee_id) {
-                                if matches!(callee_node.kind, IrKind::Var | IrKind::Placeholder) {
-                                    if let Some(callee_name) = arena.binding_names().get(callee_id) {
-                                        if inner_closure_names.contains(callee_name) {
+                        if let Some(&callee_id) = children.first()
+                            && let Some(callee_node) = arena.get(callee_id)
+                                && matches!(callee_node.kind, IrKind::Var | IrKind::Placeholder)
+                                    && let Some(callee_name) = arena.binding_names().get(callee_id)
+                                        && inner_closure_names.contains(callee_name) {
                                             // Fire T0575 on this App node
                                             let diag = Diagnostic::error(t0575_code())
                                                 .message("nested closure invocation not yet supported")
-                                                .with_span(n.span.clone())
+                                                .with_span(n.span)
                                                 .finish();
                                             walker.structured_diagnostics.push(diag);
                                             return true; // Found a violation
                                         }
-                                    }
-                                }
-                            }
-                        }
                     }
                     IrKind::Lambda | IrKind::Unsafe => {
                         // Stop at boundaries
@@ -247,9 +235,9 @@ impl EmitWalker {
 
         // Main loop: check each closure body lambda
         for i in 1..=arena.len() as u32 {
-            if let Some(lambda_id) = IrNodeId::new(i) {
-                if let Some(lambda_node) = arena.get(lambda_id) {
-                    if lambda_node.kind == IrKind::Lambda && arena.closure_meta().get(lambda_id).is_some() {
+            if let Some(lambda_id) = IrNodeId::new(i)
+                && let Some(lambda_node) = arena.get(lambda_id)
+                    && lambda_node.kind == IrKind::Lambda && arena.closure_meta().get(lambda_id).is_some() {
                         let lambda_children = arena.children(lambda_id);
                         if let Some(&body_id) = lambda_children.first() {
                             // First pass: collect closure binding names
@@ -262,8 +250,6 @@ impl EmitWalker {
                             }
                         }
                     }
-                }
-            }
         }
     }
 }

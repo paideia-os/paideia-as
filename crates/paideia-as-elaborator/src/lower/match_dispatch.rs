@@ -80,15 +80,14 @@ pub(super) fn populate_match_dispatch_meta(
                 if !is_wildcard_pattern(ast, arm.pattern, source_map) {
                     // Non-integer, non-wildcard pattern found.
                     // Emit T0550 diagnostic.
-                    if let Some(pattern_node) = ast.get(arm.pattern) {
-                        if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 550) {
+                    if let Some(pattern_node) = ast.get(arm.pattern)
+                        && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 550) {
                             let diag = Diagnostic::error(code)
                                 .message("non-integer pattern in @jump_table match")
                                 .with_span(pattern_node.span)
                                 .finish();
                             let _ = sink.emit(diag);
                         }
-                    }
                     has_non_integer_pattern = true;
                 }
                 // Wildcard patterns are skipped but don't cause an error.
@@ -149,13 +148,11 @@ fn try_extract_integer_pattern(
     let mut current_pattern_id = pattern_id;
 
     // Issue #1002: Unwrap PatBinding transparently
-    if let Some(pattern_node) = ast.get(current_pattern_id) {
-        if pattern_node.kind == NodeKind::PatBinding {
-            if let Some(paideia_as_ast::PatternData::Binding { inner, .. }) = ast.pattern_data(current_pattern_id) {
+    if let Some(pattern_node) = ast.get(current_pattern_id)
+        && pattern_node.kind == NodeKind::PatBinding
+            && let Some(paideia_as_ast::PatternData::Binding { inner, .. }) = ast.pattern_data(current_pattern_id) {
                 current_pattern_id = *inner;
             }
-        }
-    }
 
     let pattern_node = ast.get(current_pattern_id)?;
 
@@ -184,13 +181,11 @@ fn is_wildcard_pattern(ast: &AstArena, pattern_id: NodeId, source_map: &SourceMa
     let mut current_pattern_id = pattern_id;
 
     // Issue #1002: Unwrap PatBinding transparently
-    if let Some(pattern_node) = ast.get(current_pattern_id) {
-        if pattern_node.kind == NodeKind::PatBinding {
-            if let Some(paideia_as_ast::PatternData::Binding { inner, .. }) = ast.pattern_data(current_pattern_id) {
+    if let Some(pattern_node) = ast.get(current_pattern_id)
+        && pattern_node.kind == NodeKind::PatBinding
+            && let Some(paideia_as_ast::PatternData::Binding { inner, .. }) = ast.pattern_data(current_pattern_id) {
                 current_pattern_id = *inner;
             }
-        }
-    }
 
     let pattern_node = match ast.get(current_pattern_id) {
         Some(n) => n,
@@ -198,15 +193,14 @@ fn is_wildcard_pattern(ast: &AstArena, pattern_id: NodeId, source_map: &SourceMa
     };
 
     // Check if it's a PatWildcard node (real wildcard pattern).
-    if pattern_node.kind == NodeKind::PatWildcard {
-        if let Some(paideia_as_ast::PatternData::Wildcard) = ast.pattern_data(current_pattern_id) {
+    if pattern_node.kind == NodeKind::PatWildcard
+        && let Some(paideia_as_ast::PatternData::Wildcard) = ast.pattern_data(current_pattern_id) {
             return true;
         }
-    }
 
     // Check if it's a PatIdent with identifier text "_"
-    if pattern_node.kind == NodeKind::PatIdent {
-        if let Some(paideia_as_ast::PatternData::Ident { .. }) = ast.pattern_data(current_pattern_id) {
+    if pattern_node.kind == NodeKind::PatIdent
+        && let Some(paideia_as_ast::PatternData::Ident { .. }) = ast.pattern_data(current_pattern_id) {
             // Extract the identifier text from the pattern's span
             let span = pattern_node.span;
             let file_id = span.file();
@@ -220,7 +214,6 @@ fn is_wildcard_pattern(ast: &AstArena, pattern_id: NodeId, source_map: &SourceMa
                 }
             }
         }
-    }
 
     false
 }

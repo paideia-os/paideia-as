@@ -63,13 +63,11 @@ pub fn tco_arena_blocker(
 
     // (1a) Structural handler node in (call_id, ret_id).
     for i in lo..hi {
-        if let Some(id) = IrNodeId::new(i) {
-            if let Some(data) = arena.get(id) {
-                if matches!(data.kind, IrKind::Handle | IrKind::HandlerValue) {
+        if let Some(id) = IrNodeId::new(i)
+            && let Some(data) = arena.get(id)
+                && matches!(data.kind, IrKind::Handle | IrKind::HandlerValue) {
                     return Some(TcoBlocker::EffectHandlerInstalling);
                 }
-            }
-        }
     }
 
     // (1b) HandlerSideTable entry whose Handle id or op body id lands in range.
@@ -90,11 +88,10 @@ pub fn tco_arena_blocker(
     if let (Some(declared), Some(required)) = (
         arena.fn_declared_caps().get(owner_name),
         arena.call_site_required_caps().get(call_id),
-    ) {
-        if declared != required {
+    )
+        && declared != required {
             return Some(TcoBlocker::CapabilityBoundary);
         }
-    }
 
     None
 }
@@ -146,13 +143,11 @@ pub fn tco_arena_blocker_with_earlier(
 
     // (1a) Structural handler node in [earlier_span_start, call_id).
     for i in start..call_lo {
-        if let Some(id) = IrNodeId::new(i) {
-            if let Some(data) = arena.get(id) {
-                if matches!(data.kind, IrKind::Handle | IrKind::HandlerValue) {
+        if let Some(id) = IrNodeId::new(i)
+            && let Some(data) = arena.get(id)
+                && matches!(data.kind, IrKind::Handle | IrKind::HandlerValue) {
                     return Some(TcoBlocker::EffectHandlerInstalling);
                 }
-            }
-        }
     }
 
     // (1b) HandlerSideTable entry whose Handle id or op-body id lands in range.
@@ -403,8 +398,7 @@ impl OptPass for TailCallPass {
                 };
                 if let (Some(imm_sub), Some(target_reg), Some(imm_add), true) =
                     (sub_imm, call_reg, add_imm, is_ret_after)
-                {
-                    if imm_sub == imm_add {
+                    && imm_sub == imm_add {
                         let sub_id = ids[i];
                         let call_id = ids[i + 1];
                         let ret_id = ids[i + 3];
@@ -457,7 +451,6 @@ impl OptPass for TailCallPass {
                         i += 4;
                         continue;
                     }
-                }
             }
 
             // ── Pattern E: Push reg; Call SymbolRef; Pop reg; Ret ────
@@ -496,8 +489,7 @@ impl OptPass for TailCallPass {
                 };
                 if let (Some(pushed), Some(target_sym), Some(popped), true) =
                     (push_a, call_sym, pop_b, is_ret_after)
-                {
-                    if pushed == popped {
+                    && pushed == popped {
                         let push_id = ids[i];
                         let call_id = ids[i + 1];
                         let pop_id = ids[i + 2];
@@ -556,7 +548,6 @@ impl OptPass for TailCallPass {
                         i += 4;
                         continue;
                     }
-                }
             }
 
             // ── Pattern E': Call SymbolRef; Pop reg; Ret ──────────────
@@ -787,8 +778,7 @@ impl OptPass for TailCallPass {
                 };
                 if let (Some(a), Some(target_reg), Some(b), true) =
                     (pop_a, call_reg, pop_b, is_ret_after)
-                {
-                    if a == b {
+                    && a == b {
                         let call_id = ids[i + 1];
                         let ret_id = ids[i + 3];
                         let owner = arena
@@ -838,7 +828,6 @@ impl OptPass for TailCallPass {
                         i += 4;
                         continue;
                     }
-                }
             }
 
             // ── Pattern B/C: Call …; Ret ──────────────────────────────

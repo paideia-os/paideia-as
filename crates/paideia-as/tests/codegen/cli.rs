@@ -285,7 +285,7 @@ fn build_with_sarif_flag_captures_lex_error_across_emit_formats() {
         );
 
         let sarif_content = std::fs::read_to_string(&sarif_path)
-            .expect(&format!("failed to read SARIF file for --emit {}", emit));
+            .unwrap_or_else(|_| panic!("failed to read SARIF file for --emit {}", emit));
         let sarif: serde_json::Value = serde_json::from_str(&sarif_content)
             .unwrap_or_else(|e| panic!("SARIF should be valid JSON for --emit {}: {}", emit, e));
         assert_sarif_results_contain(&sarif, "E0006");

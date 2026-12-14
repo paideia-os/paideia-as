@@ -249,12 +249,11 @@ fn bss_symbol_exists_and_references_bss_section() {
     // actual binding names (e.g. "cap_table"), so we match by section only.
     let mut found_bss_symbol = false;
     for sym in file.symbols() {
-        if let Some(sym_section_idx) = sym.section_index() {
-            if sym_section_idx == bss_idx {
+        if let Some(sym_section_idx) = sym.section_index()
+            && sym_section_idx == bss_idx {
                 found_bss_symbol = true;
                 break;
             }
-        }
     }
 
     assert!(

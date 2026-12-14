@@ -425,15 +425,14 @@ fn sysv_intpair_16b_leaves_call_emission_byte_identical_to_scalar() {
 
     // Explicit regression guard: no Sub/Add on RSP anywhere.
     for inst in &insts {
-        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add) {
-            if let Some(Operand::Reg(r)) = inst.operands.first() {
+        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add)
+            && let Some(Operand::Reg(r)) = inst.operands.first() {
                 assert_ne!(
                     *r, abi::RSP,
                     "register-return placement must NOT emit rsp sub/add: {:?}",
                     inst
                 );
             }
-        }
     }
 }
 
@@ -461,15 +460,14 @@ fn scalar_return_regression_no_sret_wiring_when_layout_absent() {
             inst.mnemonic, Mnemonic::Lea,
             "scalar-return path must NOT emit an sret LEA"
         );
-        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add) {
-            if let Some(Operand::Reg(r)) = inst.operands.first() {
+        if matches!(inst.mnemonic, Mnemonic::Sub | Mnemonic::Add)
+            && let Some(Operand::Reg(r)) = inst.operands.first() {
                 assert_ne!(
                     *r, abi::RSP,
                     "scalar-return path must NOT emit rsp sub/add: {:?}",
                     inst
                 );
             }
-        }
     }
 
     // Confirm arg 0 is still in RDI (unshifted).

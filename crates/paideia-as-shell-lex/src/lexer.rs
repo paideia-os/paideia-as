@@ -131,10 +131,7 @@ impl<'a> Lexer<'a> {
             return None;
         }
         let mut dec = Utf8Decoder::new(&bytes[abs..]);
-        match dec.next()? {
-            Ok(c) => Some(c),
-            Err(_) => None,
-        }
+        dec.next()?.ok()
     }
 
     /// Advance `self.pos` past one code point. Returns the char if a
@@ -189,9 +186,9 @@ impl<'a> Lexer<'a> {
         // Optional fractional part — but only if the next byte is a
         // digit, so `f.size` (field access on a numeric-looking name)
         // does not swallow the dot.
-        if self.peek() == Some('.') {
-            if let Some(next) = self.peek2() {
-                if next.is_ascii_digit() {
+        if self.peek() == Some('.')
+            && let Some(next) = self.peek2()
+                && next.is_ascii_digit() {
                     self.bump(); // consume '.'
                     while let Some(c) = self.peek() {
                         if c.is_ascii_digit() || c == '_' {
@@ -201,8 +198,6 @@ impl<'a> Lexer<'a> {
                         }
                     }
                 }
-            }
-        }
         self.src[start..self.pos].to_owned()
     }
 
@@ -336,8 +331,8 @@ impl<'a> Iterator for Lexer<'a> {
                 let sigil = c;
                 self.bump();
                 let name_start = self.pos;
-                if let Some(nc) = self.peek() {
-                    if is_ident_start(nc) {
+                if let Some(nc) = self.peek()
+                    && is_ident_start(nc) {
                         while let Some(cc) = self.peek() {
                             if is_ident_continue(cc) {
                                 self.bump();
@@ -358,7 +353,6 @@ impl<'a> Iterator for Lexer<'a> {
                             self.stack.current(),
                         )));
                     }
-                }
                 self.pending_datalog = false;
                 return Some(Err(LexError {
                     offset: start,

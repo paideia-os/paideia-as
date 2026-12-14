@@ -33,11 +33,10 @@ pub(super) fn extract_root_module_bits(
                     if name_span.byte_len() == 4 {
                         // This is a heuristic; ideally the parser would normalize this.
                         // Extract the actual bits value from the AttrValue.
-                        if let paideia_as_ast::AttrValue::Int(bits) = value {
-                            if *bits == 32 || *bits == 64 {
+                        if let paideia_as_ast::AttrValue::Int(bits) = value
+                            && (*bits == 32 || *bits == 64) {
                                 return Some(*bits as u8);
                             }
-                        }
                     }
                 }
             }
@@ -106,8 +105,8 @@ pub(super) fn extract_root_module_features(
                         let name_text = &content_ref[name_start..name_start + name_len];
                         if name_text == "target_features" {
                             // Extract the string value
-                            if let paideia_as_ast::AttrValue::Str(str_id) = value {
-                                if let Some(str_node) = arena.get(str_id) {
+                            if let paideia_as_ast::AttrValue::Str(str_id) = value
+                                && let Some(str_node) = arena.get(str_id) {
                                     let str_span = str_node.span;
                                     let start = str_span.byte_start() as usize;
                                     let len = str_span.byte_len() as usize;
@@ -125,19 +124,17 @@ pub(super) fn extract_root_module_features(
                                         let mut features = std::collections::HashSet::new();
                                         for token in content.split(',') {
                                             let trimmed = token.trim();
-                                            if !trimmed.is_empty() {
-                                                if let Some(feature) =
+                                            if !trimmed.is_empty()
+                                                && let Some(feature) =
                                                     paideia_as_ir::instruction::CpuFeature::from_token(trimmed)
                                                 {
                                                     features.insert(feature);
                                                 }
                                                 // Unknown tokens are silently skipped (parser already emitted P0241)
-                                            }
                                         }
                                         return features;
                                     }
                                 }
-                            }
                         }
                     }
                 }

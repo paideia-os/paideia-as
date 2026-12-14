@@ -176,8 +176,8 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                 // A lifetime looks like: &'name Type
                 // Phase 4 m5-003: If we see an Ident that looks like a lifetime (i.e., lexeme starts with ')
                 // consume it and continue to parse the actual type.
-                if self.at(TokenKind::Ident) {
-                    if let Some(tok) = self.peek() {
+                if self.at(TokenKind::Ident)
+                    && let Some(tok) = self.peek() {
                         let source = self.source();
                         let start = tok.span.byte_start() as usize;
                         let end = (tok.span.byte_start() + tok.span.byte_len()) as usize;
@@ -189,7 +189,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                             }
                         }
                     }
-                }
 
                 if !self.is_type_start(self.peek()) {
                     return self.error_malformed_ref(amp_tok.span);

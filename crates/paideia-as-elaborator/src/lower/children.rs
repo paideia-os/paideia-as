@@ -119,11 +119,10 @@ fn expr_children(
                 .get(ir_id)
                 .map(|n| n.kind == IrKind::Store)
                 .unwrap_or(false);
-            if is_store {
-                if let Some(children) = store_children(ast, *lhs, *op, *rhs) {
+            if is_store
+                && let Some(children) = store_children(ast, *lhs, *op, *rhs) {
                     return children;
                 }
-            }
             vec![*op, *lhs, *rhs]
         }
         ExprData::Prefix { op, expr, kind } => {
@@ -165,7 +164,7 @@ fn expr_children(
         }
         ExprData::Block { stmts, tail } => {
             // Block: all statements + optional tail expression
-            let mut children = stmts.iter().copied().collect::<Vec<_>>();
+            let mut children = stmts.to_vec();
             if let Some(tail_expr) = tail {
                 children.push(*tail_expr);
             }

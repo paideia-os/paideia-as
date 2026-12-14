@@ -83,7 +83,7 @@ fn vmovdqu_ymm0_mem_rsp_load() {
     let mut stats = paideia_as_encoder::EncodeStats::new();
     encode_instruction(&inst, &mut buf, &mut stats).expect("encoding failed");
     // rsp (RegId 4) requires SIB byte; verify we emit the instruction
-    assert!(buf.bytes.len() > 0);
+    assert!(!buf.bytes.is_empty());
     assert_eq!(buf.bytes[0], 0xC5);
 }
 

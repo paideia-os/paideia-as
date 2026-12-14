@@ -94,8 +94,8 @@ impl EmitWalker {
                     );
                 } else {
                     // Try module symbol (RIP-relative addressing)
-                    if let Some(sym) = arena.symbols().lookup_by_name(&name) {
-                        if sym.kind == SymbolKind::Object {
+                    if let Some(sym) = arena.symbols().lookup_by_name(&name)
+                        && sym.kind == SymbolKind::Object {
                             let load_id = self.alloc_synthetic_id();
                             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
                             operands.push(Operand::Reg(abi::RAX));
@@ -116,7 +116,6 @@ impl EmitWalker {
                                 },
                             );
                         }
-                    }
                     // Silent no-op if not found (like emit_scrutinee_load for enums)
                 }
             }

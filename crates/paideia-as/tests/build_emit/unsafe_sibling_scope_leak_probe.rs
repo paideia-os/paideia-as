@@ -111,7 +111,7 @@ fn unsafe_sibling_scope_leak_probe_f_uses_rdi() {
     // Assert: f's .text at offset 0 (first function) starts with 48 89 f8 (mov rax, rdi) — CORRECT.
     let correct_f_pattern = [0x48, 0x89, 0xf8];
     assert!(
-        text_bytes.len() >= 3 && &text_bytes[0..3] == correct_f_pattern,
+        text_bytes.len() >= 3 && text_bytes[0..3] == correct_f_pattern,
         "expected f to start with 48 89 f8 (mov rax, rdi) at offset 0, got: {:02X?}",
         &text_bytes[0..text_bytes.len().min(8)]
     );

@@ -29,9 +29,9 @@ fn bump_stores_call_result_via_rax() {
     let mut helper_reloc = false;
     for section in file.sections() {
         for (_offset, relocation) in section.relocations() {
-            if let object::RelocationTarget::Symbol(idx) = relocation.target() {
-                if let Ok(symbol) = file.symbol_by_index(idx) {
-                    if let Ok(name) = symbol.name() {
+            if let object::RelocationTarget::Symbol(idx) = relocation.target()
+                && let Ok(symbol) = file.symbol_by_index(idx)
+                    && let Ok(name) = symbol.name() {
                         if name == "sink" {
                             sink_reloc = true;
                         }
@@ -39,8 +39,6 @@ fn bump_stores_call_result_via_rax() {
                             helper_reloc = true;
                         }
                     }
-                }
-            }
         }
     }
     assert!(sink_reloc, "must have a reloc targeting `sink` (the RIP-relative store)");

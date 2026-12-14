@@ -101,7 +101,7 @@ fn field_read_u32_emits_correct_bytes() {
 
     // Assert: must contain C3 (ret) — ideally after the mov
     assert!(
-        text_bytes.iter().any(|&b| b == 0xC3),
+        text_bytes.contains(&0xC3),
         "expected C3 (ret) in .text, got: {:02X?}",
         text_bytes
     );

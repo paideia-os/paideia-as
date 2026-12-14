@@ -130,9 +130,9 @@ pub(super) fn populate_match_arm_meta(
                         None => continue,
                     };
 
-                    if inner_node.kind == NodeKind::PatEnumVariant {
-                        if let Some(paideia_as_ast::PatternData::EnumVariant { args, .. }) = ast.pattern_data(*inner) {
-                            if !args.is_empty() {
+                    if inner_node.kind == NodeKind::PatEnumVariant
+                        && let Some(paideia_as_ast::PatternData::EnumVariant { args, .. }) = ast.pattern_data(*inner)
+                            && !args.is_empty() {
                                 // Emit T-code diagnostic: bind-and-match with enum payload not supported in MVP
                                 if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 1002) {
                                     let diag = Diagnostic::error(code)
@@ -143,19 +143,16 @@ pub(super) fn populate_match_arm_meta(
                                 }
                                 continue;
                             }
-                        }
-                    }
 
                     // Issue #1002: For integer literal patterns, skip enum classification
                     // and let populate_int_match_meta handle it
                     if inner_node.kind == NodeKind::PatLiteral {
                         // Skip enum classification but still process guards
                         // Populate guard if present
-                        if let Some(guard_ast_id) = arm.guard {
-                            if let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
+                        if let Some(guard_ast_id) = arm.guard
+                            && let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
                                 arm_meta.guard = Some(guard_ir_id);
                             }
-                        }
                         // Insert arm metadata and continue to next arm
                         ir.match_arm_meta_mut().insert(arm_ir_id, arm_meta);
                         continue;
@@ -217,19 +214,16 @@ pub(super) fn populate_match_arm_meta(
                                 arm_meta.variant_index = Some(variant_idx as u32);
 
                                 // Extract payload binder if args.len() == 1 and args[0] is PatIdent
-                                if args.len() == 1 {
-                                    if let Some(arg_node) = ast.get(args[0]) {
-                                        if arg_node.kind == NodeKind::PatIdent {
-                                            if let Some(binder_text) =
+                                if args.len() == 1
+                                    && let Some(arg_node) = ast.get(args[0])
+                                        && arg_node.kind == NodeKind::PatIdent
+                                            && let Some(binder_text) =
                                                 extract_source_text_for_record_cons(
                                                     ast, source_map, args[0],
                                                 )
                                             {
                                                 arm_meta.payload_binder = Some(binder_text);
                                             }
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -243,7 +237,7 @@ pub(super) fn populate_match_arm_meta(
                             alternatives,
                             ast,
                             source_map,
-                            &variants,
+                            variants,
                             enum_registry,
                             struct_registry,
                             payload_map,
@@ -281,8 +275,8 @@ pub(super) fn populate_match_arm_meta(
                 && arm_meta.variant_index.is_some()
                 && arm_meta.payload_binder.is_none());
 
-            if should_lower_pattern {
-                if let Some(pattern_binding) = lower_pattern_data(
+            if should_lower_pattern
+                && let Some(pattern_binding) = lower_pattern_data(
                     actual_pattern_id,
                     ast,
                     source_map,
@@ -293,14 +287,12 @@ pub(super) fn populate_match_arm_meta(
                 ) {
                     arm_meta.pattern_binding = Some(pattern_binding);
                 }
-            }
 
             // Populate guard if present
-            if let Some(guard_ast_id) = arm.guard {
-                if let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
+            if let Some(guard_ast_id) = arm.guard
+                && let Some(&guard_ir_id) = ast_to_ir.get(&guard_ast_id) {
                     arm_meta.guard = Some(guard_ir_id);
                 }
-            }
 
             // Insert arm metadata
             ir.match_arm_meta_mut().insert(arm_ir_id, arm_meta);
@@ -375,8 +367,7 @@ fn classify_or_alts(
                 // Check if this is a bare variant name
                 if let Some(variant_text) =
                     extract_source_text_for_record_cons(ast, source_map, alt_pat_id)
-                {
-                    if let Some((variant_idx, _)) = variants
+                    && let Some((variant_idx, _)) = variants
                         .iter()
                         .enumerate()
                         .find(|(_, (name, _))| name == &variant_text)
@@ -387,7 +378,6 @@ fn classify_or_alts(
                         }
                         arm_meta.alt_variant_indices.push(variant_idx as u32);
                     }
-                }
             }
             NodeKind::PatEnumVariant => {
                 // Enum variant alternative (with optional payload binder)
@@ -395,11 +385,9 @@ fn classify_or_alts(
 
                 if let Some(paideia_as_ast::PatternData::EnumVariant { path, args }) =
                     ast.pattern_data(alt_pat_id)
-                {
-                    if let Some(variant_text) =
+                    && let Some(variant_text) =
                         extract_source_text_for_record_cons(ast, source_map, *path)
-                    {
-                        if let Some((variant_idx, _)) = variants
+                        && let Some((variant_idx, _)) = variants
                             .iter()
                             .enumerate()
                             .find(|(_, (name, _))| name == &variant_text)
@@ -410,24 +398,17 @@ fn classify_or_alts(
                             arm_meta.alt_variant_indices.push(variant_idx as u32);
 
                             // Extract payload binder if args.len() == 1 and args[0] is PatIdent
-                            if args.len() == 1 {
-                                if let Some(arg_node) = ast.get(args[0]) {
-                                    if arg_node.kind == NodeKind::PatIdent {
-                                        if let Some(binder_text) =
+                            if args.len() == 1
+                                && let Some(arg_node) = ast.get(args[0])
+                                    && arg_node.kind == NodeKind::PatIdent
+                                        && let Some(binder_text) =
                                             extract_source_text_for_record_cons(
                                                 ast, source_map, args[0],
                                             )
-                                        {
-                                            if alt_idx == 0 {
+                                            && alt_idx == 0 {
                                                 shared_payload_binder = Some(binder_text.clone());
                                             }
-                                        }
-                                    }
-                                }
-                            }
                         }
-                    }
-                }
             }
             _ => {
                 // Unsupported pattern in or-alternative

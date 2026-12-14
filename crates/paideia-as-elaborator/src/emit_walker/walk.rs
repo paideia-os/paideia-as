@@ -168,17 +168,15 @@ impl EmitWalker {
         // Match arm fires at wrong offset, then emit_block_body dispatches Match at
         // correct offset → double visit_match with ID collision and offset overflow.
         for i in 1..=arena.len() as u32 {
-            if let Some(lambda_id) = IrNodeId::new(i) {
-                if let Some(lambda_node) = arena.get(lambda_id) {
-                    if lambda_node.kind == IrKind::Lambda {
+            if let Some(lambda_id) = IrNodeId::new(i)
+                && let Some(lambda_node) = arena.get(lambda_id)
+                    && lambda_node.kind == IrKind::Lambda {
                         let children = arena.children(lambda_id);
                         // Lambda has one child: the body expression
                         if let Some(&body_id) = children.first() {
                             self.mark_matches_recursive(body_id, arena);
                         }
                     }
-                }
-            }
         }
 
         // #1086: Second pre-pass marks nodes owned by other lowering paths so
@@ -189,8 +187,8 @@ impl EmitWalker {
         // #1116: Also marks Lambda→Store bodies as emitted so top-level Store dispatch
         // skips double-emission when visit_lambda's Store arm handles them.
         for i in 1..=arena.len() as u32 {
-            if let Some(node_id) = IrNodeId::new(i) {
-                if let Some(node) = arena.get(node_id) {
+            if let Some(node_id) = IrNodeId::new(i)
+                && let Some(node) = arena.get(node_id) {
                     match node.kind {
                         IrKind::Let => {
                             // #1131: Check if this Let node is in the data table
@@ -203,8 +201,8 @@ impl EmitWalker {
                             // Statement-level Let children: [name_var, value, ty?], RHS at index 1.
                             // Direct allocations (unit tests): [value], RHS at index 0.
                             let rhs_idx = if children.len() > 1 { 1 } else { 0 };
-                            if let Some(&rhs_id) = children.get(rhs_idx) {
-                                if let Some(rhs_node) = arena.get(rhs_id) {
+                            if let Some(&rhs_id) = children.get(rhs_idx)
+                                && let Some(rhs_node) = arena.get(rhs_id) {
                                     match rhs_node.kind {
                                         // Let → RecordCons: owned by data_encoder::encode_record_cons
                                         IrKind::RecordCons => {
@@ -230,83 +228,68 @@ impl EmitWalker {
                                         // still get a chance to diagnose a real problem.
                                         IrKind::EnumCons => {
                                             self.state.mark_enum_cons_handled(rhs_id.get());
-                                            if is_data_let {
-                                                if let Some(&payload_id) =
+                                            if is_data_let
+                                                && let Some(&payload_id) =
                                                     arena.children(rhs_id).first()
-                                                {
-                                                    if let Some(payload_node) =
+                                                    && let Some(payload_node) =
                                                         arena.get(payload_id)
-                                                    {
-                                                        if payload_node.kind == IrKind::RecordCons {
+                                                        && payload_node.kind == IrKind::RecordCons {
                                                             self.state.mark_record_cons_handled(
                                                                 payload_id.get(),
                                                             );
                                                         }
-                                                    }
-                                                }
-                                            }
                                         }
                                         _ => {}
                                     }
                                 }
-                            }
                         }
                         IrKind::Lambda => {
                             let children = arena.children(node_id);
-                            if let Some(&body_id) = children.first() {
-                                if let Some(body_node) = arena.get(body_id) {
+                            if let Some(&body_id) = children.first()
+                                && let Some(body_node) = arena.get(body_id) {
                                     match body_node.kind {
                                         // Lambda → FieldAccess when receiver is Var:
                                         // owned by emit_field_access_lambda (RIP-relative for module symbols)
                                         IrKind::FieldAccess => {
                                             let receiver_id = arena.children(body_id).first().copied();
-                                            if let Some(rid) = receiver_id {
-                                                if let Some(rn) = arena.get(rid) {
-                                                    if rn.kind == IrKind::Var {
+                                            if let Some(rid) = receiver_id
+                                                && let Some(rn) = arena.get(rid)
+                                                    && rn.kind == IrKind::Var {
                                                         self.state.mark_field_access_handled(body_id.get());
                                                     }
-                                                }
-                                            }
                                         }
                                         // Lambda → App → FieldAccess (Var receiver): callee is a
                                         // module-symbol reference, owned by visit_lambda's App arm
                                         IrKind::App => {
                                             let app_children = arena.children(body_id);
-                                            if let Some(&callee_id) = app_children.first() {
-                                                if let Some(cn) = arena.get(callee_id) {
-                                                    if cn.kind == IrKind::FieldAccess {
+                                            if let Some(&callee_id) = app_children.first()
+                                                && let Some(cn) = arena.get(callee_id)
+                                                    && cn.kind == IrKind::FieldAccess {
                                                         let recv_id = arena.children(callee_id).first().copied();
-                                                        if let Some(rid) = recv_id {
-                                                            if let Some(rn) = arena.get(rid) {
-                                                                if rn.kind == IrKind::Var {
+                                                        if let Some(rid) = recv_id
+                                                            && let Some(rn) = arena.get(rid)
+                                                                && rn.kind == IrKind::Var {
                                                                     self.state.mark_field_access_handled(callee_id.get());
                                                                 }
-                                                            }
-                                                        }
                                                     }
-                                                }
-                                            }
                                             // #1198: Mark EnumCons arguments as handled so emit_call_args_and_call
                                             // and main-loop visit_enum_cons don't double-emit the variant index load.
                                             for &arg_id in app_children.iter().skip(1) {
-                                                if let Some(arg_node) = arena.get(arg_id) {
-                                                    if arg_node.kind == IrKind::EnumCons {
+                                                if let Some(arg_node) = arena.get(arg_id)
+                                                    && arg_node.kind == IrKind::EnumCons {
                                                         self.state.mark_enum_cons_handled(arg_id.get());
                                                     }
-                                                }
                                             }
                                         }
                                         // #1116: Lambda → Store with Var LHS (Pattern 5)
                                         // Owned by visit_lambda's Store arm, mark as emitted
                                         IrKind::Store => {
                                             let store_children = arena.children(body_id);
-                                            if let Some(&first_child) = store_children.first() {
-                                                if let Some(first_node) = arena.get(first_child) {
-                                                    if first_node.kind == IrKind::Var {
+                                            if let Some(&first_child) = store_children.first()
+                                                && let Some(first_node) = arena.get(first_child)
+                                                    && first_node.kind == IrKind::Var {
                                                         self.state.mark_store_emitted(body_id.get());
                                                     }
-                                                }
-                                            }
                                         }
                                         // #1224: Lambda -> EnumCons body owned by visit_lambda; preempt flat pass at ~line 670.
                                         IrKind::EnumCons => {
@@ -340,7 +323,6 @@ impl EmitWalker {
                                         _ => {}
                                     }
                                 }
-                            }
                         }
                         IrKind::Store => {
                             // #1146: Store → FieldAccess(Deref(...))     — owned by visit_field_assign.
@@ -353,9 +335,9 @@ impl EmitWalker {
                             // else visit_field_access_with_reg emits a spurious orphan load under the
                             // FieldAccess node id (regression on 05f2017).
                             let children = arena.children(node_id);
-                            if let Some(&fa_id) = children.first() {
-                                if let Some(fa_node) = arena.get(fa_id) {
-                                    if fa_node.kind == IrKind::FieldAccess {
+                            if let Some(&fa_id) = children.first()
+                                && let Some(fa_node) = arena.get(fa_id)
+                                    && fa_node.kind == IrKind::FieldAccess {
                                         let is_deref_recv = arena.children(fa_id).first()
                                             .and_then(|&r| arena.get(r))
                                             .map(|n| n.kind == IrKind::Deref)
@@ -365,13 +347,10 @@ impl EmitWalker {
                                             self.state.mark_field_access_handled(fa_id.get());
                                         }
                                     }
-                                }
-                            }
                         }
                         _ => {}
                     }
                 }
-            }
         }
 
         // #1233 Phase B: Pre-pass 1 to register closure body Lambda symbols.
@@ -382,13 +361,11 @@ impl EmitWalker {
         // #1233 Phase B: Pre-pass 2 to compute caller Lambda frame layouts for closures.
         // Scans arena for ClosureCons descendants under each Lambda, assigns (fat_off, env_off) slots.
         for i in 1..=arena.len() as u32 {
-            if let Some(caller_lambda_id) = IrNodeId::new(i) {
-                if let Some(caller_node) = arena.get(caller_lambda_id) {
-                    if caller_node.kind == IrKind::Lambda {
+            if let Some(caller_lambda_id) = IrNodeId::new(i)
+                && let Some(caller_node) = arena.get(caller_lambda_id)
+                    && caller_node.kind == IrKind::Lambda {
                         self.precompute_caller_frame(caller_lambda_id, arena);
                     }
-                }
-            }
         }
 
         // #1239 Phase B: Pre-pass 3 to detect nested closure invocations (T0575).
@@ -398,8 +375,8 @@ impl EmitWalker {
 
         // Iterate over all nodes, looking for Let, Lambda, and Unsafe nodes.
         for i in 1..=arena.len() as u32 {
-            if let Some(node_id) = IrNodeId::new(i) {
-                if let Some(node) = arena.get(node_id) {
+            if let Some(node_id) = IrNodeId::new(i)
+                && let Some(node) = arena.get(node_id) {
                     let node_kind = node.kind;
                     match node_kind {
                         IrKind::Let => {
@@ -527,9 +504,9 @@ impl EmitWalker {
                                 // #1131: Gate on whether this Let is already handled by populate_data_table.
                                 // If the Let is in the data table, skip Mov emission to prevent spurious
                                 // .text emission before function bodies.
-                                if rhs_kind == IrKind::Literal && has_literal_value {
-                                    if !self.state.was_data_let_handled(node_id.get()) {
-                                        if let Some(value) = literal_value {
+                                if rhs_kind == IrKind::Literal && has_literal_value
+                                    && !self.state.was_data_let_handled(node_id.get())
+                                        && let Some(value) = literal_value {
                                             // Phase 7 m4-003: width-thread typed integer literals.
                                             // Resolve the binding's declared type (if recorded) to a
                                             // bit-width and map it to an IntWidth. Untyped bindings, a
@@ -540,8 +517,6 @@ impl EmitWalker {
                                             });
                                             self.visit_let_literal(node_id, value, width);
                                         }
-                                    }
-                                }
 
                                 // Phase 6 m3-003: Handle Let with FieldAccess RHS.
                                 if rhs_kind == IrKind::FieldAccess {
@@ -608,17 +583,15 @@ impl EmitWalker {
                             // lambda parameters have been registered in local_bindings.
                             let mut is_child_of_action = false;
                             for i in 1..=arena.len() as u32 {
-                                if let Some(check_id) = IrNodeId::new(i) {
-                                    if let Some(check_node) = arena.get(check_id) {
-                                        if check_node.kind == IrKind::Action {
+                                if let Some(check_id) = IrNodeId::new(i)
+                                    && let Some(check_node) = arena.get(check_id)
+                                        && check_node.kind == IrKind::Action {
                                             let action_children = arena.children(check_id);
                                             if action_children.contains(&node_id) {
                                                 is_child_of_action = true;
                                                 break;
                                             }
                                         }
-                                    }
-                                }
                             }
                             if is_child_of_action {
                                 continue;
@@ -689,7 +662,6 @@ impl EmitWalker {
                         _ => {}
                     }
                 }
-            }
         }
 
         // Transfer accumulated instructions from state to arena's instruction side-table.

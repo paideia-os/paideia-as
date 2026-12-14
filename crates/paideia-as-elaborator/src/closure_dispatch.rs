@@ -53,11 +53,10 @@ fn t_code(n: u16) -> DiagnosticCode {
 /// - **Curried nesting**: `fn (a) (b) -> body` lowers to `Lambda(Lambda(body))`
 ///   — arity is 1 + however many nested single-child Lambdas follow.
 fn count_lambda_arity(ir: &IrArena, lambda_id: IrNodeId) -> usize {
-    if let Some(params) = ir.lambda_params().get(lambda_id) {
-        if !params.is_empty() {
+    if let Some(params) = ir.lambda_params().get(lambda_id)
+        && !params.is_empty() {
             return params.len();
         }
-    }
     let mut count = 1usize;
     let mut current = lambda_id;
     loop {

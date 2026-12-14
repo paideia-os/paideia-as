@@ -164,7 +164,7 @@ fn no_prologue_with_no_frame() {
     let has_push_rbp = insts.iter().any(|inst| {
         inst.mnemonic == paideia_as_ir::instruction::Mnemonic::Push
             && inst.operands.as_slice()
-                == &[paideia_as_ir::instruction::Operand::Reg(paideia_as_ir::abi::RBP)]
+                == [paideia_as_ir::instruction::Operand::Reg(paideia_as_ir::abi::RBP)]
     });
     assert!(
         !has_push_rbp,
@@ -317,7 +317,7 @@ fn no_prologue_for_unsafe_body_regardless_of_no_frame() {
         let has_push_rbp = insts.iter().any(|inst| {
             inst.mnemonic == paideia_as_ir::instruction::Mnemonic::Push
                 && inst.operands.as_slice()
-                    == &[paideia_as_ir::instruction::Operand::Reg(paideia_as_ir::abi::RBP)]
+                    == [paideia_as_ir::instruction::Operand::Reg(paideia_as_ir::abi::RBP)]
         });
         assert!(
             !has_push_rbp,

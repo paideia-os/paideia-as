@@ -221,11 +221,10 @@ pub fn rewrite(program: &Program, query: &Query) -> Program {
             // not to any supplementary magic rule.
             let mut bound_vars: HashSet<String> = HashSet::new();
             for (i, term) in rule.head.terms.iter().enumerate() {
-                if adr[i] {
-                    if let Term::Var(name) = term {
+                if adr[i]
+                    && let Term::Var(name) = term {
                         bound_vars.insert(name.clone());
                     }
-                }
             }
             let mut prev_body: Vec<Atom> = Vec::new();
             for bi in &rule.body {
@@ -237,8 +236,7 @@ pub fn rewrite(program: &Program, query: &Query) -> Program {
                 let beta_i = compute_adornment(bi_atom, &bound_vars);
                 if idb.contains(&bi_atom.predicate)
                     && adorned.contains(&(bi_atom.predicate.clone(), beta_i.clone()))
-                {
-                    if let Some(bi_magic) = build_magic_atom(bi_atom, &beta_i) {
+                    && let Some(bi_magic) = build_magic_atom(bi_atom, &beta_i) {
                         let mut mrule_body: Vec<BodyGoal> = Vec::new();
                         if let Some(g) = &magic_guard {
                             mrule_body.push(BodyGoal::Positive(g.clone()));
@@ -267,7 +265,6 @@ pub fn rewrite(program: &Program, query: &Query) -> Program {
                             });
                         }
                     }
-                }
                 prev_body.push(bi_atom.clone());
                 for t in &bi_atom.terms {
                     if let Term::Var(name) = t {
@@ -321,11 +318,10 @@ where
 {
     let mut bound_vars: HashSet<String> = HashSet::new();
     for (i, term) in rule.head.terms.iter().enumerate() {
-        if adr[i] {
-            if let Term::Var(name) = term {
+        if adr[i]
+            && let Term::Var(name) = term {
                 bound_vars.insert(name.clone());
             }
-        }
     }
     // Only positive body atoms adorn IDB predicates and contribute to
     // `bound_vars` — a `not p(...)` goal is a filter over already-bound

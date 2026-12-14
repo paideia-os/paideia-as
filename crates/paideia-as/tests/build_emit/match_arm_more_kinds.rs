@@ -50,11 +50,10 @@ fn module_field_read_tail_reloc_present() {
     let text = file.sections().find(|s| s.name().unwrap_or("") == ".text").expect(".text");
     let mut found = false;
     for (_offset, reloc) in text.relocations() {
-        if let RelocationTarget::Symbol(idx) = reloc.target() {
-            if file.symbol_by_index(idx).ok().and_then(|s| s.name().ok()) == Some("_current_tcb") {
+        if let RelocationTarget::Symbol(idx) = reloc.target()
+            && file.symbol_by_index(idx).ok().and_then(|s| s.name().ok()) == Some("_current_tcb") {
                 found = true; break;
             }
-        }
     }
     assert!(found, ".rela.text should contain relocation to '_current_tcb'");
 }

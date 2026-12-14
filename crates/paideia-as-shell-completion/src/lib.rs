@@ -854,8 +854,8 @@ fn try_field_completion(
     }
     // Case B: `Ident Dot Ident^` -- active token is the trailing
     // Ident. Requires at least two preceding tokens.
-    if let TokenKind::Ident(field_prefix) = &tokens[active_idx].kind {
-        if active_idx >= 2 && matches!(tokens[active_idx - 1].kind, TokenKind::Dot) {
+    if let TokenKind::Ident(field_prefix) = &tokens[active_idx].kind
+        && active_idx >= 2 && matches!(tokens[active_idx - 1].kind, TokenKind::Dot) {
             let TokenKind::Ident(rec_name) = &tokens[active_idx - 2].kind else {
                 return None;
             };
@@ -866,7 +866,6 @@ fn try_field_completion(
             let cands = field_candidates(engine, rec_name, field_prefix);
             return Some(response(cands, tokens[active_idx].span));
         }
-    }
     None
 }
 
@@ -1165,11 +1164,10 @@ fn is_dash_op(kind: &TokenKind) -> bool {
 /// e.g. a bare `-` typed at the very start of a fresh REPL line.
 fn find_command_at_position(tokens: &[Token], upto: usize) -> Option<&str> {
     for i in (0..upto).rev() {
-        if let TokenKind::Ident(name) = &tokens[i].kind {
-            if is_command_position(tokens, i) {
+        if let TokenKind::Ident(name) = &tokens[i].kind
+            && is_command_position(tokens, i) {
                 return Some(name.as_str());
             }
-        }
     }
     None
 }

@@ -78,7 +78,7 @@ pub fn finalise_enum_variant_payloads(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paideia_as_diagnostics::VecSink;
+    
 
     /// Test helper to create minimal registries and AST for testing.
     struct TestSetup {

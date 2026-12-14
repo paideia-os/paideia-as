@@ -106,8 +106,8 @@ pub(super) fn populate_enum_cons_info(
             Some(idx) => idx as u32,
             None => {
                 // Emit T0554 diagnostic: unknown variant in known enum
-                if let Some(variant_node) = ast.get(segments[1]) {
-                    if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 554) {
+                if let Some(variant_node) = ast.get(segments[1])
+                    && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 554) {
                         let diag = Diagnostic::error(code)
                             .message(format!(
                                 "Unknown variant '{}' in enum '{}'",
@@ -117,7 +117,6 @@ pub(super) fn populate_enum_cons_info(
                             .finish();
                         let _ = sink.emit(diag);
                     }
-                }
                 continue;
             }
         };
@@ -136,11 +135,10 @@ pub(super) fn populate_enum_cons_info(
 
         // Strip the callee (first child) from the children list.
         // App node has children [callee, arg0, arg1, ...], but EnumCons should only have [arg0, arg1, ...]
-        if let Some(children) = ir.children_mut(ir_call_id) {
-            if !children.is_empty() {
+        if let Some(children) = ir.children_mut(ir_call_id)
+            && !children.is_empty() {
                 children.remove(0); // Remove the callee at index 0
             }
-        }
 
         // Insert into enum_cons_info_mut()
         let enum_cons_info = paideia_as_ir::EnumConsInfo { type_id, variant_index };

@@ -219,7 +219,7 @@ fn public_api_golden_parses_cleanly() {
 fn public_api_golden_matches_expected_counts() {
     let entries = parse_golden();
     let mut actual: BTreeMap<&str, usize> = BTreeMap::new();
-    for ((kind, _, _), _) in &entries {
+    for (kind, _, _) in entries.keys() {
         *actual.entry(kind.as_str()).or_insert(0) += 1;
     }
     let mut mismatches = Vec::new();

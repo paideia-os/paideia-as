@@ -111,7 +111,7 @@ impl TypeCache {
 /// — an out-of-source position, or an unindexed region — returns
 /// [`None`]. Ties among equal-length spans resolve to the
 /// first-inserted, matching `Iterator::min_by_key`'s stability contract.
-pub fn hover_at<'a>(cache: &'a TypeCache, pos: usize) -> Option<&'a HoverEntry> {
+pub fn hover_at(cache: &TypeCache, pos: usize) -> Option<&HoverEntry> {
     cache
         .entries
         .iter()

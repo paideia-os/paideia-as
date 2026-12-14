@@ -37,7 +37,7 @@ pub(super) fn parse_register_from_ident(
     // For phase-1, we use a lookup table matching register names to RegIds.
     let reg_id = match get_register_name(ast, actual_ident_node, source_map) {
         Some(name) => register_name_to_regid(&name)
-            .ok_or_else(|| OperandError::UnknownRegister(name, span))?,
+            .ok_or(OperandError::UnknownRegister(name, span))?,
         None => {
             return Err(OperandError::MalformedOperand(span));
         }

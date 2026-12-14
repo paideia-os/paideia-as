@@ -44,8 +44,7 @@ fn extract_sarif_results(sarif_path: &str) -> Option<Vec<serde_json::Value>> {
     // Navigate to runs[0].results[]
     sarif_json
         .pointer("/runs/0/results")
-        .and_then(|v| v.as_array())
-        .map(|arr| arr.clone())
+        .and_then(|v| v.as_array()).cloned()
 }
 
 #[test]

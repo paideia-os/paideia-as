@@ -332,14 +332,13 @@ fn fnptr_addr_of_cross_file() {
     // Verify `identity` symbol exists (as undefined external reference)
     let mut has_identity_undefined = false;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "identity" {
+        if let Ok(name) = sym.name()
+            && name == "identity" {
                 // Check that it's undefined (Dynamic scope indicates external reference)
                 // Undefined symbols have no section binding
                 has_identity_undefined = true;
                 break;
             }
-        }
     }
     assert!(
         has_identity_undefined,

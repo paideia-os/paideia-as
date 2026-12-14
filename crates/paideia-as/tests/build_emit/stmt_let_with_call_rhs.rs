@@ -46,15 +46,12 @@ fn let_with_call_rhs_materializes_to_scratch_register() {
     let mut callee_reloc_found = false;
     for section in file.sections() {
         for (_offset, relocation) in section.relocations() {
-            if let object::RelocationTarget::Symbol(idx) = relocation.target() {
-                if let Ok(symbol) = file.symbol_by_index(idx) {
-                    if let Ok(name) = symbol.name() {
-                        if name == "get_forty_two" {
+            if let object::RelocationTarget::Symbol(idx) = relocation.target()
+                && let Ok(symbol) = file.symbol_by_index(idx)
+                    && let Ok(name) = symbol.name()
+                        && name == "get_forty_two" {
                             callee_reloc_found = true;
                         }
-                    }
-                }
-            }
         }
     }
     assert!(

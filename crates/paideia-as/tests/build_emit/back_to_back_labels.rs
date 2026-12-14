@@ -117,13 +117,12 @@ fn back_to_back_labels_elf_structure_valid() {
 
     for section in file.sections() {
         // Use the ObjectSection trait methods that are available in 0.36.7
-        if let Ok(name) = section.name() {
-            if name == ".text" {
+        if let Ok(name) = section.name()
+            && name == ".text" {
                 text_section_found = true;
                 text_size = section.size();
                 break;
             }
-        }
     }
 
     assert!(text_section_found, ".text section should exist");

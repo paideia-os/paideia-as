@@ -173,12 +173,11 @@ fn collect_free_in_order(
             for ty in row.present.values() {
                 collect_free_in_order(ty, env_fv, out, seen);
             }
-            if let Some(v) = row.tail {
-                if !env_fv.contains(&v) && !seen.contains(&v) {
+            if let Some(v) = row.tail
+                && !env_fv.contains(&v) && !seen.contains(&v) {
                     seen.insert(v);
                     out.push(v);
                 }
-            }
         }
         MonoType::Typed(tv) => {
             // R225.M5: value-row first (matching Record's walker
@@ -189,12 +188,11 @@ fn collect_free_in_order(
             for ty in tv.effect_row.present.values() {
                 collect_free_in_order(ty, env_fv, out, seen);
             }
-            if let Some(v) = tv.effect_row.tail {
-                if !env_fv.contains(&v) && !seen.contains(&v) {
+            if let Some(v) = tv.effect_row.tail
+                && !env_fv.contains(&v) && !seen.contains(&v) {
                     seen.insert(v);
                     out.push(v);
                 }
-            }
         }
     }
 }

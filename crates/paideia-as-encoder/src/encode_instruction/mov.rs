@@ -295,14 +295,11 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
 
     // Phase 15 m5-002: Handle segment register MOV (mov sreg, r16).
     // Opcode: 8E /r (no REX prefix)
-    match inst.operands.as_slice() {
-        [Operand::SegReg(sreg), Operand::Reg(src)] => {
-            let sreg_id = sreg.id();
-            let src_reg = reg64_from(*src)?;
-            mov_sreg_reg16(buf, sreg_id, src_reg);
-            return Ok(EncodeOutput::new());
-        }
-        _ => {}
+    if let [Operand::SegReg(sreg), Operand::Reg(src)] = inst.operands.as_slice() {
+        let sreg_id = sreg.id();
+        let src_reg = reg64_from(*src)?;
+        mov_sreg_reg16(buf, sreg_id, src_reg);
+        return Ok(EncodeOutput::new());
     }
 
     // Phase 15 m3-001: Mode32 dispatch for mov r32, imm32 and mov r32, r32
@@ -311,7 +308,7 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             [Operand::Reg(dst), Operand::Imm64(imm)] => {
                 let imm_u = *imm as u64;
                 let fits_u32 = imm_u <= u32::MAX as u64;
-                let fits_i32 = (*imm as i64) >= i32::MIN as i64 && (*imm as i64) <= i32::MAX as i64;
+                let fits_i32 = *imm >= i32::MIN as i64 && *imm <= i32::MAX as i64;
                 if !(fits_u32 || fits_i32) {
                     return Err(EncodeError::Unsupported(
                         "E0019: 64-bit immediate in 32-bit mode",
@@ -352,7 +349,7 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             }
             // Phase 15 m3-003: mov [abs32], imm32
             [Operand::SymbolRef { name, addend }, Operand::Imm64(imm)] => {
-                let imm_i = *imm as i64;
+                let imm_i = *imm;
                 let fits_u32 = (*imm as u64) <= u32::MAX as u64;
                 let fits_i32 = (i32::MIN as i64..=i32::MAX as i64).contains(&imm_i);
                 if !(fits_u32 || fits_i32) {
@@ -375,14 +372,13 @@ pub(super) fn encode_mov(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
     }
 
     // Phase 15 m3-003: Mode64 diagnostic for mov [abs], imm
-    if inst.mode == InstrMode::Mode64 {
-        if let [Operand::SymbolRef { .. }, Operand::Imm64(_)] = inst.operands.as_slice() {
+    if inst.mode == InstrMode::Mode64
+        && let [Operand::SymbolRef { .. }, Operand::Imm64(_)] = inst.operands.as_slice() {
             return Err(EncodeError::Unsupported(
                 "mov [abs], imm not encodable in 64-bit mode without register base; \
                  use mov rax, sym; mov [rax], imm",
             ));
         }
-    }
 
     match inst.operands.as_slice() {
         [Operand::Reg(dest), Operand::Reg(src)] => {

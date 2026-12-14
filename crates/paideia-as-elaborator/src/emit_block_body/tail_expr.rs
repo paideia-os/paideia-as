@@ -107,8 +107,8 @@ impl EmitWalker {
                 }
                 IrKind::Var => {
                     // Load variable from its binding and move to RAX
-                    if let Some(var_name) = arena.binding_names().get(tail_id) {
-                        if let Some(var_reg) = self.state.local_bindings.get(var_name) {
+                    if let Some(var_name) = arena.binding_names().get(tail_id)
+                        && let Some(var_reg) = self.state.local_bindings.get(var_name) {
                             // Move from var_reg to RAX
                             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
                             operands.push(Operand::Reg(abi::RAX));
@@ -123,7 +123,6 @@ impl EmitWalker {
                             };
                             self.emit_inst(tail_id, inst);
                         }
-                    }
                 }
                 IrKind::EnumCons => {
                     // Delegate to visit_enum_cons which already handles RAX/RDX or [RDI+disp]

@@ -1,7 +1,5 @@
 use super::super::*;
-use crate::emit_fixture::EmitFixture;
 use paideia_as_diagnostics::{FileId, Span};
-use paideia_as_ir::CallMeta;
 
 
 fn span() -> Span {
@@ -25,7 +23,7 @@ fn build_and_walk_match(
 
     // Remaining children: arms
     let mut arm_ids = vec![];
-    for (idx, (variant_idx, is_default, payload_binder)) in arm_specs.iter().enumerate() {
+    for (variant_idx, is_default, payload_binder) in arm_specs.iter() {
         let arm_id = arena.alloc(IrKind::Action, span());
         arm_ids.push(arm_id);
         children.push(arm_id);
@@ -118,8 +116,8 @@ fn match_cmp_rax_0_imm8_form() {
     let walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
 
     // Extract cmp instruction (match_id * 100 + 0 * 10)
-    let match_id = IrNodeId::new(1).unwrap(); // First (and only) match allocated
-    let cmp_id = IrNodeId::new(1 * 100 + 0 * 10).unwrap();
+    let _match_id = IrNodeId::new(1).unwrap(); // First (and only) match allocated
+    let cmp_id = IrNodeId::new(100).unwrap();
     let cmp_inst = walker
         .state()
         .instructions
@@ -140,7 +138,7 @@ fn match_cmp_rax_128_imm32_form() {
     // cmp rax, 128 → encoder produces 48 81 F8 80 00 00 00 (7 bytes, r/m form)
     let walker = build_and_walk_match(0, vec![(128, false, None), (1, true, None)]);
 
-    let cmp_id = IrNodeId::new(1 * 100 + 0 * 10).unwrap();
+    let cmp_id = IrNodeId::new(100).unwrap();
     let cmp_inst = walker
         .state()
         .instructions
@@ -161,7 +159,7 @@ fn match_jne_rel32() {
     // jne rel32 should be 6 bytes: 0F 85 XX XX XX XX
     let walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
 
-    let jne_id = IrNodeId::new(1 * 100 + 0 * 10 + 1).unwrap();
+    let jne_id = IrNodeId::new(100 + 1).unwrap();
     let jne_inst = walker
         .state()
         .instructions
@@ -178,7 +176,7 @@ fn match_discriminant_load_rdi_0() {
     // Stack form (size > 16): mov rax, [rdi+0] → 48 8B 07 (3 bytes)
     let walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(1 * 100 + 900).unwrap();
+    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
     let disc_load_inst = walker
         .state()
         .instructions
@@ -202,7 +200,7 @@ fn match_payload_load_rdi_8_w64() {
     );
 
     // Assert: NO memory load instruction emitted for register form
-    let payload_load_id = IrNodeId::new(1 * 100 + 0 * 10 + 2).unwrap();
+    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(
         payload_load_inst.is_none(),
@@ -221,7 +219,7 @@ fn match_reg_form_omits_disc_load() {
     // Register form (size ≤ 16): discriminant load NOT emitted
     let walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(1 * 100 + 900).unwrap();
+    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
     let disc_load_inst = walker.state().instructions.get(disc_load_id);
     assert!(disc_load_inst.is_none());
 }
@@ -231,7 +229,7 @@ fn match_stack_form_emits_disc_load() {
     // Stack form (size > 16): discriminant load IS emitted
     let walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(1 * 100 + 900).unwrap();
+    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
     let disc_load_inst = walker.state().instructions.get(disc_load_id);
     assert!(disc_load_inst.is_some());
 }
@@ -275,7 +273,7 @@ fn match_arm_with_u64_payload_binder_emits_load() {
     );
 
     // Assert: NO memory load for register form (payload already in RDX)
-    let payload_load_id = IrNodeId::new(1 * 100 + 0 * 10 + 2).unwrap();
+    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(
         payload_load_inst.is_none(),
@@ -288,7 +286,7 @@ fn match_arm_no_payload_binder_no_load() {
     // Arm without payload_binder should not emit payload load
     let walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
 
-    let payload_load_id = IrNodeId::new(1 * 100 + 0 * 10 + 2).unwrap();
+    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(payload_load_inst.is_none());
 }
@@ -298,7 +296,7 @@ fn match_arm_default_no_payload_load() {
     // Default arm should not emit payload load
     let walker = build_and_walk_match(8, vec![(0, true, Some("x".to_string()))]);
 
-    let payload_load_id = IrNodeId::new(1 * 100 + 0 * 10 + 2).unwrap();
+    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(payload_load_inst.is_none());
 }
@@ -746,8 +744,8 @@ fn collect_move_bytes(walker: &EmitWalker) -> Vec<Vec<u8>> {
             inst.mnemonic,
             Mnemonic::Mov
                 | Mnemonic::MovSized { .. }
-                | Mnemonic::Movzx { .. }
-                | Mnemonic::Movsx { .. }
+                | Mnemonic::Movzx
+                | Mnemonic::Movsx
         );
         if !is_move {
             continue;
@@ -967,7 +965,7 @@ fn nested_multiple_sibling_bindings_widths() {
 #[test]
 fn nested_missing_payload_layout_diagnostic() {
     // Pattern: Ok(Point{x,y}) but Point layout is absent
-    use paideia_as_ir::{PatternBinding, RecordLayout, FieldLayout};
+    use paideia_as_ir::PatternBinding;
     use paideia_as_ir::record_layout::RecordTypeId;
 
     let mut arena = IrArena::new();

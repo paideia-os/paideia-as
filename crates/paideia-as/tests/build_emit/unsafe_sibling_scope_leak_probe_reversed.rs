@@ -93,7 +93,7 @@ fn unsafe_sibling_scope_leak_probe_reversed_f_still_uses_rdi() {
     // We want to verify f's code, which starts at offset 4.
     let correct_f_pattern = [0x48, 0x89, 0xf8];
     assert!(
-        text_bytes.len() >= 7 && &text_bytes[4..7] == correct_f_pattern,
+        text_bytes.len() >= 7 && text_bytes[4..7] == correct_f_pattern,
         "expected f to start with 48 89 f8 (mov rax, rdi) at offset 4 (reversed order), got: {:02X?}",
         &text_bytes[4..text_bytes.len().min(12)]
     );

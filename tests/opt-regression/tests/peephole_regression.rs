@@ -7,7 +7,7 @@
 mod common;
 
 use common::{create_instruction_node, create_test_arena};
-use paideia_as_ir::instruction::{InstrMode, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{Mnemonic, Operand, RegId};
 use paideia_as_ir::opt::{OptDiagSink, OptPass, PeepholePass};
 
 /// Test that peephole pass emits "rewrote" diagnostic for nop-mov removal.
@@ -16,7 +16,7 @@ fn peephole_rewrites_nop_mov() {
     let (mut arena, func) = create_test_arena();
 
     // Create instruction: `mov r0, r0` (nop-mov candidate).
-    let inst_id = create_instruction_node(
+    let _inst_id = create_instruction_node(
         &mut arena,
         Mnemonic::Mov,
         vec![Operand::Reg(RegId(0)), Operand::Reg(RegId(0))],
@@ -47,7 +47,7 @@ fn peephole_rewrites_zero_add() {
     let (mut arena, func) = create_test_arena();
 
     // Create instruction: `add r0, 0` (zero-add candidate).
-    let inst_id = create_instruction_node(
+    let _inst_id = create_instruction_node(
         &mut arena,
         Mnemonic::Add,
         vec![Operand::Reg(RegId(0)), Operand::Imm64(0)],

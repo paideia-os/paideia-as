@@ -208,11 +208,10 @@ impl EmitWalker {
         match arg_node.kind {
             IrKind::Var => {
                 // Look up binding name and check for pair
-                if let Some(name) = arena.binding_names().get(arg_id) {
-                    if let Some((disc, Some(payload))) = self.state.local_bindings.get_pair(name) {
+                if let Some(name) = arena.binding_names().get(arg_id)
+                    && let Some((disc, Some(payload))) = self.state.local_bindings.get_pair(name) {
                         return PosZeroPair::VarPair { disc, payload };
                     }
-                }
                 PosZeroPair::None
             }
             IrKind::App => {
@@ -499,7 +498,7 @@ impl EmitWalker {
         // When paideia→SysV cross-call and scratch count is even, emit 8-byte pad before
         // scratch saves to restore RSP ≡ 0 mod 16 at CALL.
         let sysv_align_pad: u32 = if callee_abi_option == Some(CallingConvention::Sysv) && !bridge_saves.is_empty() {
-            if scratch_save_set.len() % 2 == 0 {
+            if scratch_save_set.len().is_multiple_of(2) {
                 abi::SYSV_CALL_ALIGN_PAD
             } else {
                 0
@@ -751,8 +750,8 @@ impl EmitWalker {
         // arg-convention awareness. Literal recipes skip arg-marshalling entirely;
         // SysVRegs recipes fall through to arg-marshalling then splice.
         let mut sysv_recipe: Option<crate::stdlib_lowering::LoweringRecipe> = None;
-        if let Some((trait_name, method_name)) = resolve_stdlib_trait_method(&target_name) {
-            if let Some(recipe_result) = crate::stdlib_lowering::lower_stdlib_method(
+        if let Some((trait_name, method_name)) = resolve_stdlib_trait_method(&target_name)
+            && let Some(recipe_result) = crate::stdlib_lowering::lower_stdlib_method(
                 &trait_name,
                 &method_name,
                 self.current_mode(),
@@ -774,11 +773,10 @@ impl EmitWalker {
                             for (i, mut inst) in recipe.instructions.into_iter().enumerate() {
                                 // Rewrite label refs in operands
                                 for op in inst.operands.iter_mut() {
-                                    if let Operand::LabelRef { name, .. } = op {
-                                        if label_names.contains(name.as_str()) {
+                                    if let Operand::LabelRef { name, .. } = op
+                                        && label_names.contains(name.as_str()) {
                                             *name = mangle(name);
                                         }
-                                    }
                                 }
 
                                 let iid = IrNodeId::new(lambda_node_id.get() * 16 + (i as u32) + 1)
@@ -817,7 +815,6 @@ impl EmitWalker {
                     }
                 }
             }
-        }
 
         // Emit MOV instructions for each argument
         for (arg_idx, &arg_id) in arg_ids.iter().enumerate() {
@@ -1136,17 +1133,15 @@ impl EmitWalker {
                 }
                 IrKind::Var => {
                     // #1226: Check for pair-form Var at pos > 0 (not yet supported)
-                    if arg_idx > 0 {
-                        if let Some(name) = arena.binding_names().get(arg_id) {
-                            if let Some((_, Some(_))) = self.state.local_bindings.get_pair(name) {
+                    if arg_idx > 0
+                        && let Some(name) = arena.binding_names().get(arg_id)
+                            && let Some((_, Some(_))) = self.state.local_bindings.get_pair(name) {
                                 self.push_typed_diag(
                                     u1670_code(),
                                     format!("pair-form Var arg at position {} (> 0) not yet supported", arg_idx),
                                 );
                                 continue;
                             }
-                        }
-                    }
 
                     // Resolve the Var's source register: look up its binding name in
                     // local_bindings (the caller's parameter/let scratch table). If the
@@ -1290,12 +1285,12 @@ impl EmitWalker {
         }
 
         // U1673: Check for source-reg alias in additional args
-        if pair_emission_ok && !matches!(pos_zero_pair, PosZeroPair::None) {
-            if let PosZeroPair::VarPair { disc, payload } = pos_zero_pair {
+        if pair_emission_ok && !matches!(pos_zero_pair, PosZeroPair::None)
+            && let PosZeroPair::VarPair { disc, payload } = pos_zero_pair {
                 for (arg_idx, &arg_id) in arg_ids.iter().enumerate().skip(1) {
-                    if let Some(name) = arena.binding_names().get(arg_id) {
-                        if let Some(reg) = self.state.local_bindings.get(name) {
-                            if reg == disc || reg == payload {
+                    if let Some(name) = arena.binding_names().get(arg_id)
+                        && let Some(reg) = self.state.local_bindings.get(name)
+                            && (reg == disc || reg == payload) {
                                 self.push_typed_diag(
                                     u1673_code(),
                                     format!("pair-arg source register {} aliases a pos-{} arg-reg target",
@@ -1304,11 +1299,8 @@ impl EmitWalker {
                                 pair_emission_ok = false;
                                 break;
                             }
-                        }
-                    }
                 }
             }
-        }
 
         // Emit the pair if no conflicts
         if pair_emission_ok {
@@ -1380,11 +1372,10 @@ impl EmitWalker {
             for (i, mut inst) in recipe.instructions.into_iter().enumerate() {
                 // Rewrite label refs in operands
                 for op in inst.operands.iter_mut() {
-                    if let Operand::LabelRef { name, .. } = op {
-                        if label_names.contains(name.as_str()) {
+                    if let Operand::LabelRef { name, .. } = op
+                        && label_names.contains(name.as_str()) {
                             *name = mangle(name);
                         }
-                    }
                 }
 
                 let iid = IrNodeId::new(lambda_node_id.get() * 16 + 100 + (i as u32) + 1)
@@ -1490,8 +1481,8 @@ impl EmitWalker {
         // — `is_caller_no_frame` treats them as "no dest buffer",
         // preserving the Slice B byte-identity for the IntPair
         // fixture.
-        if !aggregate_shape.needs_sret() {
-            if let Some(slot) = persistent_slot {
+        if !aggregate_shape.needs_sret()
+            && let Some(slot) = persistent_slot {
                 let sym_layout = arena
                     .symbols()
                     .lookup_by_name(&target_name)
@@ -1519,7 +1510,6 @@ impl EmitWalker {
                     }
                 }
             }
-        }
 
         // Issue #1163 (corrective): Restore spilled caller-save scratch bindings after CALL,
         // BEFORE MS postlude. This ensures RSP is still pointing to the saved registers

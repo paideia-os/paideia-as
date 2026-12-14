@@ -113,8 +113,8 @@ impl EmitWalker {
         }
 
         // Fall back to module symbol.
-        if let Some(symbol) = arena.symbols().lookup_by_name(&name) {
-            if matches!(symbol.kind, SymbolKind::Object) {
+        if let Some(symbol) = arena.symbols().lookup_by_name(&name)
+            && matches!(symbol.kind, SymbolKind::Object) {
                 // #1153: Stack-form enums (size > 16) — caller-pointer convention.
                 // Consumers (visit_enum_discriminant, lower_pattern base_reg=RDI)
                 // read `[rdi+offset]`; load the object's address into RDI.
@@ -181,10 +181,7 @@ impl EmitWalker {
                         },
                     );
                 }
-
-                return;
             }
-        }
 
         // Neither local nor module — silent no-op (compat).
     }

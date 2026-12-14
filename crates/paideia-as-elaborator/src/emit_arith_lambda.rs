@@ -21,7 +21,7 @@ impl EmitWalker {
     /// PA19-r19-006: Use ABI-aware register lookup to support MS x64 calling convention.
     pub(crate) fn emit_add_imm_lambda(&mut self, lambda_node_id: IrNodeId, imm: i64, arena: &IrArena) {
         // Range validation before recording entry (defense-in-depth for #1167).
-        let disp = if imm >= -128 && imm <= 127 {
+        let disp = if (-128..=127).contains(&imm) {
             imm as i32
         } else {
             // For now, only handle disp8; larger immediates can be deferred.
@@ -145,7 +145,7 @@ impl EmitWalker {
     /// v0.21-001 (#1277): ABI-aware — arg0 is RDI for SysV, RCX for MS x64.
     pub(crate) fn emit_shl_imm_lambda(&mut self, lambda_node_id: IrNodeId, shift_count: i64, arena: &IrArena) {
         // Range validation before recording entry (defense-in-depth for #1167).
-        let shift = if shift_count >= 0 && shift_count <= 63 {
+        let shift = if (0..=63).contains(&shift_count) {
             shift_count as u8
         } else {
             // Out of range; skip emission

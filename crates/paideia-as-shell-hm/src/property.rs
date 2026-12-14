@@ -49,7 +49,7 @@ use crate::expr::{app, i, lam, let_, s, v, Expr};
 use crate::infer::{generalize, infer, instantiate, FreshVarGen, TypeEnv};
 use crate::ty::{MonoType, RowType, TypeVar};
 use crate::typed_value::TypedValue;
-use crate::unify::{unify, unify_with_fresh};
+use crate::unify::unify_with_fresh;
 
 // ---------------------------------------------------------------------
 // Deterministic seed advance.

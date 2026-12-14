@@ -290,7 +290,7 @@ fn mov_q_mem_rsp_rax_1_byte_exact() {
         mnemonic: Mnemonic::MovSized { width: IntWidth::W64 },
         operands: smallvec![
             Operand::MemSib { base: RegId(4), index: Some(RegId(0)), scale: Scale::X1, disp: 0 },
-            Operand::Imm64(0x7FFFFFFF as i64)
+            Operand::Imm64(0x7FFFFFFF_i64)
         ],
         byte_offset_in_text: None,
         mode: InstrMode::default(),

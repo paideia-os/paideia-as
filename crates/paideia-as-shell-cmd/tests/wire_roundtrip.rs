@@ -52,11 +52,11 @@ fn assert_descriptive_eq(tag: &str, before: &CommandSig, after: &CommandSig) {
     assert_eq_tagged(
         tag,
         after.execute as usize,
-        placeholder_execute as usize,
+        placeholder_execute as *const () as usize,
     );
     // And distinct from the original: guards against a decoder that
     // (say) accidentally copied `before.execute` through.
-    if (before.execute as usize) != (placeholder_execute as usize) {
+    if (before.execute as usize) != (placeholder_execute as *const () as usize) {
         assert!(
             (after.execute as usize) != (before.execute as usize),
             "{tag}: restored execute must NOT equal the original fn-ptr"

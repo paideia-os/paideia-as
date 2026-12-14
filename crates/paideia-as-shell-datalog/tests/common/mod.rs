@@ -8,7 +8,7 @@
 #![allow(dead_code)]
 
 use paideia_as_shell_datalog::{
-    parse_block, parse_query, Database, Program, Query, Value,
+    parse_block, parse_query, Database, Query, Value,
 };
 use paideia_as_shell_lex::{tokenize_ok, Context, Token};
 

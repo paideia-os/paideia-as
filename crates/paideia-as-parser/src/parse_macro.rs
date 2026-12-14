@@ -651,7 +651,7 @@ fn scan_raw_pattern_elems(
 
         // Try `$(` — open a repetition group.
         if ch == '$'
-            && rest[ch_len..].chars().next() == Some('(')
+            && rest[ch_len..].starts_with('(')
         {
             let group_start = *cursor;
             if let Some(ls) = lit_start.take()
@@ -664,7 +664,7 @@ fn scan_raw_pattern_elems(
             // Recurse into inner.
             let inner = scan_raw_pattern_elems(text, cursor, end, true);
             // Expect `)` at cursor.
-            if text[*cursor..end].chars().next() == Some(')') {
+            if text[*cursor..end].starts_with(')') {
                 *cursor += ')'.len_utf8();
             }
             // Skip separator + terminator (`*` or `+`), tolerating whitespace.
@@ -698,7 +698,7 @@ fn scan_raw_pattern_elems(
                 }
             }
             // Require `:kind`.
-            if text[name_end..end].chars().next() == Some(':') {
+            if text[name_end..end].starts_with(':') {
                 let kind_start = name_end + ':'.len_utf8();
                 let mut kind_end = kind_start;
                 for (off, c) in text[kind_start..end].char_indices() {
@@ -775,7 +775,7 @@ fn scan_raw_template_elems(
         }
 
         if ch == '$'
-            && rest[ch_len..].chars().next() == Some('(')
+            && rest[ch_len..].starts_with('(')
         {
             let group_start = *cursor;
             if let Some(ls) = lit_start.take()
@@ -785,7 +785,7 @@ fn scan_raw_template_elems(
             }
             *cursor += ch_len + '('.len_utf8();
             let inner = scan_raw_template_elems(text, cursor, end, true);
-            if text[*cursor..end].chars().next() == Some(')') {
+            if text[*cursor..end].starts_with(')') {
                 *cursor += ')'.len_utf8();
             }
             let (sep, _min, term_end) = scan_rep_terminator(text, *cursor, end);
@@ -1263,7 +1263,7 @@ mod tests {
 
     /// Extract the first macro rule from a parse result, panicking with
     /// context if the source did not produce a `MacroDecl`.
-    fn first_rule<'a>(arena: &'a paideia_as_ast::AstArena, root: NodeId) -> &'a MacroRule {
+    fn first_rule(arena: &paideia_as_ast::AstArena, root: NodeId) -> &MacroRule {
         let Some(ItemData::Structure { items, .. }) = arena.item_data(root) else {
             panic!("expected Structure root");
         };

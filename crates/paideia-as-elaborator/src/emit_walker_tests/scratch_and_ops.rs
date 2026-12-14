@@ -1,7 +1,5 @@
 use super::super::*;
-use crate::emit_fixture::EmitFixture;
 use paideia_as_diagnostics::{FileId, Span};
-use paideia_as_ir::CallMeta;
 
 
 fn span() -> Span {

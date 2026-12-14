@@ -250,9 +250,9 @@ impl EmitWalker {
     /// `emit_call.rs` for the sibling caller-side wiring.
     pub(crate) fn emit_ret(&mut self, ret_id: IrNodeId, arena: &IrArena) {
         // Check if current function has frame layout
-        if let Some(lambda_id) = IrNodeId::new(self.state.current_function) {
-            if let Some(frame_layout) = arena.closure_frame_meta().get(lambda_id) {
-                if frame_layout.total_size > 0 {
+        if let Some(lambda_id) = IrNodeId::new(self.state.current_function)
+            && let Some(frame_layout) = arena.closure_frame_meta().get(lambda_id)
+                && frame_layout.total_size > 0 {
                     // Emit: add rsp, total_size
                     let mut add_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                     add_operands.push(Operand::Reg(abi::RSP));
@@ -269,8 +269,6 @@ impl EmitWalker {
                     let add_id = self.alloc_synthetic_id();
                     self.emit_inst(add_id, add_inst);
                 }
-            }
-        }
 
         // PAS-DEBT-B4-002 Slice C (paideia-as#1554): callee-side
         // aggregate-return splice. See the docblock above for the

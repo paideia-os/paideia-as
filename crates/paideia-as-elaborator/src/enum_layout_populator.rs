@@ -80,14 +80,14 @@ fn compute_variant_payload_size(
         max_align = max_align.max(field_align);
 
         // Align offset to field size
-        offset = ((offset + field_size - 1) / field_size) * field_size;
+        offset = offset.div_ceil(field_size) * field_size;
 
         // Add field size
         offset += field_size;
     }
 
     // Tail-pad to max field alignment
-    offset = ((offset + max_align - 1) / max_align) * max_align;
+    offset = offset.div_ceil(max_align) * max_align;
 
     Some((offset, primitive_width))
 }

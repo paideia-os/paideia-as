@@ -52,9 +52,9 @@ fn module_head_bits_32_parses() {
 
     // Verify inner_attrs on root Structure
     let root = result.unwrap();
-    if let Some(node) = arena.get(root) {
-        if let NodeKind::Structure = node.kind {
-            if let Some(ItemData::Structure {
+    if let Some(node) = arena.get(root)
+        && let NodeKind::Structure = node.kind
+            && let Some(ItemData::Structure {
                 inner_attrs,
                 items: _,
                 doc: _,
@@ -71,8 +71,6 @@ fn module_head_bits_32_parses() {
                     panic!("expected InnerAttr variant");
                 }
             }
-        }
-    }
 }
 
 #[test]
@@ -95,17 +93,17 @@ fn scope_head_bits_32_parses() {
 
     // Verify inner_attrs on the module's structure body
     let root = result.unwrap();
-    if let Some(node) = arena.get(root) {
-        if let NodeKind::Structure = node.kind {
-            if let Some(ItemData::Structure {
+    if let Some(node) = arena.get(root)
+        && let NodeKind::Structure = node.kind
+            && let Some(ItemData::Structure {
                 items,
                 inner_attrs: _,
                 doc: _,
             }) = arena.item_data(root)
             {
                 // The module declaration is in items[0]
-                if let Some(&module_id) = items.first() {
-                    if let Some(ItemData::Module {
+                if let Some(&module_id) = items.first()
+                    && let Some(ItemData::Module {
                         body,
                         inner_attrs: _,
                         ..
@@ -123,17 +121,13 @@ fn scope_head_bits_32_parses() {
                                 1,
                                 "module structure should have one inner attribute"
                             );
-                            if let ItemAttribute::InnerAttr { name: _, value } = &inner_attrs[0] {
-                                if let AttrValue::Int(bits_val) = value {
+                            if let ItemAttribute::InnerAttr { name: _, value } = &inner_attrs[0]
+                                && let AttrValue::Int(bits_val) = value {
                                     assert_eq!(*bits_val, 32, "bits value should be 32");
                                 }
-                            }
                         }
                     }
-                }
             }
-        }
-    }
 }
 
 #[test]
@@ -151,9 +145,9 @@ fn nested_scope_shadows_outer() {
 
     // Verify that both attributes are present and have correct values
     let root = result.unwrap();
-    if let Some(node) = arena.get(root) {
-        if let NodeKind::Structure = node.kind {
-            if let Some(ItemData::Structure {
+    if let Some(node) = arena.get(root)
+        && let NodeKind::Structure = node.kind
+            && let Some(ItemData::Structure {
                 items,
                 inner_attrs: root_attrs,
                 doc: _,
@@ -164,20 +158,18 @@ fn nested_scope_shadows_outer() {
                     1,
                     "root should have module-head attribute"
                 );
-                if let ItemAttribute::InnerAttr { name: _, value } = &root_attrs[0] {
-                    if let AttrValue::Int(bits_val) = value {
+                if let ItemAttribute::InnerAttr { name: _, value } = &root_attrs[0]
+                    && let AttrValue::Int(bits_val) = value {
                         assert_eq!(*bits_val, 32, "module-head bits should be 32");
                     }
-                }
 
-                if let Some(&module_id) = items.first() {
-                    if let Some(ItemData::Module {
+                if let Some(&module_id) = items.first()
+                    && let Some(ItemData::Module {
                         body,
                         inner_attrs: _,
                         ..
                     }) = arena.item_data(module_id)
-                    {
-                        if let Some(ItemData::Structure {
+                        && let Some(ItemData::Structure {
                             inner_attrs,
                             items: _,
                             doc: _,
@@ -188,17 +180,12 @@ fn nested_scope_shadows_outer() {
                                 1,
                                 "nested should have scope-head attribute"
                             );
-                            if let ItemAttribute::InnerAttr { name: _, value } = &inner_attrs[0] {
-                                if let AttrValue::Int(bits_val) = value {
+                            if let ItemAttribute::InnerAttr { name: _, value } = &inner_attrs[0]
+                                && let AttrValue::Int(bits_val) = value {
                                     assert_eq!(*bits_val, 64, "scope-head bits should be 64");
                                 }
-                            }
                         }
-                    }
-                }
             }
-        }
-    }
 }
 
 #[test]

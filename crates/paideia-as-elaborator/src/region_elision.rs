@@ -87,8 +87,8 @@ pub fn elide_lifetimes(
     }
 
     // Rule 3: method elision (receiver lifetime applies to all outputs).
-    if has_self_receiver {
-        if let Some(receiver_lifetime) = self_receiver_lifetime {
+    if has_self_receiver
+        && let Some(receiver_lifetime) = self_receiver_lifetime {
             let mut resolved = output_lifetimes.to_vec();
             for &idx in &outputs_needing_elision {
                 resolved[idx] = Some(receiver_lifetime);
@@ -97,7 +97,6 @@ pub fn elide_lifetimes(
                 resolved_outputs: resolved.into_iter().flatten().collect(),
             };
         }
-    }
 
     // For non-method functions, count input lifetimes (explicit or already assigned).
     let input_lifetimes_for_rule2: Vec<RegionId> =

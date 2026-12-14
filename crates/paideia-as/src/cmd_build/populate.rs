@@ -26,10 +26,10 @@ pub(super) fn populate_literal_values(
 
     // Walk AST to find all ExprLiteral nodes and extract their numeric values
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::ExprLiteral {
-                    if let Some(paideia_as_ast::ExprData::Literal { lit }) =
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::ExprLiteral
+                    && let Some(paideia_as_ast::ExprData::Literal { lit }) =
                         arena.expr_data(ast_id)
                     {
                         // The 'lit' is a Placeholder node that contains the literal's span
@@ -61,9 +61,6 @@ pub(super) fn populate_literal_values(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 }
 
@@ -79,10 +76,10 @@ pub(super) fn populate_module_let_names(
 
     // Walk AST to find all Let nodes and extract their binding names
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
-                    if let Some(paideia_as_ast::ItemData::Let { name: name_id, .. }) =
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let
+                    && let Some(paideia_as_ast::ItemData::Let { name: name_id, .. }) =
                         arena.item_data(ast_id)
                     {
                         // Get the Ident node for the binding name
@@ -102,9 +99,6 @@ pub(super) fn populate_module_let_names(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 }
 
@@ -121,10 +115,10 @@ pub(super) fn populate_stmt_let_names(
 
     // Walk AST to find all StmtLet nodes and extract their binding names
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::StmtLet {
-                    if let Some(paideia_as_ast::StmtData::Let { name: name_id, .. }) =
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::StmtLet
+                    && let Some(paideia_as_ast::StmtData::Let { name: name_id, .. }) =
                         arena.stmt_data(ast_id)
                     {
                         // Get the Ident node for the binding name
@@ -144,9 +138,6 @@ pub(super) fn populate_stmt_let_names(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 }
 
@@ -157,20 +148,16 @@ pub(super) fn populate_public_lets(
     lowering: &mut LoweringResult,
 ) {
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(_node) = arena.get(ast_id) {
-                if let Some(paideia_as_ast::ItemData::Let { public, .. }) =
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(_node) = arena.get(ast_id)
+                && let Some(paideia_as_ast::ItemData::Let { public, .. }) =
                     arena.item_data(ast_id)
-                {
-                    if *public {
+                    && *public {
                         // Map AST Let node ID to IR Let node ID (1-to-1 mapping)
                         let ir_let_id = paideia_as_ir::IrNodeId::new(ast_id.get())
                             .expect("valid ir node id from ast let node");
                         lowering.ir.public_lets_mut().insert(ir_let_id);
                     }
-                }
-            }
-        }
     }
 }
 
@@ -188,9 +175,9 @@ pub(super) fn populate_lambda_params(
 
     // Walk AST to find all Lambda nodes and extract their parameter binding names
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(_node) = arena.get(ast_id) {
-                if let Some(paideia_as_ast::ExprData::Lambda { params, .. }) =
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(_node) = arena.get(ast_id)
+                && let Some(paideia_as_ast::ExprData::Lambda { params, .. }) =
                     arena.expr_data(ast_id)
                 {
                     // Map Lambda IR node ID to parameter node IDs
@@ -237,8 +224,6 @@ pub(super) fn populate_lambda_params(
                         // we fall back to synthetic _param_<index> in emit_walker.
                     }
                 }
-            }
-        }
     }
 }
 
@@ -260,12 +245,12 @@ pub(super) fn populate_var_binding_names(
 
     // Walk AST to find all ExprPath nodes (variable references)
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::ExprPath {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::ExprPath {
                     // Extract the last segment of the path (the identifier)
-                    if let Some(paideia_as_ast::ExprData::Path { segments }) = arena.expr_data(ast_id) {
-                        if !segments.is_empty() {
+                    if let Some(paideia_as_ast::ExprData::Path { segments }) = arena.expr_data(ast_id)
+                        && !segments.is_empty() {
                             let last_segment_id = segments[segments.len() - 1];
                             if let Some(segment_node) = arena.get(last_segment_id) {
                                 // The segment should be an Ident node
@@ -286,10 +271,7 @@ pub(super) fn populate_var_binding_names(
                                 }
                             }
                         }
-                    }
                 }
-            }
-        }
     }
 }
 
@@ -308,8 +290,8 @@ pub(super) fn populate_literal_bytes(
     // Walk AST to find all ExprString, ExprByteString, and ExprInlineBytes nodes
     // and extract their payloads
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id) {
                 match node.kind {
                     paideia_as_ast::NodeKind::ExprString => {
                         if let Some(paideia_as_ast::ExprData::StringLiteral(bytes)) =
@@ -362,6 +344,5 @@ pub(super) fn populate_literal_bytes(
                     _ => {}
                 }
             }
-        }
     }
 }

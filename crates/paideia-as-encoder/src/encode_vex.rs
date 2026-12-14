@@ -118,7 +118,7 @@ impl Vex3 {
 pub fn can_use_vex2(b_reg_id: u8, x_reg_id: Option<u8>) -> bool {
     // B bit is inverted: 1 means low register (0-7), 0 means high (8-15)
     let b_is_high = (b_reg_id & 0x08) != 0;
-    let x_is_high = x_reg_id.map_or(false, |id| (id & 0x08) != 0);
+    let x_is_high = x_reg_id.is_some_and(|id| (id & 0x08) != 0);
 
     // 2-byte VEX allowed only if both B and X are low (or X is absent)
     !b_is_high && !x_is_high

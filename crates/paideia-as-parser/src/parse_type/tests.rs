@@ -1226,11 +1226,11 @@ fn parse_enum_p0198_missing_lbrace() {
         tok(TokenKind::LParen, 5),
         tok(TokenKind::Eof, 6),
     ];
-    let (arena, result, diags) = parse_t(tokens);
+    let (_arena, result, diags) = parse_t(tokens);
 
     // Should error with P0198 (malformed enum)
     assert!(result.is_err());
-    assert!(diags.len() > 0);
+    assert!(!diags.is_empty());
     // The diagnostic code should be 198 for malformed enum
     assert!(diags.iter().any(|d| d.code().number() == 198));
 }
@@ -1247,11 +1247,11 @@ fn parse_enum_p0198_missing_rparen() {
         tok(TokenKind::RBrace, 16),
         tok(TokenKind::Eof, 17),
     ];
-    let (arena, result, diags) = parse_t(tokens);
+    let (_arena, result, diags) = parse_t(tokens);
 
     // Should error with P0198
     assert!(result.is_err());
-    assert!(diags.len() > 0);
+    assert!(!diags.is_empty());
     assert_eq!(diags[0].code().number(), 198);
 }
 
@@ -1266,11 +1266,11 @@ fn parse_enum_p0198_missing_rbrace() {
         tok(TokenKind::Ident, 10), // B
         tok(TokenKind::Eof, 11),
     ];
-    let (arena, result, diags) = parse_t(tokens);
+    let (_arena, result, diags) = parse_t(tokens);
 
     // Should error with P0198
     assert!(result.is_err());
-    assert!(diags.len() > 0);
+    assert!(!diags.is_empty());
     assert_eq!(diags[0].code().number(), 198);
 }
 

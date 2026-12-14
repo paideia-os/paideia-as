@@ -26,7 +26,7 @@ fn get_repo_root() -> PathBuf {
 
 /// Helper to load and parse a .pdx file into an AST.
 fn load_and_parse_fixture(fixture_path: &Path) -> (SourceMap, AstArena) {
-    let bytes = fs::read(fixture_path).expect(&format!("Failed to read fixture: {}", fixture_path.display()));
+    let bytes = fs::read(fixture_path).unwrap_or_else(|_| panic!("Failed to read fixture: {}", fixture_path.display()));
 
     let mut source_map = SourceMap::new();
     let content_string = String::from_utf8_lossy(&bytes).into_owned();
@@ -88,7 +88,7 @@ fn jump_table_dense_fixture_wildcard_ok() {
 
     // Verify the IR was produced (not empty).
     assert!(
-        result.ir.len() > 0,
+        !result.ir.is_empty(),
         "Dense fixture should produce IR nodes"
     );
 
@@ -96,12 +96,11 @@ fn jump_table_dense_fixture_wildcard_ok() {
     let mut match_node_id = None;
     for i in 1..=result.ir.len() {
         let ir_id = paideia_as_ir::IrNodeId::new(i as u32).expect("valid id");
-        if let Some(node) = result.ir.get(ir_id) {
-            if node.kind == paideia_as_ir::IrKind::Match {
+        if let Some(node) = result.ir.get(ir_id)
+            && node.kind == paideia_as_ir::IrKind::Match {
                 match_node_id = Some(ir_id);
                 break;
             }
-        }
     }
 
     let match_id = match_node_id.expect("Dense fixture should have at least one Match IR node");
@@ -112,12 +111,12 @@ fn jump_table_dense_fixture_wildcard_ok() {
         .get(match_id)
         .expect("Match node should have MatchDispatchMeta");
 
-    assert_eq!(
-        meta.jump_table, true,
+    assert!(
+        meta.jump_table,
         "Dense fixture should have jump_table = true"
     );
-    assert_eq!(
-        meta.density_ok, true,
+    assert!(
+        meta.density_ok,
         "Dense fixture should pass density check (density_ok = true). \
          Actual: covered_arms={}, range={}, density formula: {} * 2 >= {}",
         meta.covered_arms, meta.range, meta.covered_arms, meta.range
@@ -170,7 +169,7 @@ fn jump_table_sparse_fixture_wildcard_ok() {
 
     // Verify the IR was produced.
     assert!(
-        result.ir.len() > 0,
+        !result.ir.is_empty(),
         "Sparse fixture should produce IR nodes"
     );
 
@@ -178,12 +177,11 @@ fn jump_table_sparse_fixture_wildcard_ok() {
     let mut match_node_id = None;
     for i in 1..=result.ir.len() {
         let ir_id = paideia_as_ir::IrNodeId::new(i as u32).expect("valid id");
-        if let Some(node) = result.ir.get(ir_id) {
-            if node.kind == paideia_as_ir::IrKind::Match {
+        if let Some(node) = result.ir.get(ir_id)
+            && node.kind == paideia_as_ir::IrKind::Match {
                 match_node_id = Some(ir_id);
                 break;
             }
-        }
     }
 
     let match_id = match_node_id.expect("Sparse fixture should have at least one Match IR node");
@@ -194,12 +192,12 @@ fn jump_table_sparse_fixture_wildcard_ok() {
         .get(match_id)
         .expect("Match node should have MatchDispatchMeta");
 
-    assert_eq!(
-        meta.jump_table, true,
+    assert!(
+        meta.jump_table,
         "Sparse fixture should have jump_table = true"
     );
-    assert_eq!(
-        meta.density_ok, false,
+    assert!(
+        !meta.density_ok,
         "Sparse fixture should fail density check (density_ok = false). \
          Actual: covered_arms={}, range={}, density formula: {} * 2 >= {} is {}",
         meta.covered_arms, meta.range, meta.covered_arms, meta.range,
@@ -248,12 +246,11 @@ fn jump_table_non_int_fixture_triggers_t0550() {
     let mut match_node_id = None;
     for i in 1..=result.ir.len() {
         let ir_id = paideia_as_ir::IrNodeId::new(i as u32).expect("valid id");
-        if let Some(node) = result.ir.get(ir_id) {
-            if node.kind == paideia_as_ir::IrKind::Match {
+        if let Some(node) = result.ir.get(ir_id)
+            && node.kind == paideia_as_ir::IrKind::Match {
                 match_node_id = Some(ir_id);
                 break;
             }
-        }
     }
 
     let match_id = match_node_id.expect("Non-int fixture should have at least one Match IR node");
@@ -264,12 +261,12 @@ fn jump_table_non_int_fixture_triggers_t0550() {
         .get(match_id)
         .expect("Match node should have MatchDispatchMeta");
 
-    assert_eq!(
-        meta.jump_table, true,
+    assert!(
+        meta.jump_table,
         "Non-int fixture should have jump_table = true (attribute is present)"
     );
-    assert_eq!(
-        meta.density_ok, false,
+    assert!(
+        !meta.density_ok,
         "Non-int fixture should have density_ok = false (non-integer patterns force fallback)"
     );
 }
@@ -299,12 +296,11 @@ fn jump_table_dense_populate_creates_rodata_entries() {
     let mut match_node_id = None;
     for i in 1..=result.ir.len() {
         let ir_id = paideia_as_ir::IrNodeId::new(i as u32).expect("valid id");
-        if let Some(node) = result.ir.get(ir_id) {
-            if node.kind == IrKind::Match {
+        if let Some(node) = result.ir.get(ir_id)
+            && node.kind == IrKind::Match {
                 match_node_id = Some(ir_id);
                 break;
             }
-        }
     }
 
     let match_id = match_node_id.expect("Dense fixture should have at least one Match IR node");
@@ -319,8 +315,8 @@ fn jump_table_dense_populate_creates_rodata_entries() {
         *m  // Copy the metadata
     };
 
-    assert_eq!(meta.jump_table, true, "Dense fixture should have jump_table = true");
-    assert_eq!(meta.density_ok, true, "Dense fixture should pass density check");
+    assert!(meta.jump_table, "Dense fixture should have jump_table = true");
+    assert!(meta.density_ok, "Dense fixture should pass density check");
 
     // Call populate_jump_tables_from_mutable_arena (the shipped variant).
     data_encoder::populate_jump_tables_from_mutable_arena(&mut result.ir);

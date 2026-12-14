@@ -323,8 +323,8 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         };
 
         // If checked, validate UTF-8
-        if checked {
-            if let Err(e) = std::str::from_utf8(&bytes) {
+        if checked
+            && let Err(e) = std::str::from_utf8(&bytes) {
                 let msg = format!("file is not valid UTF-8: invalid byte sequence at byte {}", e.valid_up_to());
                 let diag = Diagnostic::error(p_code(281))
                     .message(msg)
@@ -333,7 +333,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                 self.emit_diagnostic(diag);
                 return Err(ParseError);
             }
-        }
 
         // Expect `)`
         if !self.at(TokenKind::RParen) {

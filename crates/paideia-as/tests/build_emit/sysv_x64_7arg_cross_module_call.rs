@@ -59,13 +59,12 @@ fn build_emit_sysv_x64_7arg_cross_module_call() {
     let mut callee_addr: Option<u64> = None;
     let mut callee_size: Option<u64> = None;
     for symbol in obj_a.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "callee_seven" {
+        if let Ok(name) = symbol.name()
+            && name == "callee_seven" {
                 callee_addr = Some(symbol.address());
                 callee_size = Some(symbol.size());
                 break;
             }
-        }
     }
 
     let callee_addr = callee_addr.expect("callee_seven symbol not found");
@@ -120,13 +119,12 @@ fn build_emit_sysv_x64_7arg_cross_module_call() {
     let mut caller_addr: Option<u64> = None;
     let mut caller_size: Option<u64> = None;
     for symbol in obj_b.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "caller_seven" {
+        if let Ok(name) = symbol.name()
+            && name == "caller_seven" {
                 caller_addr = Some(symbol.address());
                 caller_size = Some(symbol.size());
                 break;
             }
-        }
     }
 
     let caller_addr = caller_addr.expect("caller_seven symbol not found");

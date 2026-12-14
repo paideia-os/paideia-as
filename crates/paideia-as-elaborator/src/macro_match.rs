@@ -439,7 +439,7 @@ fn read_fragment_segment(call_text: &str, cursor: &mut usize) -> String {
     call_text[start..*cursor].trim().to_string()
 }
 
-fn resolve_span_text<'s>(source: &'s str, span: Span) -> &'s str {
+fn resolve_span_text(source: &str, span: Span) -> &str {
     let start = span.byte_start() as usize;
     let end = start.saturating_add(span.byte_len() as usize);
     if start > source.len() || end > source.len() {
@@ -593,8 +593,8 @@ fn match_elems(
 
                 // Emit M0310 if not all fragments captured the same count.
                 let counts: Vec<usize> = per_frag.values().map(|v| v.len()).collect();
-                if let Some(first) = counts.first() {
-                    if !counts.iter().all(|c| c == first) {
+                if let Some(first) = counts.first()
+                    && !counts.iter().all(|c| c == first) {
                         diags.push(
                             Diagnostic::error(m_code(M_REP_COUNT_MISMATCH))
                                 .message(format!(
@@ -606,7 +606,6 @@ fn match_elems(
                                 .finish(),
                         );
                     }
-                }
 
                 // Emit one repeated binding per fragment name.
                 for (name, reps) in per_frag {

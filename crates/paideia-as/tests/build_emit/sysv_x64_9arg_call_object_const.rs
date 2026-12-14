@@ -54,9 +54,9 @@ fn seventh_symbol_has_pc32_relocation() {
     let mut reloc_found = false;
     for section in file.sections() {
         for (_offset, relocation) in section.relocations() {
-            if let RelocationTarget::Symbol(sym_idx) = relocation.target() {
-                if let Ok(sym) = file.symbol_by_index(sym_idx) {
-                    if sym.name().ok() == Some("SEVENTH") {
+            if let RelocationTarget::Symbol(sym_idx) = relocation.target()
+                && let Ok(sym) = file.symbol_by_index(sym_idx)
+                    && sym.name().ok() == Some("SEVENTH") {
                         assert_eq!(
                             relocation.kind(),
                             RelocationKind::Relative,
@@ -69,8 +69,6 @@ fn seventh_symbol_has_pc32_relocation() {
                         );
                         reloc_found = true;
                     }
-                }
-            }
         }
     }
     assert!(
@@ -115,8 +113,8 @@ fn caller_loads_object_const_then_stores_to_stack_slot_zero_before_call() {
             load_reg = Some(instr.op0_register());
             load_pos = Some(i);
         }
-        if let Some(reg) = load_reg {
-            if store_pos.is_none()
+        if let Some(reg) = load_reg
+            && store_pos.is_none()
                 && instr.mnemonic() == Mnemonic::Mov
                 && instr.op0_kind() == OpKind::Memory
                 && instr.memory_base() == Register::RSP
@@ -126,7 +124,6 @@ fn caller_loads_object_const_then_stores_to_stack_slot_zero_before_call() {
             {
                 store_pos = Some(i);
             }
-        }
     }
 
     assert!(

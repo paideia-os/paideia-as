@@ -136,7 +136,7 @@ fn unsafe_body_hlt_iced_x86_round_trip() {
 
     // Expect: hlt (1 byte)
     assert!(
-        insts.len() >= 1,
+        !insts.is_empty(),
         "expected at least 1 instruction (hlt), got {}",
         insts.len()
     );
@@ -186,7 +186,7 @@ fn unsafe_body_cli_iced_x86_round_trip() {
 
     // Expect: cli (1 byte)
     assert!(
-        insts.len() >= 1,
+        !insts.is_empty(),
         "expected at least 1 instruction (cli), got {}",
         insts.len()
     );
@@ -336,7 +336,7 @@ fn unsafe_body_swapgs_iced_x86_round_trip() {
 
     // Expect: swapgs (3 bytes)
     assert!(
-        insts.len() >= 1,
+        !insts.is_empty(),
         "expected at least 1 instruction (swapgs), got {}",
         insts.len()
     );

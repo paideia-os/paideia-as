@@ -188,10 +188,10 @@ pub fn run_macro_expand_directives(
 
 /// Walk `root_id`'s Structure item list (and every nested
 /// Module / Structure / Functor body) and collect every MacroDecl.
-fn collect_macro_decls<'a>(
-    arena: &'a AstArena,
+fn collect_macro_decls(
+    arena: &AstArena,
     root_id: NodeId,
-) -> Vec<(NodeId, &'a MacroDeclData)> {
+) -> Vec<(NodeId, &MacroDeclData)> {
     let mut out: Vec<(NodeId, &MacroDeclData)> = Vec::new();
     collect_from(arena, root_id, &mut out);
     out

@@ -222,9 +222,9 @@ pub(super) fn run_walker_pipeline(
 
                 // Walk all IR nodes to find App nodes
                 for ir_idx in 0..ir_arena.len() {
-                    if let Some(ir_id) = IrNodeId::new((ir_idx + 1) as u32) {
-                        if let Some(ir_node) = ir_arena.get(ir_id) {
-                            if ir_node.kind == IrKind::App {
+                    if let Some(ir_id) = IrNodeId::new((ir_idx + 1) as u32)
+                        && let Some(ir_node) = ir_arena.get(ir_id)
+                            && ir_node.kind == IrKind::App {
                                 let app_children = ir_arena.children(ir_id);
 
                                 // App structure: [callee, arg0, arg1, ...]
@@ -252,8 +252,6 @@ pub(super) fn run_walker_pipeline(
                                     }
                                 }
                             }
-                        }
-                    }
                 }
             }
 
@@ -273,10 +271,10 @@ pub(super) fn run_walker_pipeline(
         // before their Let binding is processed, if the Lambda has a lower node ID),
         // the ABI is already available for lookup.
         for i in 0..arena.len() {
-            if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-                if let Some(node) = arena.get(ast_id) {
-                    if node.kind == paideia_as_ast::NodeKind::Let {
-                        if let Some(paideia_as_ast::ItemData::Let {
+            if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+                && let Some(node) = arena.get(ast_id)
+                    && node.kind == paideia_as_ast::NodeKind::Let
+                        && let Some(paideia_as_ast::ItemData::Let {
                             abi: Some(cc),
                             value: value_id,
                             ..
@@ -291,9 +289,6 @@ pub(super) fn run_walker_pipeline(
                             let ir_lambda_id = value_id.get();
                             emit_walker.state_mut().insert_lambda_abi(ir_lambda_id, ir_cc);
                         }
-                    }
-                }
-            }
         }
 
         // #1131: Populate the IR's data table with module-level Let bindings.

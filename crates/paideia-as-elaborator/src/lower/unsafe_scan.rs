@@ -17,9 +17,9 @@ pub(super) fn collect_nodes_in_unsafe_blocks(ast: &AstArena) -> HashSet<u32> {
 
     for i in 0..ast.len() {
         let ast_id = NodeId::new((i + 1) as u32).expect("non-zero node id");
-        if let Some(node) = ast.get(ast_id) {
-            if node.kind == NodeKind::ExprUnsafe {
-                if let Some(paideia_as_ast::ExprData::Unsafe { block, .. }) =
+        if let Some(node) = ast.get(ast_id)
+            && node.kind == NodeKind::ExprUnsafe
+                && let Some(paideia_as_ast::ExprData::Unsafe { block, .. }) =
                     ast.expr_data(ast_id)
                 {
                     // Recursively collect While/Loop nodes inside this unsafe block
@@ -27,8 +27,6 @@ pub(super) fn collect_nodes_in_unsafe_blocks(ast: &AstArena) -> HashSet<u32> {
                         collect_unsafe_descendants(ast, stmt_id, &mut nodes_in_unsafe_blocks);
                     }
                 }
-            }
-        }
     }
 
     nodes_in_unsafe_blocks

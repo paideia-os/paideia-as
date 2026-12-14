@@ -43,17 +43,15 @@ fn two_let_with_app_has_both_relocations() {
 
     for section in file.sections() {
         for (_offset, relocation) in section.relocations() {
-            if let object::RelocationTarget::Symbol(idx) = relocation.target() {
-                if let Ok(symbol) = file.symbol_by_index(idx) {
-                    if let Ok(name) = symbol.name() {
+            if let object::RelocationTarget::Symbol(idx) = relocation.target()
+                && let Ok(symbol) = file.symbol_by_index(idx)
+                    && let Ok(name) = symbol.name() {
                         if name == "get_a" {
                             get_a_found = true;
                         } else if name == "get_b" {
                             get_b_found = true;
                         }
                     }
-                }
-            }
         }
     }
 

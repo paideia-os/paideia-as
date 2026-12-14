@@ -28,13 +28,11 @@ pub(super) fn populate_auto_jump_table_meta(ir: &mut IrArena) {
     let mut match_node_ids = Vec::new();
     for node_idx in 0..ir.len() {
         let node_id = IrNodeId::new((node_idx + 1) as u32);
-        if let Some(node_id) = node_id {
-            if let Some(node) = ir.get(node_id) {
-                if node.kind == IrKind::Match {
+        if let Some(node_id) = node_id
+            && let Some(node) = ir.get(node_id)
+                && node.kind == IrKind::Match {
                     match_node_ids.push(node_id);
                 }
-            }
-        }
     }
 
     // For each Match node, attempt to inject auto-dispatch metadata.
@@ -127,7 +125,7 @@ fn process_match_for_auto_dispatch(ir: &mut IrArena, match_node_id: IrNodeId) {
     // Strict-consecutive: covered_arms == (max - min + 1).
     let min_idx = *variant_indices.first().unwrap();
     let max_idx = *variant_indices.last().unwrap();
-    let range = (max_idx - min_idx + 1) as u32;
+    let range = max_idx - min_idx + 1;
     let covered_arms = variant_indices.len() as u32;
 
     if covered_arms != range {

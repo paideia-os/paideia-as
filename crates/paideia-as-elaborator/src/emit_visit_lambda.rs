@@ -48,7 +48,7 @@ pub(crate) fn b1707_code() -> DiagnosticCode {
 /// v0.22.0 (#1326 phase 3): `@no_frame` (or an unsafe body, which never
 /// emits a frame-pointer prologue either) is incompatible with a
 /// >6-parameter SysV lambda — the idx>=6 params are read back at
-/// `[rbp + N]`, which requires the frame-pointer prologue to be present.
+/// > `[rbp + N]`, which requires the frame-pointer prologue to be present.
 pub(crate) fn b1708_code() -> DiagnosticCode {
     DiagnosticCode::new(Category::B, Severity::Error, 1708)
         .expect("B1708 is within valid B range")
@@ -214,14 +214,12 @@ impl EmitWalker {
 
         // If this lambda's body is another lambda, register its parameters too
         let children = arena.children(lambda_node_id);
-        if let Some(&body_id) = children.first() {
-            if let Some(body_node) = arena.get(body_id) {
-                if body_node.kind == IrKind::Lambda {
+        if let Some(&body_id) = children.first()
+            && let Some(body_node) = arena.get(body_id)
+                && body_node.kind == IrKind::Lambda {
                     // Recursively register nested lambda's parameters
                     self.register_nested_lambda_params(body_id, arena, param_index + 1);
                 }
-            }
-        }
     }
 
     /// #1233/#995 T0540 follow-up: register this lambda's closure captures (if
@@ -488,12 +486,11 @@ impl EmitWalker {
         // `emit_call.rs` sibling guard falls that call site back to
         // Slice B behaviour, and skipping the bump here keeps the
         // prologue byte-identical for those callers.
-        if !is_no_frame {
-            if let Some(&sret_bump) = arena
+        if !is_no_frame
+            && let Some(&sret_bump) = arena
                 .caller_sret_frame_bump_table()
                 .get(lambda_node_id)
-            {
-                if sret_bump > 0 {
+                && sret_bump > 0 {
                     self.arm_pending_first_instr_unless_claimed(lambda_node_id);
                     let mut sub_ops: SmallVec<[Operand; 3]> = SmallVec::new();
                     sub_ops.push(Operand::Reg(abi::RSP));
@@ -509,13 +506,11 @@ impl EmitWalker {
                     let sret_id = self.alloc_synthetic_id();
                     self.emit_inst(sret_id, sub_inst);
                 }
-            }
-        }
 
         // #1233: Emit prologue (sub rsp, total_size) for lambdas with closure frame layout.
         // This reserves stack space for closure fat pairs + environment records.
-        if let Some(frame_layout) = arena.closure_frame_meta().get(lambda_node_id) {
-            if frame_layout.total_size > 0 {
+        if let Some(frame_layout) = arena.closure_frame_meta().get(lambda_node_id)
+            && frame_layout.total_size > 0 {
                 // Issue #994: arm the pending-first-instr shim so this `sub rsp` lands
                 // as lambda_first_instr[L] — it is the true first instruction of this
                 // function IF NO frame-pointer prologue was emitted just above. Every
@@ -549,12 +544,11 @@ impl EmitWalker {
                 let prologue_id = self.alloc_synthetic_id();
                 self.emit_inst(prologue_id, sub_inst);
             }
-        }
 
         // Get the body (Lambda has exactly one child).
         let children = arena.children(lambda_node_id);
-        if let Some(&body_id) = children.first() {
-            if let Some(body_node) = arena.get(body_id) {
+        if let Some(&body_id) = children.first()
+            && let Some(body_node) = arena.get(body_id) {
                 match body_node.kind {
                     // PA19-r19-006: Literal-return function `fn() -> 42` or `fn() -> N`.
                     // Emit: mov rax, imm64; ret
@@ -629,11 +623,11 @@ impl EmitWalker {
                         // Handles field reads from struct-typed bindings like `fn () -> record_var.field`
                         let fa_children = arena.children(body_id);
                         let recv = fa_children.first().and_then(|&r| arena.get(r).map(|n| (r, n.kind)));
-                        if let Some((recv_id, IrKind::Var)) = recv {
-                            if let Some(name) = arena.binding_names().get(recv_id) {
-                                if !self.state.local_bindings.contains(name)
-                                    && arena.symbols().lookup_by_name(name).is_some() {
-                                    if let Some(info) = arena.field_access_info().get(body_id) {
+                        if let Some((recv_id, IrKind::Var)) = recv
+                            && let Some(name) = arena.binding_names().get(recv_id)
+                                && !self.state.local_bindings.contains(name)
+                                    && arena.symbols().lookup_by_name(name).is_some()
+                                    && let Some(info) = arena.field_access_info().get(body_id) {
                                         // Extract field info before calling mutable methods to avoid borrow conflicts
                                         let field_info = if let Some(layout) = self.state.record_layouts.get(&info.type_id) {
                                             layout.fields.get(info.field_index as usize).map(|f| (f.offset as i32, f.size, f.signed))
@@ -649,12 +643,8 @@ impl EmitWalker {
                                                 name.to_string(), offset, size, signed);
                                             let ret_id = IrNodeId::new(lambda_node_id.get()*2 + 1).unwrap();
                                             self.emit_ret(ret_id, arena);
-                                            return;
                                         }
                                     }
-                                }
-                            }
-                        }
                     }
                     // Phase 7 m4-001: bitwise-NOT `fn (x) -> ~x`.
                     // BitNot has a single child (the operand). For the simple
@@ -726,30 +716,29 @@ impl EmitWalker {
                                 app_children.len()
                             );
                         }
-                        if app_children.len() > 0 {
-                            if cfg!(debug_assertions) {
+                        if !app_children.is_empty()
+                            && cfg!(debug_assertions) {
                                 eprintln!(
                                     "[visit_lambda App] Lambda {} child[0]={}",
                                     lambda_node_id.get(),
                                     app_children[0].get()
                                 );
                             }
-                        }
                         // App has structure: [callee, arg0, arg1, ...]
 
                         // PA-R17-015: Detect FieldAccess pattern for single-instruction RIP-relative call.
                         // Matches: (vops.read)(f, buf, len) where vops is module-level.
                         // Optimizes from mov+call (2 instructions) to single call [rip + sym + addend].
-                        if app_children.len() >= 1 {
+                        if !app_children.is_empty() {
                             let callee_id = app_children[0];
-                            if let Some(callee_node) = arena.get(callee_id) {
-                                if callee_node.kind == IrKind::FieldAccess {
+                            if let Some(callee_node) = arena.get(callee_id)
+                                && callee_node.kind == IrKind::FieldAccess {
                                     // Callee is a field access; check if it's a module-level symbol.fnptr
                                     let fa_children = arena.children(callee_id);
-                                    if fa_children.len() >= 1 {
+                                    if !fa_children.is_empty() {
                                         let receiver_id = fa_children[0];
-                                        if let Some(receiver_node) = arena.get(receiver_id) {
-                                            if receiver_node.kind == IrKind::Var {
+                                        if let Some(receiver_node) = arena.get(receiver_id)
+                                            && receiver_node.kind == IrKind::Var {
                                                 // Receiver is a Var; extract its name.
                                                 if let Some(receiver_name) =
                                                     arena.binding_names().get(receiver_id)
@@ -767,8 +756,7 @@ impl EmitWalker {
                                                                 let field_index = fa_info.field_index as usize;
                                                                 if let Some(layout) =
                                                                     self.state.record_layouts.get(&type_id)
-                                                                {
-                                                                    if field_index < layout.fields.len() {
+                                                                    && field_index < layout.fields.len() {
                                                                         let field_offset =
                                                                             layout.fields[field_index].offset as i32;
                                                                         self.emit_indirect_call_via_mem_rip_sym(
@@ -780,31 +768,28 @@ impl EmitWalker {
                                                                         );
                                                                         return;
                                                                     }
-                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
                                     }
                                 }
-                            }
                         }
 
                         // PA-r17-004b: Detect FieldAccess pattern for record-field callee (local-bound).
                         // Matches: (v.read)(a, b, c) where v is local-bound (register-held record).
                         // Differs from PA-R17-015: receiver IS in local_bindings, NOT in module symbols.
-                        if app_children.len() >= 1 {
+                        if !app_children.is_empty() {
                             let callee_id = app_children[0];
-                            if let Some(callee_node) = arena.get(callee_id) {
-                                if callee_node.kind == IrKind::FieldAccess {
+                            if let Some(callee_node) = arena.get(callee_id)
+                                && callee_node.kind == IrKind::FieldAccess {
                                     // Callee is a field access; check if it's a local-bound record field.
                                     let fa_children = arena.children(callee_id);
-                                    if fa_children.len() >= 1 {
+                                    if !fa_children.is_empty() {
                                         let receiver_id = fa_children[0];
-                                        if let Some(receiver_node) = arena.get(receiver_id) {
-                                            if receiver_node.kind == IrKind::Var {
+                                        if let Some(receiver_node) = arena.get(receiver_id)
+                                            && receiver_node.kind == IrKind::Var {
                                                 // Receiver is a Var; extract its name.
                                                 if let Some(receiver_name) =
                                                     arena.binding_names().get(receiver_id)
@@ -820,8 +805,7 @@ impl EmitWalker {
                                                             let field_index = fa_info.field_index as usize;
                                                             if let Some(layout) =
                                                                 self.state.record_layouts.get(&type_id)
-                                                            {
-                                                                if field_index < layout.fields.len() {
+                                                                && field_index < layout.fields.len() {
                                                                     let field_offset =
                                                                         layout.fields[field_index].offset as i32;
                                                                     self.emit_indirect_call_via_mem_base_disp(
@@ -833,19 +817,16 @@ impl EmitWalker {
                                                                     );
                                                                     return;
                                                                 }
-                                                            }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
                                     }
                                 }
-                            }
                         }
 
                         // PA-r17-004: 3-way dispatch for call sites: local binding, module symbol, or cross-file.
-                        if app_children.len() >= 1 {
+                        if !app_children.is_empty() {
                             let _callee_id = app_children[0];
                             let _num_args = app_children.len() - 1; // args are children[1..]
 
@@ -883,22 +864,22 @@ impl EmitWalker {
                                 // Differs from (2): sym.kind is Object, NOT Function.
                                 // Pattern: Let(f, Borrow(Var(target_fn))) where target_fn resolves to Function symbol.
                                 // Emit single RIP-relative indirect call: FF 15 disp32.
-                                if let Some(sym) = arena.symbols().lookup_by_name(name) {
-                                    if sym.kind == SymbolKind::Object {
+                                if let Some(sym) = arena.symbols().lookup_by_name(name)
+                                    && sym.kind == SymbolKind::Object {
                                         // Check: Let's RHS is a Borrow whose operand is a Var resolving to a Function.
                                         let let_node_children = arena.children(sym.ir_node);
-                                        if let Some(&rhs_id) = let_node_children.first() {
-                                            if let Some(rhs_node) = arena.get(rhs_id) {
-                                                if rhs_node.kind == IrKind::Borrow {
+                                        if let Some(&rhs_id) = let_node_children.first()
+                                            && let Some(rhs_node) = arena.get(rhs_id)
+                                                && rhs_node.kind == IrKind::Borrow {
                                                     // Borrow: check if its operand is a Var
                                                     let borrow_children = arena.children(rhs_id);
-                                                    if let Some(&operand_id) = borrow_children.first() {
-                                                        if let Some(operand_node) = arena.get(operand_id) {
-                                                            if operand_node.kind == IrKind::Var {
+                                                    if let Some(&operand_id) = borrow_children.first()
+                                                        && let Some(operand_node) = arena.get(operand_id)
+                                                            && operand_node.kind == IrKind::Var {
                                                                 // Extract var name and verify it resolves to Function
-                                                                if let Some(target_fn_name) = arena.binding_names().get(operand_id) {
-                                                                    if let Some(target_sym) = arena.symbols().lookup_by_name(target_fn_name) {
-                                                                        if target_sym.kind == SymbolKind::Function {
+                                                                if let Some(target_fn_name) = arena.binding_names().get(operand_id)
+                                                                    && let Some(target_sym) = arena.symbols().lookup_by_name(target_fn_name)
+                                                                        && target_sym.kind == SymbolKind::Function {
                                                                             // Matched fnptr Object! Emit indirect call via RIP-relative symbol.
                                                                             self.emit_indirect_call_via_mem_rip_sym(
                                                                                 lambda_node_id,
@@ -909,16 +890,9 @@ impl EmitWalker {
                                                                             );
                                                                             return;
                                                                         }
-                                                                    }
-                                                                }
                                                             }
-                                                        }
-                                                    }
                                                 }
-                                            }
-                                        }
                                     }
-                                }
 
                                 // (2) Module symbol lookup by exact name — direct call.
                                 //
@@ -1287,13 +1261,13 @@ impl EmitWalker {
                             // Navigate through the arm structure to find the actual body
                             // The arm body is a child of the arm node (typically Action)
                             let arm_children = arena.children(first_arm_id);
-                            if let Some(&arm_body_id) = arm_children.first() {
-                                if let Some(arm_body_node) = arena.get(arm_body_id) {
+                            if let Some(&arm_body_id) = arm_children.first()
+                                && let Some(arm_body_node) = arena.get(arm_body_id) {
                                     // Check if the arm body (or its expression) is an EnumCons
                                     if arm_body_node.kind == IrKind::EnumCons {
                                         // Found an enum construction; get its type_id
-                                        if let Some(info) = arena.enum_cons_info().get(arm_body_id) {
-                                            if let Some(layout) = self.state.enum_layout(info.type_id) {
+                                        if let Some(info) = arena.enum_cons_info().get(arm_body_id)
+                                            && let Some(layout) = self.state.enum_layout(info.type_id) {
                                                 tail = if layout.size <= 16 {
                                                     TailContext::ReturnRaxRdx
                                                 } else {
@@ -1302,10 +1276,8 @@ impl EmitWalker {
                                                     }
                                                 };
                                             }
-                                        }
                                     }
                                 }
-                            }
                         }
 
                         // Emit the match in tail position with proper context
@@ -1453,7 +1425,6 @@ impl EmitWalker {
                     }
                 }
             }
-        }
     }
 
     /// Emit MOV of a literal value into a register at an explicit IrNodeId.

@@ -255,9 +255,7 @@ fn slice_b_template_with_no_refs_is_all_literal() {
     let root = result.expect("should parse");
     assert!(
         diags
-            .iter()
-            .filter(|d| d.code().severity() == Severity::Error)
-            .next()
+            .iter().find(|d| d.code().severity() == Severity::Error)
             .is_none()
     );
 

@@ -58,14 +58,13 @@ fn build_emit_pa10_008_multi_fn_module_distinct_offsets() {
     // Collect symbols for f, g, h.
     let mut symbols = std::collections::HashMap::new();
     for symbol in obj.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "f" || name == "g" || name == "h" {
+        if let Ok(name) = symbol.name()
+            && (name == "f" || name == "g" || name == "h") {
                 symbols.insert(
                     name.to_string(),
                     (symbol.address() as u32, symbol.size() as u32),
                 );
             }
-        }
     }
 
     assert_eq!(

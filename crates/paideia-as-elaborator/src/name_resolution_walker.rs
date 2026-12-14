@@ -138,22 +138,19 @@ impl IrWalker for NameResolutionWalker {
         _arena: &IrArena,
         ctx: &mut WalkerCtx<'_>,
     ) {
-        match node.kind {
-            IrKind::Let => {
-                // Record this Let binding for future Var lookups.
-                // Get the file ID from the writer if available, otherwise use 0.
-                let file_id = ctx
-                    .pass_state::<NameResolutionPassState>()
-                    .map(|w| w.file_id())
-                    .unwrap_or(FileId(0));
-                let span = Span {
-                    file: file_id,
-                    start: ByteOffset(node.span.byte_start()),
-                    end: ByteOffset(node.span.byte_end()),
-                };
-                self.push_let_binding(id, span);
-            }
-            _ => {}
+        if node.kind == IrKind::Let {
+            // Record this Let binding for future Var lookups.
+            // Get the file ID from the writer if available, otherwise use 0.
+            let file_id = ctx
+                .pass_state::<NameResolutionPassState>()
+                .map(|w| w.file_id())
+                .unwrap_or(FileId(0));
+            let span = Span {
+                file: file_id,
+                start: ByteOffset(node.span.byte_start()),
+                end: ByteOffset(node.span.byte_end()),
+            };
+            self.push_let_binding(id, span);
         }
     }
 

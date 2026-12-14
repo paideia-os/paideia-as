@@ -430,24 +430,23 @@ fn caller_persistent_slot_emits_lea_rbp_relative_no_transient_sub_add() {
         .position(|i| i.mnemonic == Mnemonic::Call)
         .expect("CALL must be present");
     for inst in &insts[lea_idx + 1..call_idx] {
-        if inst.mnemonic == Mnemonic::Sub {
-            if let Some(Operand::Reg(r)) = inst.operands.first() {
+        if inst.mnemonic == Mnemonic::Sub
+            && let Some(Operand::Reg(r)) = inst.operands.first() {
                 assert_ne!(
                     *r, abi::RSP,
                     "no rsp Sub between persistent-slot LEA and CALL: {:?}",
                     inst
                 );
             }
-        }
     }
 
     // No post-CALL `add rsp, 32` (Slice B release skipped when
     // persistent slot is in play).
     let ret_idx = insts.iter().position(|i| i.mnemonic == Mnemonic::Ret).unwrap();
     for inst in &insts[call_idx + 1..ret_idx] {
-        if inst.mnemonic == Mnemonic::Add {
-            if let Some(Operand::Reg(r)) = inst.operands.first() {
-                if let Some(Operand::Imm64(v)) = inst.operands.get(1) {
+        if inst.mnemonic == Mnemonic::Add
+            && let Some(Operand::Reg(r)) = inst.operands.first()
+                && let Some(Operand::Imm64(v)) = inst.operands.get(1) {
                     // The `add rsp, 32` release we're guarding against.
                     // Other `add rsp, N` (MS shadow-space etc.) don't
                     // apply here — this test is SysV with no ABI
@@ -458,8 +457,6 @@ fn caller_persistent_slot_emits_lea_rbp_relative_no_transient_sub_add() {
                         inst
                     );
                 }
-            }
-        }
     }
 }
 
@@ -603,8 +600,8 @@ fn sysv_memory_callee_with_skip_sret_splice_omits_slice_c_splice() {
     // tail is absent — the body is `Literal 0` which would emit
     // `mov rax, 0`, distinguishable from `mov rax, rdi`.
     for inst in &insts {
-        if inst.mnemonic == Mnemonic::Mov && inst.operands.len() == 2 {
-            if let (Operand::Reg(r0), Operand::Reg(r1)) =
+        if inst.mnemonic == Mnemonic::Mov && inst.operands.len() == 2
+            && let (Operand::Reg(r0), Operand::Reg(r1)) =
                 (&inst.operands[0], &inst.operands[1])
             {
                 assert!(
@@ -613,7 +610,6 @@ fn sysv_memory_callee_with_skip_sret_splice_omits_slice_c_splice() {
                      that tails Slice C's Memory-placement splice"
                 );
             }
-        }
     }
 }
 

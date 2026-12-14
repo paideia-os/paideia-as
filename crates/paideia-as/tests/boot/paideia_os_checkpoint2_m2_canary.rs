@@ -51,7 +51,9 @@ mod integration_tests {
 
     /// Run paideia-as build command and return the exit status.
     fn run_paideia_as_build(input_file: &Path, output_file: &Path) -> std::process::ExitStatus {
-        let status = Command::new("paideia-as")
+        
+
+        Command::new("paideia-as")
             .arg("build")
             .arg("--emit")
             .arg("elf64")
@@ -59,9 +61,7 @@ mod integration_tests {
             .arg("-o")
             .arg(output_file)
             .status()
-            .expect("failed to execute paideia-as");
-
-        status
+            .expect("failed to execute paideia-as")
     }
 
     /// Check if .data section is present and non-empty in an ELF file.

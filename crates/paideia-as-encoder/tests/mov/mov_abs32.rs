@@ -248,7 +248,7 @@ fn mov_mem_abs32_max_u32_imm() {
                 name: "kernel_data".to_string(),
                 addend: 0,
             },
-            Operand::Imm64(0xFFFF_FFFF as i64),
+            Operand::Imm64(0xFFFF_FFFF_i64),
         ],
         byte_offset_in_text: None,
         mode: InstrMode::Mode32,

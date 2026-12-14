@@ -45,11 +45,10 @@ pub(super) fn is_lvalue_infix_assignment(ast: &AstArena, lhs: NodeId) -> bool {
         if n.kind == NodeKind::Ident {
             return true;
         }
-        if n.kind == NodeKind::ExprPath {
-            if let Some(ExprData::Path { segments }) = ast.expr_data(lhs) {
+        if n.kind == NodeKind::ExprPath
+            && let Some(ExprData::Path { segments }) = ast.expr_data(lhs) {
                 return segments.len() == 1;
             }
-        }
     }
     false
 }
@@ -97,18 +96,16 @@ pub(super) fn store_children(
     // Try Pattern 5: counter = v (bare Ident or single-segment ExprPath)
     // For var store, children are [Var(lhs), op, Var(rhs)]
     // Both LHS and RHS become Var nodes in the IR.
-    if let Some(n) = ast.get(lhs) {
-        if n.kind == NodeKind::Ident || n.kind == NodeKind::ExprPath {
+    if let Some(n) = ast.get(lhs)
+        && (n.kind == NodeKind::Ident || n.kind == NodeKind::ExprPath) {
             if n.kind == NodeKind::Ident {
                 return Some(vec![lhs, op, rhs]);
             }
-            if let Some(ExprData::Path { segments }) = ast.expr_data(lhs) {
-                if segments.len() == 1 {
+            if let Some(ExprData::Path { segments }) = ast.expr_data(lhs)
+                && segments.len() == 1 {
                     return Some(vec![lhs, op, rhs]);
                 }
-            }
         }
-    }
     None
 }
 

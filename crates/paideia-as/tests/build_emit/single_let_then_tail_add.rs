@@ -19,7 +19,7 @@ fn single_let_then_tail_add_compiles() {
 
     let bytes = out.artifact_bytes();
     assert!(
-        bytes.len() > 0,
+        !bytes.is_empty(),
         "compiled artifact should have non-zero size"
     );
 }
@@ -39,7 +39,7 @@ fn single_let_then_tail_add_emits_for_tail_expr() {
 
     // Verify that .text has some content (compilation succeeded)
     assert!(
-        text_data.len() > 0,
+        !text_data.is_empty(),
         ".text section should have content"
     );
 }

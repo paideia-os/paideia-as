@@ -2957,7 +2957,7 @@
             let mut buf = CodeBuffer::new();
             let mut stats = EncodeStats::new();
             let result =
-                encode_instruction(&b4_005_build_r11_collision(mnem.clone()), &mut buf, &mut stats);
+                encode_instruction(&b4_005_build_r11_collision(mnem), &mut buf, &mut stats);
             match result {
                 Err(EncodeError::Unsupported(msg)) => {
                     assert!(
@@ -2994,7 +2994,7 @@
             Mnemonic::Add,
         ] {
             let inst = Instruction {
-                mnemonic: mnem.clone(),
+                mnemonic: mnem,
                 operands: smallvec::smallvec![Operand::Reg(RegId(0)), Operand::Imm64(mid_imm)],
                 encoding_hint: None,
                 byte_offset_in_text: None,

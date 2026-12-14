@@ -68,11 +68,10 @@ impl EmitWalker {
         }
 
         // PA-r15-009b (#1032): Check for jump-table dispatch
-        if let Some(dispatch_meta) = arena.match_dispatch_meta().get(match_node_id) {
-            if dispatch_meta.jump_table && dispatch_meta.density_ok {
+        if let Some(dispatch_meta) = arena.match_dispatch_meta().get(match_node_id)
+            && dispatch_meta.jump_table && dispatch_meta.density_ok {
                 return self.visit_match_jump_table(match_node_id, arena, dispatch_meta);
             }
-        }
 
         let scrutinee_id = children[0];
         let arm_ids: Vec<IrNodeId> = children[1..].to_vec();
@@ -86,8 +85,8 @@ impl EmitWalker {
         }
 
         // Early check: if scrutinee is not a Var, fire T0556
-        if let Some(scrutinee_node) = arena.get(scrutinee_id) {
-            if scrutinee_node.kind != IrKind::Var {
+        if let Some(scrutinee_node) = arena.get(scrutinee_id)
+            && scrutinee_node.kind != IrKind::Var {
                 self.push_typed_diag(
                     t0556_code(),
                     format!(
@@ -100,7 +99,6 @@ impl EmitWalker {
                 );
                 return;
             }
-        }
 
         // Read enum type from scrutinee table
         let enum_type_id = match arena.match_scrutinee_table().get(match_node_id) {
@@ -220,8 +218,8 @@ impl EmitWalker {
                         IrKind::Var => {
                             // Var arm (e.g., `x`): move variable value to RAX
                             // Get binding name from binding_names table
-                            if let Some(var_name) = arena.binding_names().get(arm_id) {
-                                if let Some(var_reg) = self.state.local_bindings.get(var_name) {
+                            if let Some(var_name) = arena.binding_names().get(arm_id)
+                                && let Some(var_reg) = self.state.local_bindings.get(var_name) {
                                     // Variable is already in a register; move it to RAX if needed
                                     if var_reg != abi::RAX {
                                         let mov_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 5)
@@ -239,7 +237,6 @@ impl EmitWalker {
                                         });
                                     }
                                 }
-                            }
                         }
                         IrKind::App => self.emit_arm_body_app(arm_id, arena, match_node_id, idx as u32),
                         _ => {
@@ -544,8 +541,8 @@ impl EmitWalker {
                     IrKind::Var => {
                         // Var arm (e.g., `x`): move variable value to RAX
                         // Get binding name from binding_names table
-                        if let Some(var_name) = arena.binding_names().get(arm_id) {
-                            if let Some(var_reg) = self.state.local_bindings.get(var_name) {
+                        if let Some(var_name) = arena.binding_names().get(arm_id)
+                            && let Some(var_reg) = self.state.local_bindings.get(var_name) {
                                 // Variable is already in a register; move it to RAX if needed
                                 if var_reg != abi::RAX {
                                     let mov_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 5)
@@ -563,7 +560,6 @@ impl EmitWalker {
                                     });
                                 }
                             }
-                        }
                     }
                     IrKind::App => self.emit_arm_body_app(arm_id, arena, match_node_id, idx as u32),
                     _ => {

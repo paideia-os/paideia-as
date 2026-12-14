@@ -907,7 +907,7 @@ fn pass_two_pending_labels_is_vec() {
     pending_labels.push("label2".to_string());
     assert_eq!(pending_labels.len(), 2);
     // Verify we can drain all labels
-    let drained: Vec<String> = pending_labels.drain(..).collect();
+    let drained: Vec<String> = std::mem::take(&mut pending_labels);
     assert_eq!(drained.len(), 2);
     assert_eq!(drained[0], "label1");
     assert_eq!(drained[1], "label2");
@@ -920,7 +920,7 @@ fn pass_two_label_drain_consumes_all() {
     // so the next instruction doesn't inherit pending labels
     // from the previous one.
     let mut pending: Vec<String> = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-    let consumed: Vec<_> = pending.drain(..).collect();
+    let consumed: Vec<_> = std::mem::take(&mut pending);
     assert_eq!(consumed.len(), 3);
     assert!(pending.is_empty(), "drain should empty the vector");
 }

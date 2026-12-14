@@ -95,11 +95,10 @@ fn field_ids_of_first_struct(arena: &AstArena) -> Vec<NodeId> {
             Some(n) => n,
             None => break,
         };
-        if node.kind == paideia_as_ast::NodeKind::Struct {
-            if let Some(ItemData::Struct { fields, .. }) = arena.item_data(id) {
+        if node.kind == paideia_as_ast::NodeKind::Struct
+            && let Some(ItemData::Struct { fields, .. }) = arena.item_data(id) {
                 return fields.iter().map(|(name, _)| *name).collect();
             }
-        }
     }
     Vec::new()
 }

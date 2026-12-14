@@ -124,12 +124,11 @@ pub(super) fn populate_field_access_info(
                 // the field name so emit_field_access can emit a RIP-relative store
                 // against the bare exported symbol. Skip the deref form: `(*p).field`
                 // on an untyped p is genuinely unresolvable at this stage.
-                if !receiver_is_deref {
-                    if let Some(ir_field_access_id) = ast_to_ir.get(&ast_id) {
+                if !receiver_is_deref
+                    && let Some(ir_field_access_id) = ast_to_ir.get(&ast_id) {
                         ir.module_field_refs_mut()
                             .insert(*ir_field_access_id, field_name.clone());
                     }
-                }
                 continue;
             }
         };
@@ -150,8 +149,8 @@ pub(super) fn populate_field_access_info(
             Some(id) => id,
             None => {
                 // Emit T0552 diagnostic: unknown struct type
-                if let Some(receiver_node) = ast.get(*receiver_id) {
-                    if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
+                if let Some(receiver_node) = ast.get(*receiver_id)
+                    && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
                         let diag = Diagnostic::error(code)
                             .message(format!(
                                 "Unsupported struct type: '{}' (not found in struct registry)",
@@ -161,7 +160,6 @@ pub(super) fn populate_field_access_info(
                             .finish();
                         let _ = sink.emit(diag);
                     }
-                }
                 continue;
             }
         };
@@ -179,8 +177,8 @@ pub(super) fn populate_field_access_info(
             Some(idx) => idx as u32,
             None => {
                 // Emit T0552 diagnostic: unknown field
-                if let Some(field_node) = ast.get(*field_id) {
-                    if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
+                if let Some(field_node) = ast.get(*field_id)
+                    && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 552) {
                         let diag = Diagnostic::error(code)
                             .message(format!(
                                 "Unknown field '{}' in struct '{}'",
@@ -190,7 +188,6 @@ pub(super) fn populate_field_access_info(
                             .finish();
                         let _ = sink.emit(diag);
                     }
-                }
                 continue;
             }
         };

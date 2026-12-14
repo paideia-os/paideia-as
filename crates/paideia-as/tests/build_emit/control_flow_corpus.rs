@@ -111,7 +111,7 @@ fn test_fixture(name: &str, _pascal_case_module: &str) {
     // Read expected bytes from expected_bytes.txt
     let expected_path = build_emit_data("control_flow", &format!("{}.expected_bytes.txt", name));
     let expected_text = std::fs::read_to_string(&expected_path)
-        .expect(&format!("{}.expected_bytes.txt should exist", name));
+        .unwrap_or_else(|_| panic!("{}.expected_bytes.txt should exist", name));
     let expected_bytes = parse_expected_bytes(&expected_text);
 
     // Assert byte-for-byte match

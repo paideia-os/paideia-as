@@ -58,8 +58,10 @@ use std::borrow::Cow;
 /// builder helper [`if_break`] matches the spec's `(brk, flt)`
 /// positional convention.
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub enum Doc {
     /// Empty document; identity under concat.
+    #[default]
     Nil,
     /// A literal string. Callers must not embed `\n`; use
     /// [`Doc::HardLine`] for unconditional breaks.
@@ -88,11 +90,6 @@ pub enum Doc {
     },
 }
 
-impl Default for Doc {
-    fn default() -> Self {
-        Doc::Nil
-    }
-}
 
 /// A literal-text document.
 ///

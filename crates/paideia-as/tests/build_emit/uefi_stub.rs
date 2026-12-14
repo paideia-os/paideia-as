@@ -575,7 +575,7 @@ fn uefi_efi_drift_detects_via_constants() {
         let name = cap.get(1).unwrap().as_str().to_string();
         let value_str = cap.get(2).unwrap().as_str();
         let value = u64::from_str_radix(&value_str[2..], 16)
-            .expect(&format!("Invalid hex value for {}: {}", name, value_str));
+            .unwrap_or_else(|_| panic!("Invalid hex value for {}: {}", name, value_str));
         constants.insert(name, value);
     }
 

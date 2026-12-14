@@ -150,8 +150,8 @@ impl<'a> Lexer<'a> {
                 let next_byte = self.content.as_bytes()[cursor_usize + 1];
                 // Check if this might be a lifetime: ' followed by identifier-like char
                 if next_byte == b'_'
-                    || (next_byte >= b'a' && next_byte <= b'z')
-                    || (next_byte >= b'A' && next_byte <= b'Z')
+                    || next_byte.is_ascii_lowercase()
+                    || next_byte.is_ascii_uppercase()
                 {
                     // Tentatively scan as a lifetime identifier
                     let ident_start = (cursor_usize + 1) as u32;

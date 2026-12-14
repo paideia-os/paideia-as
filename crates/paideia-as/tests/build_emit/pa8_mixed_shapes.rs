@@ -63,15 +63,14 @@ fn build_emit_pa8_mixed_shapes() {
     // Collect symbols in order.
     let mut symbols = vec![];
     for symbol in obj.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "id1" || name == "not1" || name == "id2" || name == "not2" {
+        if let Ok(name) = symbol.name()
+            && (name == "id1" || name == "not1" || name == "id2" || name == "not2") {
                 symbols.push((
                     name.to_string(),
                     symbol.address() as u32,
                     symbol.size() as u32,
                 ));
             }
-        }
     }
 
     assert_eq!(symbols.len(), 4, "expected 4 function symbols");

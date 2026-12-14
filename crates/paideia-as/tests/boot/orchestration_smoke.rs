@@ -144,7 +144,7 @@ fn boot_orchestration_builds_with_all_symbols() {
 
     // Verify that we extracted the .text section
     assert!(
-        text_bytes.len() > 0,
+        !text_bytes.is_empty(),
         ".text section must exist and contain bytes"
     );
 

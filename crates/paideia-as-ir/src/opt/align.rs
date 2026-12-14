@@ -20,14 +20,13 @@ pub fn detect_alignment_sites(arena: &IrArena) -> Vec<IrNodeId> {
     // Collect all Loop nodes from the arena.
     // Phase-4-m1-009: check arena for Loop IR nodes with loop metadata.
     for node_id in 1..=(arena.len() as u32) {
-        if let Some(id) = IrNodeId::new(node_id) {
-            if let Some(node) = arena.get(id) {
+        if let Some(id) = IrNodeId::new(node_id)
+            && let Some(node) = arena.get(id) {
                 // If this is a Loop node and it has metadata, it's an alignment candidate.
                 if node.kind == IrKind::Loop && arena.loop_meta().get(id).is_some() {
                     sites.push(id);
                 }
             }
-        }
     }
 
     sites

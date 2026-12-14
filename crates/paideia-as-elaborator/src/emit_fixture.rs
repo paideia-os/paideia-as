@@ -242,7 +242,7 @@ mod tests {
         let lit = f.literal(7);
         let let_id = f.named_let("x", lit);
         assert_eq!(
-            f.arena.binding_names().get(let_id).as_deref(),
+            f.arena.binding_names().get(let_id),
             Some("x")
         );
     }

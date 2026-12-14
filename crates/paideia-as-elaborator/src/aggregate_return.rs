@@ -390,7 +390,7 @@ pub fn sysv_callee_sret_store(
         "sysv_callee_sret_store: zero-size aggregate cannot be Memory-classified"
     );
     assert!(
-        size_bytes % 8 == 0,
+        size_bytes.is_multiple_of(8),
         "sysv_callee_sret_store: non-multiple-of-8 aggregate size {} not yet supported \
          (follow-up: tail-byte MOV chain / REP MOVSB variant)",
         size_bytes
@@ -571,7 +571,7 @@ pub fn ms_callee_sret_store(
         "ms_callee_sret_store: zero-size aggregate cannot be Memory-classified"
     );
     assert!(
-        size_bytes % 8 == 0,
+        size_bytes.is_multiple_of(8),
         "ms_callee_sret_store: non-multiple-of-8 aggregate size {} not yet supported \
          (follow-up: tail-byte MOV chain / REP MOVSB variant)",
         size_bytes

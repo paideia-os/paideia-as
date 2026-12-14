@@ -245,9 +245,9 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         // Check for record constructor: `Ident { field: expr, ... }`
         // Only attempt if lhs is a bare Ident path (single-segment ExprPath).
         // Disambiguate by peeking ahead after `{`: if we see `Ident :`, it's likely a record constructor.
-        if self.at(TokenKind::LBrace) {
-            if let Some(ExprData::Path { segments }) = self.arena().expr_data(lhs) {
-                if segments.len() == 1 && self.is_likely_record_cons() {
+        if self.at(TokenKind::LBrace)
+            && let Some(ExprData::Path { segments }) = self.arena().expr_data(lhs)
+                && segments.len() == 1 && self.is_likely_record_cons() {
                     // This looks like a record constructor; parse it.
                     let type_name_id = segments[0];
                     let lhs_span = self.arena().get(lhs).map(|nd| nd.span).unwrap_or_else(|| {
@@ -261,8 +261,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                         lhs = record_cons_expr;
                     }
                 }
-            }
-        }
 
         Ok(lhs)
     }

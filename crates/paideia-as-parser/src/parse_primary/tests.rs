@@ -809,7 +809,7 @@ fn rejects_missing_file() {
     assert!(result.is_err(), "expected parse to fail for missing file");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for missing file");
 }
@@ -839,7 +839,7 @@ fn rejects_absolute_path() {
     assert!(result.is_err(), "expected parse to fail for absolute path");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for absolute path");
 }
@@ -869,7 +869,7 @@ fn rejects_empty_path() {
     assert!(result.is_err(), "expected parse to fail for empty path");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for empty path");
 }
@@ -903,7 +903,7 @@ fn rejects_directory_target() {
     assert!(result.is_err(), "expected parse to fail for directory target");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(
         diag.code().number(),
@@ -1036,7 +1036,7 @@ fn missing_paren_after_directive() {
     assert!(result.is_err(), "expected parse to fail for missing paren");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for missing paren");
 }
@@ -1066,7 +1066,7 @@ fn missing_string_literal() {
     assert!(result.is_err(), "expected parse to fail for missing string literal");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for missing string literal");
 }
@@ -1105,7 +1105,7 @@ fn rejects_oversized_file() {
     assert!(result.is_err(), "expected parse to fail for oversized file");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 280, "expected P0280 for oversized file");
 }
@@ -1209,7 +1209,7 @@ fn include_str_rejects_invalid_utf8() {
     let temp_dir = TempDir::new().unwrap();
     let data_file = temp_dir.path().join("invalid.txt");
     // [0x48, 0xFF, 0x69] - 0xFF is invalid in UTF-8
-    std::fs::write(&data_file, &[0x48u8, 0xFF, 0x69]).unwrap();
+    std::fs::write(&data_file, [0x48u8, 0xFF, 0x69]).unwrap();
 
     let source = r#"@include_str("invalid.txt")"#;
     let tokens = vec![
@@ -1235,7 +1235,7 @@ fn include_str_rejects_invalid_utf8() {
     assert!(result.is_err(), "expected parse to fail for invalid UTF-8");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 281, "expected P0281 for invalid UTF-8");
     assert!(
@@ -1252,7 +1252,7 @@ fn include_str_rejects_lone_continuation_byte() {
     let temp_dir = TempDir::new().unwrap();
     let data_file = temp_dir.path().join("lone.txt");
     // [0x80] - lone continuation byte
-    std::fs::write(&data_file, &[0x80u8]).unwrap();
+    std::fs::write(&data_file, [0x80u8]).unwrap();
 
     let source = r#"@include_str("lone.txt")"#;
     let tokens = vec![
@@ -1278,7 +1278,7 @@ fn include_str_rejects_lone_continuation_byte() {
     assert!(result.is_err(), "expected parse to fail for lone continuation byte");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 281, "expected P0281 for lone continuation byte");
     assert!(
@@ -1361,7 +1361,7 @@ fn include_str_rejects_missing_file() {
     assert!(result.is_err(), "expected parse to fail for missing file");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for missing file");
 }
@@ -1391,7 +1391,7 @@ fn include_str_rejects_absolute_path() {
     assert!(result.is_err(), "expected parse to fail for absolute path");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for absolute path");
 }
@@ -1403,7 +1403,7 @@ fn include_str_bom_included_verbatim() {
     let temp_dir = TempDir::new().unwrap();
     let data_file = temp_dir.path().join("bom.txt");
     // UTF-8 BOM + "hi" = [0xEF, 0xBB, 0xBF, 0x68, 0x69]
-    std::fs::write(&data_file, &[0xEF, 0xBB, 0xBF, 0x68, 0x69]).unwrap();
+    std::fs::write(&data_file, [0xEF, 0xBB, 0xBF, 0x68, 0x69]).unwrap();
 
     let source = r#"@include_str("bom.txt")"#;
     let tokens = vec![
@@ -1495,7 +1495,7 @@ fn include_bytes_as_str_accepts_invalid_utf8() {
     let temp_dir = TempDir::new().unwrap();
     let data_file = temp_dir.path().join("invalid.bin");
     // [0x48, 0xFF, 0x69] - 0xFF is invalid in UTF-8, but should be accepted by _as_str
-    std::fs::write(&data_file, &[0x48u8, 0xFF, 0x69]).unwrap();
+    std::fs::write(&data_file, [0x48u8, 0xFF, 0x69]).unwrap();
 
     let source = r#"@include_bytes_as_str("invalid.bin")"#;
     let tokens = vec![
@@ -1563,7 +1563,7 @@ fn include_bytes_as_str_rejects_missing_file() {
     assert!(result.is_err(), "expected parse to fail for missing file");
 
     let diags = sink.diagnostics();
-    assert!(diags.len() > 0, "expected at least one diagnostic");
+    assert!(!diags.is_empty(), "expected at least one diagnostic");
     let diag = &diags[0];
     assert_eq!(diag.code().number(), 279, "expected P0279 for missing file");
 }

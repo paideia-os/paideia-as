@@ -106,7 +106,7 @@ fn test_mov_reg8_imm_round_trip(reg_id: u8, imm: u8) {
 
     let mut stats = EncodeStats::new();
     paideia_as_encoder::encode_instruction(&inst, &mut buf, &mut stats)
-        .expect(&format!("encoding failed for reg_id={}", reg_id));
+        .unwrap_or_else(|_| panic!("encoding failed for reg_id={}", reg_id));
 
     // Decode and validate
     let mut decoder = Decoder::new(64, buf.as_slice(), DecoderOptions::NONE);
@@ -116,7 +116,7 @@ fn test_mov_reg8_imm_round_trip(reg_id: u8, imm: u8) {
     assert_eq!(decoded.mnemonic(), IcedMnem::Mov);
 
     // Validate immediate
-    assert_eq!(decoded.immediate8() as u8, imm);
+    assert_eq!(decoded.immediate8(), imm);
 
     // Validate operand count
     assert_eq!(decoded.op_count(), 2);

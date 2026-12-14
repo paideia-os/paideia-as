@@ -272,7 +272,7 @@ fn lock_xadd_q_sweep_all_src_regs() {
         // ModR/M: mod=00, reg=(src_id&7), rm=000 → 0x00 | ((src_id&7) << 3)
         assert_eq!(
             buf.as_slice()[4],
-            ((src_id & 7) as u8) << 3,
+            ((src_id & 7)) << 3,
             "incorrect ModR/M reg field for r{:?}",
             src_id
         );

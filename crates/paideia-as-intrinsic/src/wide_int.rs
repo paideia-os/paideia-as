@@ -723,7 +723,7 @@ mod tests {
         // encoder emits a runtime trap check in the M2 row.
         let spec = Divu64::validate_call(&[u64_val(), u64_val(), u64_val()])
             .expect("runtime zero is invisible at descriptor time");
-        assert_eq!(spec.divisor_is_literal, false);
+        assert!(!spec.divisor_is_literal);
     }
 
     // --- code() coverage -------------------------------------------------

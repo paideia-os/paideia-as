@@ -6,8 +6,7 @@
 
 mod common;
 
-use common::{create_instruction_node, create_test_arena};
-use paideia_as_ir::instruction::{Mnemonic, Operand, RegId};
+use common::create_test_arena;
 use paideia_as_ir::opt::{OptDiagSink, OptPass, TailCallPass};
 
 /// Test that tailcall pass smoke-tests with empty arena.

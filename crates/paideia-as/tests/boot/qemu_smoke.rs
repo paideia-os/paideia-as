@@ -12,13 +12,12 @@ use std::process::Command;
 #[test]
 fn qemu_smoke_uart_writes_x() {
     // Gate on QEMU availability.
-    if Command::new("which")
+    if !Command::new("which")
         .arg("qemu-system-x86_64")
         .output()
         .ok()
         .map(|o| !o.stdout.is_empty())
         .unwrap_or(false)
-        == false
     {
         println!("qemu not found; skipping");
         return;

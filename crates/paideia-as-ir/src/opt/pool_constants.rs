@@ -9,8 +9,6 @@ use crate::IrArena;
 use crate::instruction::Operand;
 use crate::node::IrNodeId;
 
-#[cfg(test)]
-use crate::instruction::InstrMode;
 use std::collections::HashMap;
 
 /// The constant-pool optimization pass.
@@ -24,7 +22,7 @@ pub fn detect_repeated_imm64(arena: &IrArena) -> HashMap<i64, usize> {
     let instructions = arena.instructions();
 
     // Iterate over all instructions in the side-table
-    for (_node_id, inst) in instructions.entries() {
+    for inst in instructions.entries().values() {
         // Scan operands for Imm64 values
         for operand in &inst.operands {
             if let Operand::Imm64(value) = operand {

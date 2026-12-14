@@ -152,14 +152,14 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
                 "name": e.name,
                 "source_path": e.source_path,
             });
-            let _ = writeln!(out, "{}", json.to_string());
+            let _ = writeln!(out, "{}", json);
         }
         let suite_json = serde_json::json!({
             "type": "suite",
             "event": "listed",
             "count": test_count,
         });
-        let _ = writeln!(out, "{}", suite_json.to_string());
+        let _ = writeln!(out, "{}", suite_json);
         return;
     }
 
@@ -176,7 +176,7 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
         "event": "started",
         "test_count": test_count,
     });
-    let _ = writeln!(out, "{}", start_json.to_string());
+    let _ = writeln!(out, "{}", start_json);
 
     for e in entries {
         let started = serde_json::json!({
@@ -185,7 +185,7 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
             "name": e.name,
             "source_path": e.source_path,
         });
-        let _ = writeln!(out, "{}", started.to_string());
+        let _ = writeln!(out, "{}", started);
 
         let event = if failed_paths.contains(&e.source_path) {
             "failed"
@@ -198,7 +198,7 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
             "name": e.name,
             "exec_time": 0.0,
         });
-        let _ = writeln!(out, "{}", payload.to_string());
+        let _ = writeln!(out, "{}", payload);
     }
 
     // Explicit file-level errors: emit even for files with no discovered
@@ -210,7 +210,7 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
             "path": f.path.display().to_string(),
             "messages": f.messages,
         });
-        let _ = writeln!(out, "{}", ev.to_string());
+        let _ = writeln!(out, "{}", ev);
     }
 
     let suite_event = if outcome.summary.failed > 0 || !outcome.failed_files.is_empty() {
@@ -226,7 +226,7 @@ fn emit_json(out: &mut dyn Write, entries: &[TestEntry], outcome: &RunOutcome, l
         "filtered_out": outcome.summary.filtered,
         "file_errors": outcome.failed_files.len(),
     });
-    let _ = writeln!(out, "{}", suite_ok.to_string());
+    let _ = writeln!(out, "{}", suite_ok);
 }
 
 /// TAP 13 format.

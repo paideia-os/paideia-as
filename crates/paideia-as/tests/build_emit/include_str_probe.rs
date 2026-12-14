@@ -46,8 +46,8 @@ fn include_str_emits_exact_file_bytes() {
     // Find the payload symbol and extract its bytes from .rodata
     let mut payload_bytes: Option<Vec<u8>> = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "payload" {
+        if let Ok(name) = sym.name()
+            && name == "payload" {
                 let addr = sym.address() as usize;
                 let size = sym.size() as usize;
                 if size == 8 && addr + size <= rodata.len() {
@@ -55,7 +55,6 @@ fn include_str_emits_exact_file_bytes() {
                 }
                 break;
             }
-        }
     }
 
     let actual_bytes = payload_bytes.expect("payload symbol should exist in .rodata with size 8");

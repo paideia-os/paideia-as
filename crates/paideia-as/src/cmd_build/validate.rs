@@ -16,18 +16,18 @@ pub(super) fn validate_link_section_on_non_lambda(
     sink: &mut VecSink,
 ) {
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
-                    if let Some(paideia_as_ast::ItemData::Let {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let
+                    && let Some(paideia_as_ast::ItemData::Let {
                         link_section: Some(_),
                         value: value_id,
                         ..
                     }) = arena.item_data(ast_id)
                     {
                         // Check if the value is a lambda (ExprLambda)
-                        if let Some(value_node) = arena.get(*value_id) {
-                            if value_node.kind == paideia_as_ast::NodeKind::ExprLambda {
+                        if let Some(value_node) = arena.get(*value_id)
+                            && value_node.kind == paideia_as_ast::NodeKind::ExprLambda {
                                 // Emit P0284: lambda bindings cannot use @link_section
                                 let code = paideia_as_diagnostics::DiagnosticCode::new(
                                     paideia_as_diagnostics::Category::P,
@@ -40,11 +40,7 @@ pub(super) fn validate_link_section_on_non_lambda(
                                     .finish();
                                 let _ = sink.emit(diag);
                             }
-                        }
                     }
-                }
-            }
-        }
     }
 }
 
@@ -53,18 +49,18 @@ pub(super) fn validate_link_section_on_non_lambda(
 /// emit P0286 error and reject.
 pub(super) fn validate_abi_on_lambda(arena: &AstArena, sink: &mut VecSink) {
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
-                    if let Some(paideia_as_ast::ItemData::Let {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let
+                    && let Some(paideia_as_ast::ItemData::Let {
                         abi: Some(_),
                         value: value_id,
                         ..
                     }) = arena.item_data(ast_id)
                     {
                         // Check if the value is a lambda (ExprLambda)
-                        if let Some(value_node) = arena.get(*value_id) {
-                            if value_node.kind != paideia_as_ast::NodeKind::ExprLambda {
+                        if let Some(value_node) = arena.get(*value_id)
+                            && value_node.kind != paideia_as_ast::NodeKind::ExprLambda {
                                 // Emit P0286: @abi is only valid on lambda-shaped bindings
                                 let code = paideia_as_diagnostics::DiagnosticCode::new(
                                     paideia_as_diagnostics::Category::P,
@@ -77,11 +73,7 @@ pub(super) fn validate_abi_on_lambda(arena: &AstArena, sink: &mut VecSink) {
                                     .finish();
                                 let _ = sink.emit(diag);
                             }
-                        }
                     }
-                }
-            }
-        }
     }
 }
 
@@ -115,10 +107,10 @@ pub(super) fn validate_abi_on_lambda(arena: &AstArena, sink: &mut VecSink) {
 pub(super) fn validate_ms_x64_emit_anchor(arena: &AstArena, sink: &mut VecSink) {
     let _ = &sink; // reserved for future narrow rejections
     for i in 0..arena.len() {
-        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32) {
-            if let Some(node) = arena.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
-                    if let Some(paideia_as_ast::ItemData::Let {
+        if let Some(ast_id) = paideia_as_ast::NodeId::new((i + 1) as u32)
+            && let Some(node) = arena.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let
+                    && let Some(paideia_as_ast::ItemData::Let {
                         abi: Some(paideia_as_ast::CallingConvention::Ms),
                         value: _,
                         ..
@@ -129,8 +121,5 @@ pub(super) fn validate_ms_x64_emit_anchor(arena: &AstArena, sink: &mut VecSink) 
                         // lowering. Downstream diagnostics (T0540, T0521) fire
                         // for genuinely-unsupported patterns (stack-arg reads).
                     }
-                }
-            }
-        }
     }
 }

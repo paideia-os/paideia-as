@@ -97,8 +97,8 @@ fn link_section_default_section_absent_for_this_symbol() {
 
     // Scan all symbols and assert payload is NOT in .rodata
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "payload" {
+        if let Ok(name) = sym.name()
+            && name == "payload" {
                 let sym_section_idx = match sym.section() {
                     object::SymbolSection::Section(idx) => idx,
                     _ => return, // Symbol not in a regular section
@@ -112,7 +112,6 @@ fn link_section_default_section_absent_for_this_symbol() {
                 }
                 return; // Found and validated the symbol
             }
-        }
     }
 
     panic!("payload symbol must exist in the ELF");

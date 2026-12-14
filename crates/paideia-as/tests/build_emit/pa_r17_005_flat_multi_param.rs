@@ -55,15 +55,14 @@ fn extract_symbol_bytes(file: &object::File<'_>, symbol_name: &str) -> Option<Ve
     }
 
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == symbol_name {
+        if let Ok(name) = sym.name()
+            && name == symbol_name {
                 let sym_addr = sym.address() as usize;
                 let sym_size = sym.size() as usize;
                 if sym_size > 0 && sym_addr + sym_size <= text_bytes.len() {
                     return Some(text_bytes[sym_addr..sym_addr + sym_size].to_vec());
                 }
             }
-        }
     }
 
     None
@@ -241,7 +240,7 @@ fn zero_param() {
     // Verify the symbol exists (size may be 0 if constant-folded by elaborator)
     let found = file
         .symbols()
-        .any(|sym| sym.name().map_or(false, |n| n == "zero_param"));
+        .any(|sym| sym.name() == Ok("zero_param"));
 
     assert!(found, "Symbol zero_param should exist in ELF");
 

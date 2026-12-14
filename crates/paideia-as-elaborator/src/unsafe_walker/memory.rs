@@ -93,8 +93,8 @@ pub(super) fn parse_deref_operand(
                         _ => None,
                     };
 
-                    if let Some(idx) = field_index {
-                        if idx < layout.fields.len() {
+                    if let Some(idx) = field_index
+                        && idx < layout.fields.len() {
                             let field_layout = &layout.fields[idx];
                             let disp = field_layout.offset as i32;
                             return Ok(Operand::MemSib {
@@ -104,7 +104,6 @@ pub(super) fn parse_deref_operand(
                                 disp,
                             });
                         }
-                    }
 
                     // Field not found
                     Err(OperandError::UnresolvedFieldOffset(span))
@@ -241,7 +240,7 @@ fn extract_sib_components(
                     // Get operator symbol
                     let op_str = get_infix_op_name(ast, *op, source_map);
 
-                    match op_str.as_deref() {
+                    match op_str {
                         Some("+") | Some("-") => {
                             // Addition/subtraction: base + disp or index*scale + base + disp
                             combine_additive_terms(ast, *lhs, *rhs, op_str == Some("-"), source_map)

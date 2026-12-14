@@ -970,8 +970,7 @@ impl EmitPassState {
 
                 struct_align = struct_align.max(field_align);
 
-                current_offset = ((current_offset + (field_align as u64) - 1)
-                    / (field_align as u64))
+                current_offset = current_offset.div_ceil(field_align as u64)
                     * (field_align as u64);
 
                 finalised_fields.push(FieldLayout {
@@ -986,8 +985,7 @@ impl EmitPassState {
             }
 
             if valid {
-                let struct_size = ((current_offset + (struct_align as u64) - 1)
-                    / (struct_align as u64))
+                let struct_size = current_offset.div_ceil(struct_align as u64)
                     * (struct_align as u64);
 
                 self.record_layouts.insert(

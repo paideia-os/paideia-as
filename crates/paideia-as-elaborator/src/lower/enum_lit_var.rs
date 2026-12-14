@@ -41,7 +41,7 @@ pub(super) fn populate_enum_lit_var_rewrites(
                 // Unit-variant filter: only index if payload is empty
                 unit_variant_lookup
                     .entry(variant_name.clone())
-                    .or_insert_with(Vec::new)
+                    .or_default()
                     .push((type_id, idx as u32));
             }
         }
@@ -61,41 +61,35 @@ pub(super) fn populate_enum_lit_var_rewrites(
         };
 
         // Process item-level Let bindings (ItemData::Let).
-        if ast_node.kind == paideia_as_ast::NodeKind::Let {
-            if let Some(paideia_as_ast::ItemData::Let { name, .. }) = ast.item_data(ast_id) {
-                if let Some(binding_name) =
+        if ast_node.kind == paideia_as_ast::NodeKind::Let
+            && let Some(paideia_as_ast::ItemData::Let { name, .. }) = ast.item_data(ast_id)
+                && let Some(binding_name) =
                     extract_source_text_for_record_cons(ast, source_map, *name)
                 {
                     shadow_names.insert(binding_name);
                 }
-            }
-        }
 
         // Process statement-level Let bindings (StmtData::Let).
-        if ast_node.kind == paideia_as_ast::NodeKind::StmtLet {
-            if let Some(paideia_as_ast::StmtData::Let { name, .. }) = ast.stmt_data(ast_id) {
-                if let Some(binding_name) =
+        if ast_node.kind == paideia_as_ast::NodeKind::StmtLet
+            && let Some(paideia_as_ast::StmtData::Let { name, .. }) = ast.stmt_data(ast_id)
+                && let Some(binding_name) =
                     extract_source_text_for_record_cons(ast, source_map, *name)
                 {
                     shadow_names.insert(binding_name);
                 }
-            }
-        }
 
         // Lambda parameter names (allows bare variant in fn(A: SomeEnum) -> ... context).
-        if ast_node.kind == paideia_as_ast::NodeKind::ExprLambda {
-            if let Some(paideia_as_ast::ExprData::Lambda { params, .. }) = ast.expr_data(ast_id) {
+        if ast_node.kind == paideia_as_ast::NodeKind::ExprLambda
+            && let Some(paideia_as_ast::ExprData::Lambda { params, .. }) = ast.expr_data(ast_id) {
                 for &pat_id in params {
-                    if ast.get(pat_id).map(|n| n.kind) == Some(paideia_as_ast::NodeKind::PatIdent) {
-                        if let Some(param_name) =
+                    if ast.get(pat_id).map(|n| n.kind) == Some(paideia_as_ast::NodeKind::PatIdent)
+                        && let Some(param_name) =
                             extract_source_text_for_record_cons(ast, source_map, pat_id)
                         {
                             shadow_names.insert(param_name);
                         }
-                    }
                 }
             }
-        }
     }
 
     // 4. Collect rewrites (immutable read of ir).
@@ -118,10 +112,10 @@ pub(super) fn populate_enum_lit_var_rewrites(
             if shadow_names.contains(&text) { continue }
 
             // #1202: Qualified 2-segment shape (Type::Variant) — unambiguous, no shadow check.
-            if let Some((seg0, seg1)) = text.split_once("::") {
-                if let Some(&type_id) = enum_registry.by_name.get(seg0) {
-                    if let Some(variants) = enum_registry.variants.get(&type_id) {
-                        if let Some((idx, _)) = variants.iter().enumerate()
+            if let Some((seg0, seg1)) = text.split_once("::")
+                && let Some(&type_id) = enum_registry.by_name.get(seg0)
+                    && let Some(variants) = enum_registry.variants.get(&type_id)
+                        && let Some((idx, _)) = variants.iter().enumerate()
                             .find(|(_, (name, payload))| name == seg1 && payload.is_empty())
                         {
                             rewrites.push((arg_id, paideia_as_ir::EnumConsInfo {
@@ -130,9 +124,6 @@ pub(super) fn populate_enum_lit_var_rewrites(
                             }));
                             continue;
                         }
-                    }
-                }
-            }
 
             match unit_variant_lookup.get(text.as_str()) {
                 None => {}
@@ -185,10 +176,10 @@ pub(super) fn populate_enum_lit_var_rewrites(
         if !is_qualified && shadow_names.contains(&text) { continue }
 
         // Qualified resolution then bare — unchanged from prior 4b.
-        if let Some((seg0, seg1)) = text.split_once("::") {
-            if let Some(&type_id) = enum_registry.by_name.get(seg0) {
-                if let Some(variants) = enum_registry.variants.get(&type_id) {
-                    if let Some((idx, _)) = variants.iter().enumerate()
+        if let Some((seg0, seg1)) = text.split_once("::")
+            && let Some(&type_id) = enum_registry.by_name.get(seg0)
+                && let Some(variants) = enum_registry.variants.get(&type_id)
+                    && let Some((idx, _)) = variants.iter().enumerate()
                         .find(|(_, (name, payload))| name == seg1 && payload.is_empty())
                     {
                         rewrites.push((rhs_id, paideia_as_ir::EnumConsInfo {
@@ -197,9 +188,6 @@ pub(super) fn populate_enum_lit_var_rewrites(
                         }));
                         continue;
                     }
-                }
-            }
-        }
 
         match unit_variant_lookup.get(text.as_str()) {
             None => {}

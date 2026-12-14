@@ -57,10 +57,10 @@ pub fn build_enum_registry(
 
     // Walk all nodes; for each NodeKind::Enum item:
     for i in 0..ast.len() {
-        if let Some(node_id) = NodeId::new((i + 1) as u32) {
-            if let Some(node) = ast.get(node_id) {
-                if node.kind == NodeKind::Enum {
-                    if let Some(ItemData::Enum { name, variants, .. }) = ast.item_data(node_id) {
+        if let Some(node_id) = NodeId::new((i + 1) as u32)
+            && let Some(node) = ast.get(node_id)
+                && node.kind == NodeKind::Enum
+                    && let Some(ItemData::Enum { name, variants, .. }) = ast.item_data(node_id) {
                         // Extract enum name from AST
                         let enum_name = match extract_source_text(ast, source_map, *name) {
                             Some(name) => name,
@@ -112,9 +112,6 @@ pub fn build_enum_registry(
                         registry.by_name.insert(enum_name, type_id);
                         registry.variants.insert(type_id, variant_descriptors);
                     }
-                }
-            }
-        }
     }
 
     registry

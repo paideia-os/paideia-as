@@ -158,11 +158,10 @@ impl SessionEdb {
     /// REPL rendering the outcome may still say so.
     pub fn retract(&mut self, pred: &str, args: &[Value]) -> RetractResult {
         let key = (pred.to_owned(), args.len());
-        if let Some(set) = self.facts.get_mut(&key) {
-            if set.remove(args) {
+        if let Some(set) = self.facts.get_mut(&key)
+            && set.remove(args) {
                 return RetractResult::Removed;
             }
-        }
         RetractResult::NotFound
     }
 

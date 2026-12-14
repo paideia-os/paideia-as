@@ -180,6 +180,6 @@ fn elf_writer_handles_relocation_infrastructure() {
 
     // Finalize and verify bytes are produced
     let bytes = writer.finalize().expect("finalize should succeed");
-    assert!(bytes.len() > 0, "ELF output should be non-empty");
+    assert!(!bytes.is_empty(), "ELF output should be non-empty");
     assert_eq!(&bytes[0..4], b"\x7FELF", "ELF magic should be present");
 }

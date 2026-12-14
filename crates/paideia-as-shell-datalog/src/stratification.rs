@@ -284,11 +284,10 @@ fn tarjan_sccs(n: usize, adj: &[Vec<(usize, bool)>]) -> Vec<Vec<usize>> {
                 let v_lowlink = lowlinks[v];
                 let v_index = indices[v].unwrap();
                 frames.pop();
-                if let Some(parent) = frames.last_mut() {
-                    if v_lowlink < lowlinks[parent.node] {
+                if let Some(parent) = frames.last_mut()
+                    && v_lowlink < lowlinks[parent.node] {
                         lowlinks[parent.node] = v_lowlink;
                     }
-                }
                 if v_lowlink == v_index {
                     let mut scc: Vec<usize> = Vec::new();
                     loop {

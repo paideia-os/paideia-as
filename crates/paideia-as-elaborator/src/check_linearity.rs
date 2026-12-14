@@ -326,10 +326,10 @@ impl LinearityWalker {
         for (sym, arm_indices) in symbol_arm_usage.iter() {
             if arm_indices.len() > 1 {
                 // Look up the binding from the first arm to get its span and class.
-                if let Some(first_arm_ctx) = arm_contexts.get(arm_indices[0]) {
-                    if let Some(innermost) = first_arm_ctx.scopes_ref().last() {
-                        if let Some(binding) = innermost.get(sym) {
-                            if matches!(binding.class, LinClass::Affine) {
+                if let Some(first_arm_ctx) = arm_contexts.get(arm_indices[0])
+                    && let Some(innermost) = first_arm_ctx.scopes_ref().last()
+                        && let Some(binding) = innermost.get(sym)
+                            && matches!(binding.class, LinClass::Affine) {
                                 ctx.emit(
                                     Diagnostic::error(s_code(S_AFFINE_CONSUMED_TWICE))
                                         .message(format!(
@@ -340,9 +340,6 @@ impl LinearityWalker {
                                         .finish(),
                                 );
                             }
-                        }
-                    }
-                }
             }
         }
     }
@@ -525,11 +522,10 @@ impl IrWalker for LinearityWalker {
         // to reflect the current state (after walking the arm body).
         // This allows check_multi_arm_consume to see which bindings were consumed
         // in each arm.
-        if let Some(arm_list) = self.match_arm_snapshots.last_mut() {
-            if !arm_list.is_empty() {
+        if let Some(arm_list) = self.match_arm_snapshots.last_mut()
+            && !arm_list.is_empty() {
                 *arm_list.last_mut().unwrap() = self.linearity_ctx.clone();
             }
-        }
     }
 
     fn enter_branch_then(&mut self, _ctx: &mut WalkerCtx<'_>) {
@@ -546,11 +542,10 @@ impl IrWalker for LinearityWalker {
         // When exiting a branch's then-arm, update the snapshot to reflect
         // the state after walking the then-arm body.
         // Phase-4-m1-004: enables per-branch-arm linearity tracking.
-        if let Some(arm_list) = self.match_arm_snapshots.last_mut() {
-            if !arm_list.is_empty() {
+        if let Some(arm_list) = self.match_arm_snapshots.last_mut()
+            && !arm_list.is_empty() {
                 *arm_list.last_mut().unwrap() = self.linearity_ctx.clone();
             }
-        }
     }
 
     fn enter_branch_else(&mut self, _ctx: &mut WalkerCtx<'_>) {
@@ -567,11 +562,10 @@ impl IrWalker for LinearityWalker {
         // When exiting a branch's else-arm, update the snapshot to reflect
         // the state after walking the else-arm body.
         // Phase-4-m1-004: enables per-branch-arm linearity tracking.
-        if let Some(arm_list) = self.match_arm_snapshots.last_mut() {
-            if !arm_list.is_empty() {
+        if let Some(arm_list) = self.match_arm_snapshots.last_mut()
+            && !arm_list.is_empty() {
                 *arm_list.last_mut().unwrap() = self.linearity_ctx.clone();
             }
-        }
     }
 }
 

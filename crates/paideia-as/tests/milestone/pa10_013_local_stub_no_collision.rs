@@ -155,11 +155,10 @@ uart_puts:
 
     let mut linked_uart_puts = None;
     for symbol in linked_file.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "uart_puts" {
+        if let Ok(name) = symbol.name()
+            && name == "uart_puts" {
                 linked_uart_puts = Some(symbol);
             }
-        }
     }
 
     let linked_sym = linked_uart_puts.expect("uart_puts not found in linked.o");

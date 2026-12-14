@@ -47,7 +47,7 @@ fn plus_operator_span() -> paideia_as_diagnostics::Span {
 
 #[test]
 fn lower_empty_arena() {
-    let (source_map, mut sink) = create_test_source_map_and_sink();
+    let (_source_map, _sink) = create_test_source_map_and_sink();
     let (source_map, mut sink) = create_test_source_map_and_sink();
     let ast = AstArena::new();
     let result = lower_ast_to_ir(&ast, &source_map, &mut sink, &crate::StructRegistry::empty(), &crate::EnumRegistry::empty(), &std::collections::HashMap::new());
@@ -57,7 +57,7 @@ fn lower_empty_arena() {
 
 #[test]
 fn lower_single_placeholder() {
-    let (source_map, mut sink) = create_test_source_map_and_sink();
+    let (_source_map, _sink) = create_test_source_map_and_sink();
     let (source_map, mut sink) = create_test_source_map_and_sink();
     let mut ast = AstArena::new();
     let _id = ast.alloc(NodeKind::Placeholder, span());
@@ -992,7 +992,7 @@ fn populate_field_access_info_basic() {
     // Build a Let binding: let vops: Vops = <dummy>
     // We need a dummy value expression; use a literal
     let dummy_value_id = ast.alloc(NodeKind::ExprLiteral, make_span(0, 1));
-    let let_binding_id = ast.alloc_stmt(
+    let _let_binding_id = ast.alloc_stmt(
         NodeKind::StmtLet,
         make_span(0, 1),
         paideia_as_ast::StmtData::Let {
@@ -1253,7 +1253,7 @@ fn populate_match_arm_meta_basic() {
     let r_binding_id = ast.alloc(NodeKind::Ident, make_span(14, 1)); // "r"
     let result_type_id = ast.alloc(NodeKind::Ident, make_span(0, 6)); // "Result"
     let dummy_value_id = ast.alloc(NodeKind::ExprLiteral, make_span(0, 1));
-    let let_binding_id = ast.alloc_stmt(
+    let _let_binding_id = ast.alloc_stmt(
         NodeKind::StmtLet,
         make_span(0, 1),
         paideia_as_ast::StmtData::Let {
@@ -1518,7 +1518,7 @@ fn populate_match_arm_meta_default_wildcard() {
     assert!(match_children.len() >= 3, "Match should have scrutinee + 2 arms as children");
 
     // Get arm body IDs (skip scrutinee at index 0)
-    let ok_arm_ir_id = match_children[1];
+    let _ok_arm_ir_id = match_children[1];
     let wildcard_arm_ir_id = match_children[2];
 
     // Verify wildcard arm metadata
@@ -2145,7 +2145,7 @@ fn lower_record_cons_duplicate_field_fires_t0538() {
 
     // Should emit T0538 for duplicate x, and T0537 for missing y
     let diags = sink.diagnostics();
-    assert!(diags.len() >= 1, "should emit at least 1 diagnostic for duplicate field");
+    assert!(!diags.is_empty(), "should emit at least 1 diagnostic for duplicate field");
 }
 
 #[test]
@@ -2217,7 +2217,7 @@ fn lower_record_cons_unknown_field_fires_t0539() {
 
     // Should emit T0539 for unknown field z
     let diags = sink.diagnostics();
-    assert!(diags.len() >= 1, "should emit at least 1 diagnostic for unknown field");
+    assert!(!diags.is_empty(), "should emit at least 1 diagnostic for unknown field");
 }
 
 #[test]
@@ -2392,7 +2392,7 @@ fn match_scrutinee_table_populated_for_lambda_param() {
     );
 
     // Create lambda body with the match expression
-    let lambda_id = ast.alloc_expr(
+    let _lambda_id = ast.alloc_expr(
         NodeKind::ExprLambda,
         make_span(0, 1),
         ExprData::Lambda {
@@ -2599,7 +2599,7 @@ fn bare_variant_arm_leaves_pattern_binding_none() {
     );
 
     // Create lambda body with the match expression
-    let lambda_id = ast.alloc_expr(
+    let _lambda_id = ast.alloc_expr(
         NodeKind::ExprLambda,
         make_span(0, 1),
         ExprData::Lambda {

@@ -82,10 +82,10 @@ fn bitmap_set_has_relocations_to_priority_bitmap() {
 
     for section in file.sections() {
         for (_offset, relocation) in section.relocations() {
-            if let object::RelocationTarget::Symbol(idx) = relocation.target() {
-                if let Ok(symbol) = file.symbol_by_index(idx) {
-                    if let Ok(name) = symbol.name() {
-                        if name == "priority_bitmap" {
+            if let object::RelocationTarget::Symbol(idx) = relocation.target()
+                && let Ok(symbol) = file.symbol_by_index(idx)
+                    && let Ok(name) = symbol.name()
+                        && name == "priority_bitmap" {
                             // Count by addend: -4 is the canonical RIP-relative addend
                             if relocation.addend() == -4 {
                                 // We can't distinguish load from store by relocation alone,
@@ -95,9 +95,6 @@ fn bitmap_set_has_relocations_to_priority_bitmap() {
                                 }
                             }
                         }
-                    }
-                }
-            }
         }
     }
 

@@ -45,8 +45,8 @@ fn build_emit_pa8_single_fn_regression() {
     // Find the 'single' symbol.
     let mut found = false;
     for symbol in obj.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "single" {
+        if let Ok(name) = symbol.name()
+            && name == "single" {
                 let _addr = symbol.address() as u32;
                 let size = symbol.size() as u32;
                 // Single identity function should be at least 4 bytes (mov rax, rdi; ret)
@@ -54,7 +54,6 @@ fn build_emit_pa8_single_fn_regression() {
                 found = true;
                 break;
             }
-        }
     }
 
     assert!(found, "symbol 'single' not found");

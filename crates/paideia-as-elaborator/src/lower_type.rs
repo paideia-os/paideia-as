@@ -270,7 +270,7 @@ fn lower_effect_row(
 
         // Extract effect IDs from items (each is an Ident node)
         for item_node in items {
-            if let Some(ident_text) = get_ident_text(ast, *item_node, source_map).ok() {
+            if let Ok(ident_text) = get_ident_text(ast, *item_node, source_map) {
                 // Parse effect ID from name (e.g., "Io" → EffectId(1), "Atomic" → EffectId(2))
                 // Phase-1: hardcoded mapping; phase-2+ will use a registry
                 if let Some(eff_id) = parse_effect_name(&ident_text) {
@@ -300,7 +300,7 @@ fn lower_cap_set(
 
         // Extract capability IDs from items
         for item_node in items {
-            if let Some(ident_text) = get_ident_text(ast, *item_node, source_map).ok() {
+            if let Ok(ident_text) = get_ident_text(ast, *item_node, source_map) {
                 // Phase-1: hardcoded mapping for capability names
                 if let Some(cap_id) = parse_cap_name(&ident_text) {
                     cap_ids.push(cap_id);
@@ -390,7 +390,7 @@ fn parse_cap_name(name: &str) -> Option<CapId> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn primitives_lower_correctly() {

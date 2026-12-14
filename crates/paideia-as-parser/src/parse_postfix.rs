@@ -46,9 +46,9 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     /// other expression types in phase-1).
     fn parse_record_cons_or_err(&mut self, lhs: NodeId) -> Result<NodeId, ParseError> {
         // Check if lhs is an ExprPath with a single segment (bare Ident).
-        if let Some(lhs_data) = self.arena().expr_data(lhs) {
-            if let ExprData::Path { segments } = lhs_data {
-                if segments.len() == 1 {
+        if let Some(lhs_data) = self.arena().expr_data(lhs)
+            && let ExprData::Path { segments } = lhs_data
+                && segments.len() == 1 {
                     // This is a bare Ident; try to parse as record constructor.
                     let type_name_id = segments[0];
                     let lhs_span = self.arena().get(lhs).map(|nd| nd.span).unwrap_or_else(|| {
@@ -58,8 +58,6 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                     });
                     return self.parse_record_cons_fields(type_name_id, lhs_span);
                 }
-            }
-        }
 
         // Not a bare Ident; this is a parse error.
         Err(ParseError)

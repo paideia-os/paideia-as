@@ -268,11 +268,10 @@ pub(crate) fn occurs_check(var: TypeVar, ty: &MonoType) -> bool {
 /// True if `var` appears anywhere in an effect row — either in one of
 /// its payload types or as the tail row-var itself.
 fn occurs_check_effect_row(var: TypeVar, row: &EffectRow) -> bool {
-    if let Some(v) = row.tail {
-        if v == var {
+    if let Some(v) = row.tail
+        && v == var {
             return true;
         }
-    }
     row.present.values().any(|ty| occurs_check(var, ty))
 }
 

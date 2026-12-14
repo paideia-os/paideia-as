@@ -280,7 +280,7 @@ pub fn mov_mem_abs_disp32_imm(
             // REX.W C7 /0 id (mov r/m64, imm32 sign-extended)
             // The immediate must fit in i32 range; if not, error should be caught by elaborator
             debug_assert!(
-                (imm as i64 >= i32::MIN as i64) && (imm as i64 <= i32::MAX as i64),
+                (imm >= i32::MIN as i64) && (imm <= i32::MAX as i64),
                 "mov [disp32], imm: immediate {} does not fit in i32 range",
                 imm
             );

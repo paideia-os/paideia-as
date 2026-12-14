@@ -28,6 +28,7 @@
 
 use core::slice;
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::kdf::hkdf::{hkdf_expand, hkdf_extract, HkdfExpandError};
@@ -208,8 +209,7 @@ unsafe fn expand_into(prk: &[u8], info: &[u8], out_ptr: *mut u8, out_len: usize)
     // heap buffer sized exactly to `out_len` (RFC 5869 §2.3 caps this at
     // `255 * 32 = 8160` bytes, and TLS 1.3 traffic secrets/keys are in
     // practice <= 64 bytes) before copying out to `out_ptr`.
-    let mut buf: Vec<u8> = Vec::with_capacity(out_len);
-    buf.resize(out_len, 0u8);
+    let mut buf: Vec<u8> = vec![0; out_len];
     match hkdf_expand(prk, info, &mut buf) {
         Ok(()) => {
             // SAFETY: `out_ptr` valid for `out_len` writes (caller-asserted,

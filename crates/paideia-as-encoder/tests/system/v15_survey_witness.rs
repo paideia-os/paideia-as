@@ -179,7 +179,7 @@ fn test_survey_catalogue_structure() {
             if issue != "–" {
                 let issue_num: u32 = issue[1..].parse().expect("Failed to parse issue number");
                 assert!(
-                    issue_num >= 879 && issue_num <= 892,
+                    (879..=892).contains(&issue_num),
                     "Row {}: issue {} out of v1.5 range [879,892]",
                     idx,
                     issue_num

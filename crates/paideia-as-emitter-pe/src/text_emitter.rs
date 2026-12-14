@@ -113,7 +113,7 @@ pub fn emit_text_from_instructions(
         // Each RelocSite has a byte_offset relative to the instruction's start.
         // We adjust it to be relative to the start of .text section.
         for mut site in encode_output.reloc_sites {
-            site.byte_offset = offset_before + site.byte_offset;
+            site.byte_offset += offset_before;
             reloc_sites.push(site);
         }
 
@@ -121,7 +121,7 @@ pub fn emit_text_from_instructions(
         // Each LabelFixup has a byte_offset relative to the instruction's start.
         // We adjust it to be relative to the start of .text section.
         for mut fixup in encode_output.label_fixups {
-            fixup.byte_offset = offset_before + fixup.byte_offset;
+            fixup.byte_offset += offset_before;
             label_fixups.push(fixup);
         }
 
@@ -328,7 +328,7 @@ mod tests {
         assert!(result.is_ok(), "emission should succeed");
 
         let _emit_result = result.unwrap();
-        assert!(output.len() > 0, "output should not be empty");
+        assert!(!output.is_empty(), "output should not be empty");
 
         // RET is 0xC3 — should be the last byte
         assert_eq!(output[output.len() - 1], 0xC3, "last byte should be RET (0xC3)");

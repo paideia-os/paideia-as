@@ -49,8 +49,8 @@ fn include_bytes_emits_exact_file_bytes() {
     // Find the payload symbol and extract its bytes from .rodata
     let mut payload_bytes: Option<Vec<u8>> = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "payload" {
+        if let Ok(name) = sym.name()
+            && name == "payload" {
                 let addr = sym.address() as usize;
                 let size = sym.size() as usize;
                 if size == 8 && addr + size <= rodata.len() {
@@ -58,7 +58,6 @@ fn include_bytes_emits_exact_file_bytes() {
                 }
                 break;
             }
-        }
     }
 
     let actual_bytes = payload_bytes.expect("payload symbol should exist in .rodata with size 8");
@@ -103,7 +102,7 @@ module IncludeBytesProbe = structure {
     let temp_pdx = temp_dir.path().join("test_t0558_mismatch.pdx");
     fs::write(&temp_pdx, pdx_content).expect("write temp fixture");
 
-    let out = run_build(&temp_pdx.to_string_lossy().to_string());
+    let out = run_build(temp_pdx.to_string_lossy().to_string());
 
     // Should fail (not success)
     assert!(!out.status.success(), "build should fail due to T0558 size mismatch");
@@ -167,12 +166,11 @@ fn include_bytes_emits_exact_file_bytes_pe() {
     // Find .rdata section
     let mut rdata_section = None;
     for section in file.sections() {
-        if let Ok(name) = section.name() {
-            if name == ".rdata" {
+        if let Ok(name) = section.name()
+            && name == ".rdata" {
                 rdata_section = Some(section);
                 break;
             }
-        }
     }
 
     let rdata = rdata_section.expect(".rdata section must exist in PE");

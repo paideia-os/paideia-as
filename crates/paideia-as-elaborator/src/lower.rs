@@ -206,15 +206,14 @@ pub fn lower_ast_to_ir(
         );
 
         // Transfer children to IR using children_mut.
-        if !ast_children.is_empty() {
-            if let Some(ir_children) = ir.children_mut(ir_id) {
+        if !ast_children.is_empty()
+            && let Some(ir_children) = ir.children_mut(ir_id) {
                 for ast_child_id in ast_children {
                     if let Some(ir_child_id) = ast_to_ir.get(&ast_child_id) {
                         ir_children.push(*ir_child_id);
                     }
                 }
             }
-        }
     }
 
     // PA-r15-009c (#1055): Populate match dispatch metadata for @jump_table matches.
@@ -272,15 +271,14 @@ fn refine_ir_kind(node: &paideia_as_ast::NodeData, ast: &AstArena, ast_id: NodeI
     // rather than the generic `App`. `map_node_kind` only sees the AST
     // node kind, so refine the bucket here where the `PrefixOp` payload is
     // available. `!`/`-`/other keep the generic `App` mapping.
-    if node.kind == NodeKind::ExprPrefix {
-        if let Some(ExprData::Prefix {
+    if node.kind == NodeKind::ExprPrefix
+        && let Some(ExprData::Prefix {
             kind: paideia_as_ast::PrefixOp::BitNot,
             ..
         }) = ast.expr_data(ast_id)
         {
             ir_kind = IrKind::BitNot;
         }
-    }
 
     // Phase 7 m5-001 & m5-002: l-value assignment detection.
     // Phase 17 m6-b: Detect four patterns and lower them to Store instead of App:
@@ -288,8 +286,8 @@ fn refine_ir_kind(node: &paideia_as_ast::NodeData, ast: &AstArena, ast_id: NodeI
     // 2. *p = value (m5-002): LHS is ExprDeref
     // 3. (*p).f = value (m5-002): LHS is ExprFieldAccess where receiver is ExprDeref
     // 4. r.f = value (m6-b): LHS is ExprFieldAccess where receiver is ExprPath|Ident (global/local record)
-    if node.kind == NodeKind::ExprInfix {
-        if let Some(ExprData::Infix { op, lhs, .. }) = ast.expr_data(ast_id) {
+    if node.kind == NodeKind::ExprInfix
+        && let Some(ExprData::Infix { op, lhs, .. }) = ast.expr_data(ast_id) {
             let op_node = &ast[*op];
             // Guard: check that the operator text is exactly "=" and LHS is a valid l-value
             let is_eq = {
@@ -306,13 +304,12 @@ fn refine_ir_kind(node: &paideia_as_ast::NodeData, ast: &AstArena, ast_id: NodeI
                 ir_kind = IrKind::Store;
             }
         }
-    }
 
     // PA-R17-012: ExprLoop distinction (infinite loop vs while).
     // Loop (infinite) → IrKind::Loop
     // While (conditional) → IrKind::While
-    if node.kind == NodeKind::ExprLoop {
-        if let Some(ExprData::Loop { kind, .. }) = ast.expr_data(ast_id) {
+    if node.kind == NodeKind::ExprLoop
+        && let Some(ExprData::Loop { kind, .. }) = ast.expr_data(ast_id) {
             match kind {
                 paideia_as_ast::LoopKind::Loop => {
                     ir_kind = IrKind::Loop;
@@ -322,7 +319,6 @@ fn refine_ir_kind(node: &paideia_as_ast::NodeData, ast: &AstArena, ast_id: NodeI
                 }
             }
         }
-    }
 
     ir_kind
 }
@@ -365,11 +361,11 @@ fn populate_let_meta(
     // pass at load/store sites is still inert this landing; a phase-2 follow-up
     // wires the fence-bracketed / lock-prefixed access sequences.
     for i in 0..ast.len() {
-        if let Some(ast_id) = NodeId::new((i + 1) as u32) {
-            if let Some(node) = ast.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::StmtLet {
-                    if let Some(StmtData::Let { atomic: Some(ord), .. }) = ast.stmt_data(ast_id) {
-                        if let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
+        if let Some(ast_id) = NodeId::new((i + 1) as u32)
+            && let Some(node) = ast.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::StmtLet
+                    && let Some(StmtData::Let { atomic: Some(ord), .. }) = ast.stmt_data(ast_id)
+                        && let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
                             let mut info = ir
                                 .let_meta_mut()
                                 .get(*let_ir_id)
@@ -378,16 +374,12 @@ fn populate_let_meta(
                             info.atomic = Some(to_ir_ordering(*ord));
                             ir.let_meta_mut().insert(*let_ir_id, info);
                         }
-                    }
-                }
-            }
-        }
     }
 
     for i in 0..ast.len() {
-        if let Some(ast_id) = NodeId::new((i + 1) as u32) {
-            if let Some(node) = ast.get(ast_id) {
-                if node.kind == paideia_as_ast::NodeKind::Let {
+        if let Some(ast_id) = NodeId::new((i + 1) as u32)
+            && let Some(node) = ast.get(ast_id)
+                && node.kind == paideia_as_ast::NodeKind::Let {
                     // paideia-as#1301 (v0.21-003c, phase-2): propagate an
                     // item-level `@atomic(Ordering)` recorded on the parser's
                     // side-table into IR `LetInfo::atomic` for this Let node.
@@ -395,8 +387,8 @@ fn populate_let_meta(
                     // read-modify-write cycles below preserve it. The emit
                     // walker gates fence emission on this field via a name-keyed
                     // lookup built in a pre-pass over the arena's let_meta.
-                    if let Some(item_ord) = ast.item_atomic().get(ast_id) {
-                        if let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
+                    if let Some(item_ord) = ast.item_atomic().get(ast_id)
+                        && let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
                             let mut info = ir
                                 .let_meta_mut()
                                 .get(*let_ir_id)
@@ -405,7 +397,6 @@ fn populate_let_meta(
                             info.atomic = Some(to_ir_ordering(item_ord));
                             ir.let_meta_mut().insert(*let_ir_id, info);
                         }
-                    }
                     if let Some(ItemData::Let { abi, no_frame, interrupt, value: value_id, .. }) = ast.item_data(ast_id) {
                         // Convert AST CallingConvention to IR CallingConvention
                         let ir_abi = abi.map(|cc| {
@@ -420,10 +411,10 @@ fn populate_let_meta(
                         // is a Lambda. Read-modify-write to preserve any fields other
                         // passes (populate_let_meta_ty, cmd_build's seeding pass) may
                         // have already written for this binding.
-                        if *no_frame {
-                            if let Some(value_node) = ast.get(*value_id) {
-                                if value_node.kind == paideia_as_ast::NodeKind::ExprLambda {
-                                    if let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
+                        if *no_frame
+                            && let Some(value_node) = ast.get(*value_id)
+                                && value_node.kind == paideia_as_ast::NodeKind::ExprLambda
+                                    && let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
                                         let mut let_info = ir.let_meta_mut()
                                             .get(*let_ir_id)
                                             .cloned()
@@ -431,9 +422,6 @@ fn populate_let_meta(
                                         let_info.no_frame = true;
                                         ir.let_meta_mut().insert(*let_ir_id, let_info);
                                     }
-                                }
-                            }
-                        }
 
                         // paideia-as#1278 phase 1: propagate the ISR-sugar attribute
                         // (`@interrupt(...)` / `@interrupt_error(...)`) when the RHS
@@ -442,10 +430,10 @@ fn populate_let_meta(
                         // path stays symmetric with the @no_frame branch and any
                         // future AST-only tests that skip the parser cannot slip
                         // an interrupt attribute onto a non-lambda.
-                        if let Some(intr) = interrupt {
-                            if let Some(value_node) = ast.get(*value_id) {
-                                if value_node.kind == paideia_as_ast::NodeKind::ExprLambda {
-                                    if let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
+                        if let Some(intr) = interrupt
+                            && let Some(value_node) = ast.get(*value_id)
+                                && value_node.kind == paideia_as_ast::NodeKind::ExprLambda
+                                    && let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
                                         let mut let_info = ir.let_meta_mut()
                                             .get(*let_ir_id)
                                             .cloned()
@@ -461,23 +449,20 @@ fn populate_let_meta(
                                         let_info.no_frame = true;
                                         ir.let_meta_mut().insert(*let_ir_id, let_info);
                                     }
-                                }
-                            }
-                        }
 
                         // If there's an ABI annotation, look up the RHS (value) in AST
-                        if let Some(ir_abi_val) = ir_abi {
-                            if let Some(value_node) = ast.get(*value_id) {
+                        if let Some(ir_abi_val) = ir_abi
+                            && let Some(value_node) = ast.get(*value_id) {
                                 // If the RHS is a Lambda, record the ABI for the Lambda's IR node
-                                if value_node.kind == paideia_as_ast::NodeKind::ExprLambda {
-                                    if let Some(_lambda_ir_id) = ast_to_ir.get(value_id) {
+                                if value_node.kind == paideia_as_ast::NodeKind::ExprLambda
+                                    && let Some(_lambda_ir_id) = ast_to_ir.get(value_id) {
                                         // Look up the Let's IR node to potentially update its metadata
                                         if let Some(let_ir_id) = ast_to_ir.get(&ast_id) {
                                             // Create or update LetInfo with ABI on the Let node
                                             let mut let_info = ir.let_meta_mut()
                                                 .get(*let_ir_id)
                                                 .cloned()
-                                                .unwrap_or_else(|| LetInfo {
+                                                .unwrap_or(LetInfo {
                                                     mutable: false,
                                                     ty: None,
                                                     align: None,
@@ -493,12 +478,8 @@ fn populate_let_meta(
                                             ir.let_meta_mut().insert(*let_ir_id, let_info);
                                         }
                                     }
-                                }
                             }
-                        }
                     }
                 }
-            }
-        }
     }
 }

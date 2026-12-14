@@ -103,12 +103,11 @@ fn budget_reset_has_two_relocations() {
     // Find budget_reset symbol offset
     let mut budget_reset_offset = None;
     for sym in file.symbols() {
-        if let Ok(name) = sym.name() {
-            if name == "budget_reset" {
+        if let Ok(name) = sym.name()
+            && name == "budget_reset" {
                 budget_reset_offset = Some(sym.address() as usize);
                 break;
             }
-        }
     }
 
     let budget_reset_off = budget_reset_offset.expect("budget_reset symbol must exist");
@@ -131,14 +130,12 @@ fn budget_reset_has_two_relocations() {
     for section in file.sections() {
         for (offset, relocation) in section.relocations() {
             eprintln!("Relocation: offset={} kind={:?} addend={}", offset, relocation.kind(), relocation.addend());
-            if let RelocationTarget::Symbol(sym_idx) = relocation.target() {
-                if let Ok(sym) = file.symbol_by_index(sym_idx) {
-                    if let Ok(name) = sym.name() {
+            if let RelocationTarget::Symbol(sym_idx) = relocation.target()
+                && let Ok(sym) = file.symbol_by_index(sym_idx)
+                    && let Ok(name) = sym.name() {
                         let key = (offset as usize, name.to_string());
                         relocs_found.insert(key, relocation);
                     }
-                }
-            }
         }
     }
 

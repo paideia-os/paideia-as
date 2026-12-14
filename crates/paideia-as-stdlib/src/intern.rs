@@ -356,7 +356,7 @@ mod tests {
         // accidental change to FX_MULT / FX_ROTATE breaks a test rather
         // than silently reshuffling downstream ids.
         assert_eq!(fx_hash(b""), 0);
-        assert_eq!(fx_hash(b"a"), (0u64 ^ (b'a' as u64)).wrapping_mul(FX_MULT));
+        assert_eq!(fx_hash(b"a"), ((b'a' as u64)).wrapping_mul(FX_MULT));
     }
 
     #[test]
@@ -370,9 +370,7 @@ mod tests {
 
         // Hijack the bucket that the second call would land in.
         let target_bucket = fx_hash(b"second");
-        if !interner.index.contains_key(&target_bucket) {
-            interner.index.insert(target_bucket, first.raw());
-        }
+        interner.index.entry(target_bucket).or_insert_with(|| first.raw());
 
         let second = interner.intern(b"second");
         assert_ne!(first, second, "colliding bytes must still get distinct ids");

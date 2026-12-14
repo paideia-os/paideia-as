@@ -68,43 +68,33 @@ pub(super) fn build_binding_type_map(ast: &AstArena, source_map: &SourceMap) -> 
         };
 
         // Process item-level Let bindings (ItemData::Let).
-        if ast_node.kind == NodeKind::Let {
-            if let Some(paideia_as_ast::ItemData::Let { name, ty, .. }) = ast.item_data(ast_id) {
-                if let Some(ty_node_id) = ty {
-                    if let Some(type_text) =
+        if ast_node.kind == NodeKind::Let
+            && let Some(paideia_as_ast::ItemData::Let { name, ty, .. }) = ast.item_data(ast_id)
+                && let Some(ty_node_id) = ty
+                    && let Some(type_text) =
                         extract_source_text_for_record_cons(ast, source_map, *ty_node_id)
-                    {
-                        if let Some(binding_name) =
+                        && let Some(binding_name) =
                             extract_source_text_for_record_cons(ast, source_map, *name)
                         {
                             binding_to_type.insert(binding_name, type_text);
                         }
-                    }
-                }
-            }
-        }
 
         // Process statement-level Let bindings (StmtData::Let).
-        if ast_node.kind == NodeKind::StmtLet {
-            if let Some(paideia_as_ast::StmtData::Let { name, ty, .. }) = ast.stmt_data(ast_id) {
-                if let Some(ty_node_id) = ty {
-                    if let Some(type_text) =
+        if ast_node.kind == NodeKind::StmtLet
+            && let Some(paideia_as_ast::StmtData::Let { name, ty, .. }) = ast.stmt_data(ast_id)
+                && let Some(ty_node_id) = ty
+                    && let Some(type_text) =
                         extract_source_text_for_record_cons(ast, source_map, *ty_node_id)
-                    {
-                        if let Some(binding_name) =
+                        && let Some(binding_name) =
                             extract_source_text_for_record_cons(ast, source_map, *name)
                         {
                             binding_to_type.insert(binding_name, type_text);
                         }
-                    }
-                }
-            }
-        }
 
         // Lambda parameter type hints (allows match scrutinee resolution for
         // `fn(t: Traffic) -> match t {...}`).
-        if ast_node.kind == NodeKind::ExprLambda {
-            if let Some(ExprData::Lambda { params, .. }) = ast.expr_data(ast_id) {
+        if ast_node.kind == NodeKind::ExprLambda
+            && let Some(ExprData::Lambda { params, .. }) = ast.expr_data(ast_id) {
                 for &pat_id in params {
                     // Get the pattern's declared type via pattern_type_hints side table.
                     if let Some(type_node_id) = ast.pattern_type_hints().get(pat_id) {
@@ -120,7 +110,6 @@ pub(super) fn build_binding_type_map(ast: &AstArena, source_map: &SourceMap) -> 
                     }
                 }
             }
-        }
     }
 
     binding_to_type
@@ -164,7 +153,7 @@ mod tests {
 
         // Create lambda expression: fn(t: Traffic) -> body
         let body_id = ast.alloc(NodeKind::ExprLiteral, make_test_span(file_id, 0, 1));
-        let lambda_id = ast.alloc_expr(
+        let _lambda_id = ast.alloc_expr(
             NodeKind::ExprLambda,
             make_test_span(file_id, 0, 1),
             ExprData::Lambda {

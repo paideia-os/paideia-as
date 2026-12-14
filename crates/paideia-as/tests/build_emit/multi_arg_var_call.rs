@@ -21,7 +21,7 @@ fn sum_forwards_both_args_to_add_no_t0521() {
     let bytes = out.artifact_bytes();
     let text = text_bytes(&bytes);
     assert!(
-        text.iter().any(|&b| b == 0xe8),
+        text.contains(&0xe8),
         ".text must contain a CALL (0xe8) for add(a, b)"
     );
 }

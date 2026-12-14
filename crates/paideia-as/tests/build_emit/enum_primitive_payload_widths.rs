@@ -110,7 +110,7 @@ fn enum_primitive_payload_widths_parses_and_emits() {
         let symbol = object_file
             .symbols()
             .find(|s| s.name().ok() == Some(*sym_name))
-            .expect(&format!("Symbol '{}' not found in ELF", sym_name));
+            .unwrap_or_else(|| panic!("Symbol '{}' not found in ELF", sym_name));
 
         let symbol_size = symbol.size() as usize;
         assert_eq!(

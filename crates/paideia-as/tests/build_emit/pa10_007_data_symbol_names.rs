@@ -20,7 +20,7 @@ fn compile_pdx_to_elf(pdx_file: &str, output_file: &str) -> Result<(), String> {
     let fixture_path = fixture_dir().join(pdx_file);
     let output_path = PathBuf::from(output_file);
 
-    let output = Command::new(&paideia_as)
+    let output = Command::new(paideia_as)
         .arg("build")
         .arg(&fixture_path)
         .arg("--emit")

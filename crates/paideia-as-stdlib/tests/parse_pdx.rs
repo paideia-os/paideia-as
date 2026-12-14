@@ -2323,7 +2323,7 @@ fn uefi_pdx_constants_match_template_bytes() {
     }
 
     // Reverse consistency: every OFF_* in the extracted map must be in the expected table
-    for (name, _) in &extracted {
+    for name in extracted.keys() {
         let is_expected = expected_table.iter().any(|(expected_name, _, _)| {
             *expected_name == name
         });

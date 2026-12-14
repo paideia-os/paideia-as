@@ -53,8 +53,8 @@ impl EmitWalker {
         }
 
         // Early check: if scrutinee is not a Var, fire T0556
-        if let Some(scrutinee_node) = arena.get(scrutinee_id) {
-            if scrutinee_node.kind != IrKind::Var {
+        if let Some(scrutinee_node) = arena.get(scrutinee_id)
+            && scrutinee_node.kind != IrKind::Var {
                 self.push_typed_diag(
                     t0556_code(),
                     format!(
@@ -67,7 +67,6 @@ impl EmitWalker {
                 );
                 return;
             }
-        }
 
         // Read enum type from scrutinee table
         let enum_type_id = match arena.match_scrutinee_table().get(match_node_id) {
@@ -102,7 +101,7 @@ impl EmitWalker {
         // PA-r15-009c: Use match_id * 1000 + N numbering so discriminant load (0)
         // sorts before dispatch sequence (1-4) and arm end jumps (100+).
         if layout_size > 16 {
-            let disc_load_id = IrNodeId::new(match_node_id.get() * 1000 + 0)
+            let disc_load_id = IrNodeId::new(match_node_id.get() * 1000)
                 .expect("disc load id");
             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
             operands.push(Operand::Reg(abi::RAX)); // RAX
@@ -220,12 +219,8 @@ impl EmitWalker {
             if arm_meta.is_default {
                 self.state.register_label(default_label.clone());
                 default_arm_registered = true;
-                if let Some(arm_node) = arena.get(arm_id) {
-                    match arm_node.kind {
-                        IrKind::Action => self.emit_block_body_arm(arm_id, arena, None),
-                        _ => {}
-                    }
-                }
+                if let Some(arm_node) = arena.get(arm_id)
+                    && arm_node.kind == IrKind::Action { self.emit_block_body_arm(arm_id, arena, None) }
                 continue;
             }
 
@@ -255,9 +250,9 @@ impl EmitWalker {
                         }
                     }
                     IrKind::Var => {
-                        if let Some(var_name) = arena.binding_names().get(arm_id) {
-                            if let Some(var_reg) = self.state.local_bindings.get(var_name) {
-                                if var_reg != abi::RAX {
+                        if let Some(var_name) = arena.binding_names().get(arm_id)
+                            && let Some(var_reg) = self.state.local_bindings.get(var_name)
+                                && var_reg != abi::RAX {
                                     let mov_id = IrNodeId::new(match_node_id.get() * 1000 + 100 + idx as u32 * 10 + 3)
                                         .expect("var arm mov id");
                                     let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
@@ -272,8 +267,6 @@ impl EmitWalker {
                                     emission_order: 0,
                                     });
                                 }
-                            }
-                        }
                     }
                     IrKind::App => self.emit_arm_body_app(arm_id, arena, match_node_id, idx as u32),
                     _ => self.push_typed_diag(t0560_code(), format!(

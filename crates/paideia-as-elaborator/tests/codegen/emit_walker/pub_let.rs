@@ -63,11 +63,10 @@ fn pub_let_flag_flows_to_ir_arena() {
     let _ir_let = ir_arena.alloc(IrKind::Let, span);
 
     // Extract public flag and populate public_lets (simulating cmd_build.rs PA904 section)
-    if let Some(ItemData::Let { public, .. }) = ast_arena.item_data(let_id) {
-        if *public {
+    if let Some(ItemData::Let { public, .. }) = ast_arena.item_data(let_id)
+        && *public {
             ir_arena.public_lets_mut().insert(ir_let_id);
         }
-    }
 
     // Verify is_public_let returns true
     assert!(

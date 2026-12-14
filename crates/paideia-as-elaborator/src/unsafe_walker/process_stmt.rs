@@ -89,8 +89,8 @@ impl UnsafeWalker {
 
         // PA-r16-004-backtrack-a (#1033): Check if this mnemonic requires a CPU feature.
         // If required, verify it's declared in #![target_features = "..."].
-        if let Some(required_feature) = mnemonic.required_feature() {
-            if !enabled_features.contains(&required_feature) {
+        if let Some(required_feature) = mnemonic.required_feature()
+            && !enabled_features.contains(&required_feature) {
                 // U1612: Instruction requires CPU feature but it is not declared
                 let instr_span = ast.get(stmt_id).map(|n| n.span).unwrap_or_else(|| {
                     paideia_as_diagnostics::Span::new(
@@ -115,7 +115,6 @@ impl UnsafeWalker {
                 diags.push(diag);
                 return None; // Skip this instruction, same fail-mode as U1605/U1606
             }
-        }
 
         // Phase 6 m1-005: Check if this is a zero-arity instruction with operands.
         // If mnemonic.arity() == 0 and operand_ids is non-empty, emit U1607 and proceed with empty operands.
@@ -212,8 +211,8 @@ impl UnsafeWalker {
         // Phase 6 m4-002: Validate label references.
         // Check each operand to see if it's a LabelRef and verify it exists in the labels map.
         for operand in &parsed_operands {
-            if let Operand::LabelRef { name, .. } = operand {
-                if !labels.contains_key(name) {
+            if let Operand::LabelRef { name, .. } = operand
+                && !labels.contains_key(name) {
                     // U1610: Unknown label reference
                     let stmt_span = ast.get(stmt_id).map(|n| n.span).unwrap_or_else(|| {
                         paideia_as_diagnostics::Span::new(
@@ -230,7 +229,6 @@ impl UnsafeWalker {
                     diags.push(diag);
                     return None;
                 }
-            }
         }
 
         // Sub-register spellings (eax, r11d, cl, ...) collapse onto the 64-bit
@@ -327,8 +325,8 @@ impl UnsafeWalker {
             // src for the store shape.
             let width_op_idx = if is_mem_reg { 1 } else { 0 };
 
-            if is_reg_imm || is_reg_reg || is_mem_reg {
-                if let Some(width) = operand_ids
+            if (is_reg_imm || is_reg_reg || is_mem_reg)
+                && let Some(width) = operand_ids
                     .get(width_op_idx)
                     .and_then(|&id| get_register_name(ast, id, source_map))
                     .and_then(|name| register_name_width(&name))
@@ -336,7 +334,6 @@ impl UnsafeWalker {
                 {
                     mnemonic = Mnemonic::CmpSized { width };
                 }
-            }
         }
 
         // Phase R68 (paideia-os #1861, paideia-as #1329): movzx/movsx
@@ -361,9 +358,9 @@ impl UnsafeWalker {
         // 64) are left unset, falling back to the encoder's existing
         // default rather than mis-encoding.
         let mut movx_encoding_hint: Option<EncodingHint> = None;
-        if matches!(mnemonic, Mnemonic::Movzx | Mnemonic::Movsx) {
-            if let [Operand::Reg(_), Operand::Reg(_)] = parsed_operands.as_slice() {
-                if let Some(width) = operand_ids
+        if matches!(mnemonic, Mnemonic::Movzx | Mnemonic::Movsx)
+            && let [Operand::Reg(_), Operand::Reg(_)] = parsed_operands.as_slice()
+                && let Some(width) = operand_ids
                     .get(1)
                     .and_then(|&id| get_register_name(ast, id, source_map))
                     .and_then(|name| register_name_width(&name))
@@ -385,15 +382,13 @@ impl UnsafeWalker {
                         movx_encoding_hint = Some(EncodingHint { opcode: 0, operand_size });
                     }
                 }
-            }
-        }
 
         // Phase 6 m4-005: Validate SymbolRef operands.
         // SymbolRef is only supported for call/jmp mnemonics. If a bare-identifier symbol
         // was parsed as SymbolRef for a different mnemonic, emit U1611.
         for (idx, operand) in parsed_operands.iter().enumerate() {
-            if let Operand::SymbolRef { name, .. } = operand {
-                if !supports_symbol_ref(mnemonic) {
+            if let Operand::SymbolRef { name, .. } = operand
+                && !supports_symbol_ref(mnemonic) {
                     // U1611: SymbolRef not supported for this mnemonic
                     let operand_span = if let Some(&operand_id) = operand_ids.get(idx) {
                         ast.get(operand_id).map(|n| n.span).unwrap_or_else(|| {
@@ -424,7 +419,6 @@ impl UnsafeWalker {
                     diags.push(diag);
                     return None;
                 }
-            }
         }
 
         // PA-r16-004-backtrack-b (#1034): Check for implicit-clobber warnings.

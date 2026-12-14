@@ -223,13 +223,12 @@ impl<'a> Term<'a> {
         let mut result = SmallVec::new();
 
         // Dispatch type nodes via type_data.
-        if let Some(ty) = self.arena.type_data(self.id) {
-            if let TypeData::Ptr { pointee } = ty {
+        if let Some(ty) = self.arena.type_data(self.id)
+            && let TypeData::Ptr { pointee } = ty {
                 result.push(Term::new(self.arena, *pointee));
                 return result;
             }
             // Other type variants are handled below; don't return early.
-        }
 
         if let Some(expr) = self.arena.expr_data(self.id) {
             match expr {
@@ -537,10 +536,8 @@ impl<'a> Term<'a> {
         {
             // PAS-DEBT-B2-009: emit named-param Idents (Some slots) before
             // their types so downstream walkers reach every allocated node.
-            for name_slot in param_names {
-                if let Some(name_id) = name_slot {
-                    result.push(Term::new(self.arena, *name_id));
-                }
+            for name_id in param_names.iter().flatten() {
+                result.push(Term::new(self.arena, *name_id));
             }
             for &param in params {
                 result.push(Term::new(self.arena, param));

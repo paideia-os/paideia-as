@@ -25,11 +25,10 @@ fn every_borrow_code_has_at_least_two_reject_fixtures() {
                     expect = alt;
                 }
             }
-            if let Ok(content) = fs::read_to_string(&expect) {
-                if content.contains(code) {
+            if let Ok(content) = fs::read_to_string(&expect)
+                && content.contains(code) {
                     count += 1;
                 }
-            }
         }
         assert!(
             count >= 2,

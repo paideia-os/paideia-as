@@ -56,14 +56,13 @@ fn build_emit_pa8_st_value() {
     // Collect symbols for a, b, c.
     let mut symbols = std::collections::HashMap::new();
     for symbol in obj.symbols() {
-        if let Ok(name) = symbol.name() {
-            if name == "a" || name == "b" || name == "c" {
+        if let Ok(name) = symbol.name()
+            && (name == "a" || name == "b" || name == "c") {
                 symbols.insert(
                     name.to_string(),
                     (symbol.address() as u32, symbol.size() as u32),
                 );
             }
-        }
     }
 
     assert_eq!(symbols.len(), 3, "expected exactly 3 symbols (a, b, c)");

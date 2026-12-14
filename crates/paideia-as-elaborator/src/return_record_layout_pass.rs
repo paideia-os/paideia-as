@@ -260,7 +260,7 @@ fn layout_from_byte_codes(fields: &[(String, u8)]) -> Option<RecordLayout> {
         struct_align = struct_align.max(field_align);
         let field_align_u64 = field_align as u64;
         current_offset =
-            ((current_offset + field_align_u64 - 1) / field_align_u64) * field_align_u64;
+            current_offset.div_ceil(field_align_u64) * field_align_u64;
 
         finalised_fields.push(FieldLayout {
             offset: current_offset,
@@ -273,7 +273,7 @@ fn layout_from_byte_codes(fields: &[(String, u8)]) -> Option<RecordLayout> {
     }
 
     let align_u64 = struct_align as u64;
-    let struct_size = ((current_offset + align_u64 - 1) / align_u64) * align_u64;
+    let struct_size = current_offset.div_ceil(align_u64) * align_u64;
 
     Some(RecordLayout::with_field_names(
         struct_size,

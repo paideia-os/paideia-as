@@ -23,18 +23,18 @@ impl EmitWalker {
         _typer: Option<&paideia_as_types::TypeInterner>,
     ) {
         let action_children = arena.children(action_id);
-        if let Some(&child_id) = action_children.first() {
-            if let Some(child_node) = arena.get(child_id) {
+        if let Some(&child_id) = action_children.first()
+            && let Some(child_node) = arena.get(child_id) {
                 match child_node.kind {
                     IrKind::App => {
                         // Call expression in statement position.
                         // Extract callee (first child of App) and arguments.
                         let app_children = arena.children(child_id);
-                        if app_children.len() > 0 {
+                        if !app_children.is_empty() {
                             let callee_id = app_children[0];
-                            if let Some(callee_node) = arena.get(callee_id) {
-                                if callee_node.kind == IrKind::Var {
-                                    if let Some(target_name) = arena.binding_names().get(callee_id) {
+                            if let Some(callee_node) = arena.get(callee_id)
+                                && callee_node.kind == IrKind::Var
+                                    && let Some(target_name) = arena.binding_names().get(callee_id) {
                                         let lambda_id = IrNodeId::new(self.state.current_function)
                                             .expect("current_function set by walker");
                                         self.emit_call_stmt(
@@ -45,8 +45,6 @@ impl EmitWalker {
                                         );
                                         return;
                                     }
-                                }
-                            }
                         }
                         // Fall through: emit U1614 if callee extraction fails
                         let span = arena
@@ -99,6 +97,5 @@ impl EmitWalker {
                     }
                 }
             }
-        }
     }
 }

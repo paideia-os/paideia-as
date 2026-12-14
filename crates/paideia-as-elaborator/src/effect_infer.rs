@@ -302,14 +302,13 @@ pub fn infer_call_row_polymorphic(
     // Strip the scaffolding tail if it is still unbound (still appears
     // as the row's tail after apply). Preserves the caller's original
     // "closed" state when the callee was fully absorbed.
-    if let Some(s) = scaffold_tail {
-        if propagated.tail == Some(s) {
+    if let Some(s) = scaffold_tail
+        && propagated.tail == Some(s) {
             propagated = EffectRow {
                 fixed: propagated.fixed,
                 tail: caller_current.tail,
             };
         }
-    }
 
     RowOutcome {
         row: propagated,

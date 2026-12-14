@@ -65,8 +65,8 @@ pub(super) fn record_cons_children(
 
     // Emit T0538 diagnostics for duplicate fields
     for (name, name_node) in duplicate_names {
-        if let Some(node) = ast.get(name_node) {
-            if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 538) {
+        if let Some(node) = ast.get(name_node)
+            && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 538) {
                 let diag = Diagnostic::error(code)
                     .message(format!(
                         "Record literal contains field '{}' more than once",
@@ -76,15 +76,13 @@ pub(super) fn record_cons_children(
                     .finish();
                 let _ = sink.emit(diag);
             }
-        }
     }
 
     // 2. Iterate declared fields in order, popping from literal_map
     let mut ordered_values: Vec<NodeId> = Vec::new();
     let mut missing_names: Vec<String> = Vec::new();
     let declared_fields_vec: Vec<(String, u8)> = registry
-        .get_fields(type_id)
-        .map(|f| f.clone())
+        .get_fields(type_id).cloned()
         .unwrap_or_default();
 
     if !declared_fields_vec.is_empty() {
@@ -113,8 +111,8 @@ pub(super) fn record_cons_children(
 
         // 3. Residual entries in literal_map are unknown fields
         for (unknown_name, (name_node, _value_node)) in literal_map.into_iter() {
-            if let Some(node) = ast.get(name_node) {
-                if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 539) {
+            if let Some(node) = ast.get(name_node)
+                && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 539) {
                     let diag = Diagnostic::error(code)
                         .message(format!(
                             "Record literal contains field '{}' not declared in the record type",
@@ -124,7 +122,6 @@ pub(super) fn record_cons_children(
                         .finish();
                     let _ = sink.emit(diag);
                 }
-            }
         }
     } else {
         // Struct has no declared fields (likely due to registration failure).

@@ -9,8 +9,6 @@ use crate::IrArena;
 use crate::instruction::Mnemonic;
 use crate::node::IrNodeId;
 
-#[cfg(test)]
-use crate::instruction::InstrMode;
 
 /// The macro-fusion optimization pass.
 pub struct MacroFusionPass;
@@ -53,15 +51,14 @@ impl OptPass for MacroFusionPass {
                 // Flag the Cmp instruction with a fusion hint.
                 // Phase-4-m1-007 minimum: set the encoding_hint's
                 // operand_size to encode "fused with next jcc" (use 255 as marker).
-                if let Some(inst) = arena.instructions_mut().get_mut(cmp_id) {
-                    if inst.encoding_hint.is_none() {
+                if let Some(inst) = arena.instructions_mut().get_mut(cmp_id)
+                    && inst.encoding_hint.is_none() {
                         inst.encoding_hint = Some(crate::instruction::EncodingHint {
                             opcode: 0x3B,      // Standard CMP r/m64 opcode
                             operand_size: 255, // Marker for fusion
                         });
                         rewrote += 1;
                     }
-                }
             }
         }
 

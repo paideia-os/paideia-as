@@ -122,8 +122,8 @@ pub fn check_fn_ptr_assignment(
     // Check return type (invariant).
     // Phase-1: skip check if source return type is Top (placeholder).
     let source_ret_ty = types.get(source_ret);
-    if !matches!(source_ret_ty, Type::Top) {
-        if let Err(_e) = unify(types, subst, target_ret, source_ret) {
+    if !matches!(source_ret_ty, Type::Top)
+        && let Err(_e) = unify(types, subst, target_ret, source_ret) {
             diags.push(
                 Diagnostic::error(t_code(T_FN_PTR_SIG_MISMATCH))
                     .message(format!(
@@ -136,7 +136,6 @@ pub fn check_fn_ptr_assignment(
             );
             return diags;
         }
-    }
 
     // Check effect subset (source's effects must be subset of target's).
     let target_row = effects.get(target_effects);
@@ -288,8 +287,8 @@ mod tests {
     #[test]
     fn arity_mismatch_source_extra_param_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -329,8 +328,8 @@ mod tests {
     #[test]
     fn arity_mismatch_source_missing_param_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -370,8 +369,8 @@ mod tests {
     #[test]
     fn param_type_mismatch_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -412,8 +411,8 @@ mod tests {
     #[test]
     fn return_type_mismatch_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -455,7 +454,7 @@ mod tests {
     fn effect_empty_source_into_effectful_target_accepts() {
         let mut types = TypeInterner::new();
         let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -499,7 +498,7 @@ mod tests {
     fn effect_rows_equal_accept() {
         let mut types = TypeInterner::new();
         let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -542,7 +541,7 @@ mod tests {
     fn effect_narrowing_rejects() {
         let mut types = TypeInterner::new();
         let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -587,7 +586,7 @@ mod tests {
     fn effect_strict_subset_accepts() {
         let mut types = TypeInterner::new();
         let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -633,7 +632,7 @@ mod tests {
     fn effect_rows_disjoint_reject() {
         let mut types = TypeInterner::new();
         let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -679,7 +678,7 @@ mod tests {
     #[test]
     fn cap_set_subset_accepts_and_narrowing_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
+        let effects = EffectInterner::new();
         let mut caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
@@ -751,8 +750,8 @@ mod tests {
     #[test]
     fn t0535_carries_specific_reason_note() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
@@ -798,8 +797,8 @@ mod tests {
     #[test]
     fn t0535_record_field_param_mismatch_rejects() {
         let mut types = TypeInterner::new();
-        let mut effects = EffectInterner::new();
-        let mut caps = CapSetInterner::new();
+        let effects = EffectInterner::new();
+        let caps = CapSetInterner::new();
         let mut subst = Subst::new();
 
         let u64_ty = types.intern(Type::UInt(64));
