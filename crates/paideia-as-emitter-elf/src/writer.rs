@@ -61,6 +61,8 @@ pub struct ElfWriter {
     /// Custom sections created at runtime via @link_section (PA19-r19-010).
     /// Maps section name to (section_id, writable).
     custom_sections: HashMap<String, (SectionId, bool)>,
+    /// `--strict-binding`: data symbols take `is_global` (LOCAL/GLOBAL) instead of WEAK.
+    strict_binding: bool,
 }
 
 impl ElfWriter {
@@ -154,7 +156,13 @@ impl ElfWriter {
             bss_section_id,
             symbol_names_added: Vec::new(),
             custom_sections: HashMap::new(),
+            strict_binding: false,
         }
+    }
+
+    /// Bind data symbols by visibility (private LOCAL, `pub` GLOBAL) rather than WEAK.
+    pub fn set_strict_binding(&mut self, strict: bool) {
+        self.strict_binding = strict;
     }
 
     /// Returns a slice of section tuples (name, id) in declaration order.
@@ -374,7 +382,8 @@ impl ElfWriter {
             } else {
                 SymbolScope::Compilation
             },
-            weak: entry.kind == SymKind::Data, // PA10-007: Data symbols are weak to allow multiple definitions
+            // Default WEAK merges same-named data; strict never sets it (a weak local would sort among locals).
+            weak: entry.kind == SymKind::Data && !self.strict_binding,
             section: symbol_section,
             flags: SymbolFlags::None,
         });
@@ -1290,5 +1299,29 @@ mod tests {
         let _bytes = writer
             .finalize()
             .expect("finalize should accept undefined symbols");
+    }
+
+    #[test]
+    fn strict_binding_binds_data_by_visibility() {
+        use object::ObjectSymbol;
+        // Mirrors cmd_build: data is marked non-global only under strict binding.
+        let bind_of = |strict: bool| {
+            let mut writer = ElfWriter::new(Arch::X86_64, Kind::Relocatable);
+            writer.set_strict_binding(strict);
+            writer.add_data_bytes(&[0; 16], 8);
+            let mut private = SymbolEntry::data_with_section("priv", 0, 8, paideia_as_ir::SectionKind::Data);
+            private.is_global = !strict;
+            writer.add_symbol(private).unwrap();
+            writer
+                .add_symbol(SymbolEntry::data_with_section("publ", 8, 8, paideia_as_ir::SectionKind::Data))
+                .unwrap();
+            let bytes = writer.finalize().unwrap();
+            let file = object::File::parse(&*bytes).unwrap();
+            let find = |name: &str| file.symbols().find(|s| s.name() == Ok(name)).unwrap();
+            let (p, g) = (find("priv"), find("publ"));
+            ((p.is_local(), p.is_weak()), (g.is_global(), g.is_weak()))
+        };
+        assert_eq!(bind_of(false), ((false, true), (true, true)));  // both WEAK
+        assert_eq!(bind_of(true), ((true, false), (true, false)));
     }
 }

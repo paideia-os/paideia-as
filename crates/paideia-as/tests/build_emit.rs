@@ -14,6 +14,7 @@ mod build_emit {
     pub mod keyword_labels;
     pub mod array_storage_arity;
     pub mod stack_abi_verify;
+    pub mod strict_binding;
     pub mod r11_live_verify;
     pub mod action_bodied_lambda_first_instr;
     pub mod atomic_binding_smoke;

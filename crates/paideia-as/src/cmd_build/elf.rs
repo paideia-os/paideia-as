@@ -14,7 +14,7 @@ use paideia_as_encoder::EncodeStats;
 use paideia_as_ir::{InstructionSideTable, IrNodeId, Visibility};
 
 use crate::cmd_common;
-use super::BuildError;
+use super::{BuildError, BuildOptions};
 use super::fixup::patch_label_fixups;
 
 /// Build the phase-1 ELF object body.
@@ -35,10 +35,12 @@ pub(super) fn build_elf_object(
     emit_walker: &paideia_as_elaborator::EmitWalker,
     _source_map: &SourceMap,
     file: paideia_as_diagnostics::FileId,
-    encoder_warn: bool,
+    opts: BuildOptions,
     sink: &mut dyn DiagnosticSink,
 ) -> Result<Vec<u8>, BuildError> {
+    let encoder_warn = opts.encoder_warn;
     let mut writer = ElfWriter::new(Arch::X86_64, Kind::Relocatable);
+    writer.set_strict_binding(opts.strict_binding);
 
     // Phase-5-m5-005: Emit real instructions from InstructionSideTable.
     // Phase-6-m1-004: Propagate encoder failures as BuildError::Encoder instead of silently falling back.
@@ -218,12 +220,13 @@ pub(super) fn build_elf_object(
             paideia_as_ir::SectionKind::Bss => entry.size_hint,
             _ => entry.bytes.len() as u64,
         };
+        let is_global = !opts.strict_binding || data_is_public(arena, *node_id, &sym_name);
         let _ = writer.add_symbol(SymbolEntry {
             name: sym_name,
             offset: Some(data_offset),
             size,
             kind: SymKind::Data,
-            is_global: true, // PA10-007: Data symbols must be global for cross-module linkage
+            is_global,
             section: section_kind,
             section_name: section_name_opt,
         });
@@ -244,7 +247,8 @@ pub(super) fn build_elf_object(
             offset: Some(data_offset),
             size: entry.bytes.len() as u64,
             kind: SymKind::Data,
-            is_global: true,
+            // Tags are found by content, never by name; strict keeps same-named tags from colliding.
+            is_global: !opts.strict_binding,
             section: Some(paideia_as_ir::SectionKind::Rodata),
             section_name: None,
         });
@@ -438,6 +442,13 @@ pub(super) fn build_elf_object(
     })
 }
 
+/// Strict-binding visibility: `pub let` data, or an explicitly global IR symbol (`@ring` parts).
+fn data_is_public(arena: &paideia_as_ir::IrArena, node: IrNodeId, name: &str) -> bool {
+    arena.is_public_let(node)
+        || arena.symbols().lookup_by_name(name).is_some_and(|s| {
+            s.kind == paideia_as_ir::SymbolKind::Object && matches!(s.visibility, Visibility::Global)
+        })
+}
 
 pub(super) fn finish_elf(
     source_map: &SourceMap,

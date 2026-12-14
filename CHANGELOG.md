@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.42.0 — 2026-12-14 — strict symbol binding
+
+  * `build --strict-binding` (ELF64): private data `let`s bind STB_LOCAL and `pub` ones STB_GLOBAL instead of STB_WEAK (#1621); default output unchanged.
+
 ## v0.41.1 — 2026-12-13 — clippy clean
 
   * `cargo clippy --workspace --all-targets -- -D warnings` passes (#1618). No behaviour change; paideia-os output byte-identical.

@@ -79,6 +79,9 @@ pub enum Cmd {
         /// Default (Phase-6+): encoder failures abort the build with exit 2.
         #[arg(long)]
         encoder_warn: bool,
+        /// ELF64: private data `let`s bind STB_LOCAL and `pub` ones STB_GLOBAL, instead of STB_WEAK.
+        #[arg(long)]
+        strict_binding: bool,
         /// Write SARIF 2.1.0 diagnostic output to the specified file.
         #[arg(long = "sarif", value_name = "PATH")]
         sarif: Option<PathBuf>,

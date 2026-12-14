@@ -124,8 +124,20 @@ fn resolve_target(target: Target) -> EmitFormat {
     }
 }
 
-/// Run `paideia-as build <input> [--emit <format>] [-o <output>] [-O <level>] [--encoder-warn] [--sarif <PATH>]`.
-pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Option<Target>, optimize: u32, encoder_warn: bool, sarif: Option<&Path>) -> ExitCode {
+/// Code-generation switches of `paideia-as build`.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct BuildOptions {
+    /// `-O <level>`.
+    pub optimize: u32,
+    /// `--encoder-warn`.
+    pub encoder_warn: bool,
+    /// `--strict-binding` (ELF64 only).
+    pub strict_binding: bool,
+}
+
+/// Run `paideia-as build <input> [--emit <format>] [-o <output>] [-O <level>] [--encoder-warn] [--strict-binding] [--sarif <PATH>]`.
+pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Option<Target>, opts: BuildOptions, sarif: Option<&Path>) -> ExitCode {
+    let BuildOptions { optimize, encoder_warn, .. } = opts;
     let format = match (target, emit) {
         (Some(t), None) => resolve_target(t),
         (None, Some(s)) => match EmitFormat::parse(s) {
@@ -463,7 +475,7 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
                     &emit_walker,
                     &source_map,
                     file,
-                    encoder_warn,
+                    opts,
                     &mut sink,
                 )
                 .map(Some)

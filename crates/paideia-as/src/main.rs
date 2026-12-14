@@ -56,8 +56,12 @@ fn main() -> ExitCode {
             target,
             optimize,
             encoder_warn,
+            strict_binding,
             sarif,
-        } => cmd_build::run(&input, output.as_deref(), emit.as_deref(), target, optimize, encoder_warn, sarif.as_deref()),
+        } => {
+            let opts = cmd_build::BuildOptions { optimize, encoder_warn, strict_binding };
+            cmd_build::run(&input, output.as_deref(), emit.as_deref(), target, opts, sarif.as_deref())
+        }
         Cmd::Check { input, dump_ir, sarif, quiet } => cmd_check::run(&input, dump_ir, sarif.as_deref(), quiet),
         Cmd::Lint { .. } => {
             eprintln!("paideia-as lint: not yet implemented");
