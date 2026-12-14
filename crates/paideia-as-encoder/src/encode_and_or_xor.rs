@@ -67,6 +67,19 @@ pub fn encode_and(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutp
                 return Ok(EncodeOutput::new());
             }
 
+            // `and r, 0xFFFFFFFF` needs no scratch: `mov r32, r32` zero-extends and
+            // `test r, r` sets the flags AND would. Staging would clobber a live r11.
+            if imm_i64 == 0xFFFF_FFFF {
+                let d = dst_reg as u8;
+                if d >= 8 {
+                    buf.bytes.push(0x45); // REX.R + REX.B
+                }
+                buf.bytes.push(0x89);
+                buf.bytes.push(0xC0 | ((d & 7) << 3) | (d & 7));
+                test_reg64_reg64(buf, dst_reg, dst_reg);
+                return Ok(EncodeOutput::new());
+            }
+
             // #1548 (PAS-DEBT-B4-005): true-imm64 auto-staging via r11 scratch.
             // x86_64 has no AND r/m64, imm64 form, so lower to
             //     movabs r11, imm64

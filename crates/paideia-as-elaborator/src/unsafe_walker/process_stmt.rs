@@ -527,7 +527,9 @@ impl UnsafeWalker {
             && instr_mode == InstrMode::Mode64
         {
             if let [Operand::Reg(dst), Operand::Imm64(imm)] = parsed_operands.as_slice() {
-                if crate::imm64_expand::needs_expansion(*imm) {
+                // `and r, 0xFFFFFFFF` encodes without r11 (encode_and), so r11 stays intact.
+                let scratch_free = mnemonic == Mnemonic::And && *imm == 0xFFFF_FFFF;
+                if crate::imm64_expand::needs_expansion(*imm) && !scratch_free {
                     // Attempt expansion
                     match crate::imm64_expand::expand_bitop_imm64(arena, stmt_span, mnemonic, *dst, *imm, instr_mode, next_emission_order) {
                         Some((mov_id, op_id)) => {

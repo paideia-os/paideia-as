@@ -181,6 +181,13 @@
     }
 
     #[test]
+    fn encode_and_low32_mask_needs_no_scratch() {
+        // and rcx, 0xFFFFFFFF -> mov ecx, ecx; test rcx, rcx (r11 untouched)
+        assert_eq!(enc(Mnemonic::And, &[Operand::Reg(RegId(1)), Operand::Imm64(0xFFFF_FFFF)]), vec![0x89, 0xC9, 0x48, 0x85, 0xC9]);
+        assert_eq!(enc(Mnemonic::And, &[Operand::Reg(RegId(11)), Operand::Imm64(0xFFFF_FFFF)]), vec![0x45, 0x89, 0xDB, 0x4D, 0x85, 0xDB]);
+    }
+
+    #[test]
     fn encode_imul_reg_imm_shorthand() {
         // imul rax, 10 -> 48 6B C0 0A ; imul r13, 1000 -> 4D 69 ED E8 03 00 00
         assert_eq!(enc(Mnemonic::Imul, &[Operand::Reg(RegId(0)), Operand::Imm64(10)]), vec![0x48, 0x6B, 0xC0, 0x0A]);
