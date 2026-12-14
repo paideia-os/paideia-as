@@ -1,0 +1,53 @@
+// Stack-ABI verifier (B1709/B1710): one function per case; the test matches warnings by function name.
+module StackAbiVerify = structure {
+  let sa_aligned : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "aligned call",
+    block: {
+      push rbx;
+      call sa_ext;
+      pop rbx;
+      ret
+    }
+  }
+
+  let sa_misaligned : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "call at entry",
+    block: {
+      call sa_ext;
+      ret
+    }
+  }
+
+  let sa_unbalanced : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "push without pop",
+    block: {
+      push rax;
+      ret
+    }
+  }
+
+  let sa_merged : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "offsets disagree at the merge; the fall-through path alone would warn",
+    block: {
+      push rax;
+      test rdi, rdi;
+      je sa_merged_join;
+      pop rax;
+      sa_merged_join: call sa_ext;
+      ret
+    }
+  }
+
+  let sa_framed : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "frame restore is tracked",
+    block: {
+      push rbp;
+      mov rbp, rsp;
+      sub rsp, rax;
+      mov rsp, rbp;
+      pop rbp;
+      call sa_ext;
+      ret
+    }
+  }
+}

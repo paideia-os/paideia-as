@@ -1,6 +1,5 @@
 ---
 source: crates/paideia-as-diagnostics/tests/sarif.rs
-assertion_line: 359
 expression: "serde_json::to_string_pretty(&sarif).unwrap()"
 ---
 {
@@ -1168,6 +1167,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "Slice C (#1542): when a macro pattern's `$( ... )*` / `$( ... )+` group declares two or more fragments, each fragment must capture the same number of iterations. Mismatched counts leave the expander with no consistent way to re-emit the group."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/M0310",
+              "id": "M0310",
+              "name": "Macro repetition count mismatch",
+              "shortDescription": {
+                "text": "fragments inside a `$( )*` group bound to different iteration counts"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "Per §7.6, each .pdx source file declares exactly one module (structure or functor). Found none."
               },
               "helpUri": "https://paideia-os.org/diagnostics/M0313",
@@ -1175,6 +1188,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
               "name": "File contains no top-level module",
               "shortDescription": {
                 "text": "a .pdx file must contain exactly one top-level structure or functor"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "Slice C (#1542): a template `$name` reference resolves to a fragment bound inside a pattern `$( )*` / `$( )+` group but appears OUTSIDE a template `$( )*` group, or a template `$( )*` group references no rep-bound fragment (so the emitter cannot decide its iteration count)."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/M0314",
+              "id": "M0314",
+              "name": "Macro template repetition misuse",
+              "shortDescription": {
+                "text": "template `$name` reference and its pattern-side repetition binding disagree"
               }
             },
             {
@@ -1903,6 +1930,34 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
               "name": "Array length cannot be sized at emit-time",
               "shortDescription": {
                 "text": "`[T; N]` where `N` is not a literal or a resolvable module constant — cannot determine `.bss` size"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "`emit_record_cons_field_stores_into_sret_buffer` walks the field values of an\n`IrKind::RecordCons` Lambda body in step with the callee's\n`return_record_layout.fields` and emits one store per field into the\ncallee-local sret source buffer. It recognises a fixed shape set: `Literal`\n(immediate store), `Var` (register store via `local_bindings`), `App` with a\nbit-arithmetic operator lexeme (`&` / `|` / `<<` / `>>`) whose two operands\nare themselves flat `Var` / `Literal`, `App` as a function call (result lands\nin RAX and is stored), and `FieldAccess(Deref(Var))` (width-dispatched load\ninto RAX then stored). Anything else — an `IrKind::Cast` (`… as u32` on a\nshift result), a deeply nested arithmetic expression (App inside App with no\nflat Var/Literal operands), a `FieldAccess` whose receiver is not\n`Deref(Var)` (the `cpuid_leaf_ad(l, s).ad` chain, for example), an\n`EnumCons`, an unhandled `Match` — fires this diagnostic and skips the\nstore; the aggregate slot then reads back as whatever the raw stack held.\nThe diagnostic makes the build halt so no downstream reader consumes those\nuninitialised bytes.\n\nFixes: restructure the record-cons body so each field value is one of the\nrecognised flat shapes — bind intermediate results to local `let` names so\nthey reach the field position as bare `Var`, or lift arithmetic into a\npreceding scalar-returning helper. Alternatively, extend the arm to handle\nthe specific shape (see paideia-as#1558 for the follow-up ticket structure —\neach new arm needs an RAX-clobber discipline in step with the App-operator /\nApp-call arms Wave 50 established).\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0578",
+              "id": "T0578",
+              "name": "Record-cons field value shape not lowerable to a callee sret store",
+              "shortDescription": {
+                "text": "record-cons field value has an IrKind the callee-sret splice cannot yet materialise into `[rsp + field.offset]`"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
+                "text": "`let X : [u8; N] = \"...\"` lays down N bytes. A shorter literal is\nzero-padded; a longer one is truncated, which silently drops the tail, most\noften an explicit `\\0` (N must be the byte length + 1 to keep it). Set N to\nthe literal's byte length. This is a warning while existing trees are\nmigrated; a later version makes it an error.\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0579",
+              "id": "T0579",
+              "name": "String initialiser longer than its declared [u8; N]",
+              "shortDescription": {
+                "text": "the literal is truncated to N bytes, dropping its tail (often the NUL)"
               }
             },
             {
@@ -2890,6 +2945,34 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "warning"
               },
               "fullDescription": {
+                "text": "SysV requires rsp to be 16-byte aligned at every call; callees using aligned SSE stores fault otherwise. Unsafe bodies get no compiler prologue, so the body must keep pushes and `sub rsp` adjustments at 8 (mod 16) bytes before each call."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/B1709",
+              "id": "B1709",
+              "name": "call with misaligned stack in unsafe body",
+              "shortDescription": {
+                "text": "a `call` in an unsafe-bodied function runs with rsp not 16-byte aligned"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
+                "text": "`ret` pops whatever sits at rsp, so an unbalanced stack returns to a wrong address. Every push and `sub rsp` on the path must be undone before `ret`."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/B1710",
+              "id": "B1710",
+              "name": "ret with unbalanced stack in unsafe body",
+              "shortDescription": {
+                "text": "a `ret` in an unsafe-bodied function runs with bytes still pushed since entry"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
                 "text": "Region (lifetime) elision. When a function's output borrow lacks an explicit lifetime, the elision rules attempt to infer it from input lifetimes: (1) if a single input borrow has an elided lifetime, use it; (2) if a single input lifetime exists (explicit or elided), assign it to all elided outputs; (3) for methods, all output lifetimes take the receiver's lifetime. This warning fires when the rules encounter an ambiguous situation: either multiple input lifetimes (ambiguous which to choose) or zero input lifetimes but an elided output (nothing to infer from). Resolve by explicitly annotating the output lifetime with the desired region."
               },
               "helpUri": "https://paideia-os.org/diagnostics/L2001",
@@ -2925,6 +3008,48 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
               "name": "HSM does not support post-quantum signing",
               "shortDescription": {
                 "text": "the configured HSM (YubiHSM2 ≤ firmware 2.6) supports Ed25519 in hardware but not ML-DSA-65; the PQ leg falls back to soft-HSM"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "R220.M9 reserved the Z9000..=Z9099 numeric window for hosted-DSL\ndiagnostics forwarded through the `paideia_as_reflection::dsl_diag`\nrouter.  A hosted DSL (installed via `@dsl_parser` per R220.M3) mints\nspecific codes in this band with `hosted_error_code` / `hosted_warn_code`\n/ `hosted_note_code`.  This entry anchors the reservation for SARIF\nconsumers and the diagnostics catalog reader; a per-DSL catalog lands\nin R229 alongside the semantic-shell shell binding.\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/Z9000",
+              "id": "Z9000",
+              "name": "Hosted-DSL diagnostic band start (R220.M9 reservation)",
+              "shortDescription": {
+                "text": "reserved: hosted-DSL diagnostic (Z9000..=Z9099 window)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "Default error slot within the R220.M9 hosted-DSL reservation\n(Z9000..=Z9099).  The elaborator emits Z9001 when a\n`Elab.elab_error(...)` reflection call is dispatched with no\nDSL-specific code override.  R229 promotes this to a per-DSL catalog.\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/Z9001",
+              "id": "Z9001",
+              "name": "Hosted-DSL error (anchor entry)",
+              "shortDescription": {
+                "text": "hosted-DSL error forwarded via reflection router"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "fullDescription": {
+                "text": "Upper bound anchor for the R220.M9 hosted-DSL reservation.\nSee Z9000 for the reservation policy; per-DSL catalog lands R229.\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/Z9099",
+              "id": "Z9099",
+              "name": "Hosted-DSL diagnostic band end (R220.M9 reservation)",
+              "shortDescription": {
+                "text": "reserved: hosted-DSL diagnostic band end (Z9000..=Z9099 window)"
               }
             }
           ],

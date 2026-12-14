@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.38.0 — 2026-12-13 — stack-ABI verifier (phase 1)
+
+  * New warnings **B1709** (call with rsp not 16-byte aligned) and **B1710** (ret with the stack unbalanced) for unsafe-bodied functions. Bytes unchanged.
+  * Diagnostics SARIF snapshot regenerated (it predated M0310, M0314, T0578, T0579, Z9000–Z9099).
+
 ## v0.37.5 — 2026-12-13 — T0579: string longer than its `[u8; N]`
 
   * New warning **T0579**: a string initialiser longer than its declared `[u8; N]` is truncated to N bytes. Bytes are unchanged; a later version makes it an error.

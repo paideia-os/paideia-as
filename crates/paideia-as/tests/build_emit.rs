@@ -11,6 +11,7 @@ mod build_emit {
     pub mod add_sub_mem_1328;
     pub mod narrow_reg_1605;
     pub mod array_storage_arity;
+    pub mod stack_abi_verify;
     pub mod action_bodied_lambda_first_instr;
     pub mod atomic_binding_smoke;
     pub mod back_to_back_labels;

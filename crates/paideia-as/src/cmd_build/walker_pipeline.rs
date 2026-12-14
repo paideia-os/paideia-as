@@ -481,6 +481,31 @@ pub(super) fn run_walker_pipeline(
             }
         }
 
+        // Every instruction of each unsafe-bodied function is final here (raw body,
+        // lowered call statements, ISR stubs), and encoding has not started.
+        {
+            let state = emit_walker.state();
+            let fns: Vec<super::stack_abi::UnsafeFn> = state
+                .unsafe_lambda_to_pending_idx()
+                .keys()
+                .map(|&lambda_id| super::stack_abi::UnsafeFn {
+                    lambda_id,
+                    entry_off: match state.lambda_interrupt(lambda_id) {
+                        Some(attr) if attr.has_error_code => 8,
+                        _ => 0,
+                    },
+                })
+                .collect();
+            for diag in super::stack_abi::verify(
+                &lowering.ir,
+                &fns,
+                state.instr_to_lambda(),
+                state.label_to_instr(),
+            ) {
+                let _ = walker_sink.emit(diag);
+            }
+        }
+
         for d in unsafe_diags {
             let _ = walker_sink.emit(d);
         }

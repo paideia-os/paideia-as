@@ -335,6 +335,24 @@ description = "A lambda declared with `@no_frame` — or one whose body is an `u
 since = "0.22.0"
 deprecated = false
 
+[diagnostic.B1709]
+severity = "warning"
+category = "binary"
+title = "call with misaligned stack in unsafe body"
+brief = "a `call` in an unsafe-bodied function runs with rsp not 16-byte aligned"
+description = "SysV requires rsp to be 16-byte aligned at every call; callees using aligned SSE stores fault otherwise. Unsafe bodies get no compiler prologue, so the body must keep pushes and `sub rsp` adjustments at 8 (mod 16) bytes before each call."
+since = "0.38.0"
+deprecated = false
+
+[diagnostic.B1710]
+severity = "warning"
+category = "binary"
+title = "ret with unbalanced stack in unsafe body"
+brief = "a `ret` in an unsafe-bodied function runs with bytes still pushed since entry"
+description = "`ret` pops whatever sits at rsp, so an unbalanced stack returns to a wrong address. Every push and `sub rsp` on the path must be undone before `ret`."
+since = "0.38.0"
+deprecated = false
+
 [diagnostic.P0240]
 severity = "error"
 category = "parser"

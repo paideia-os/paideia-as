@@ -60,6 +60,7 @@ mod placeholder;
 mod populate;
 mod resolve_names;
 mod root_attrs;
+mod stack_abi;
 mod validate;
 mod walker_pipeline;
 
