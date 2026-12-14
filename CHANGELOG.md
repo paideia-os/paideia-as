@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.38.1 — 2026-12-13 — `dev-opt` profile
+
+  * \`cargo build --profile dev-opt\`: release opt-level without LTO, 16 codegen units, incremental. A one-line edit rebuilds in 3–10 s (release: ~55 s); paideia-os output is byte-identical. Tags still ship \`release\`.
+
 ## v0.38.0 — 2026-12-13 — stack-ABI verifier (phase 1)
 
   * New warnings **B1709** (call with rsp not 16-byte aligned) and **B1710** (ret with the stack unbalanced) for unsafe-bodied functions. Bytes unchanged.

@@ -83,7 +83,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.38.0"
+version = "0.38.1"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
@@ -241,3 +241,10 @@ panic = "abort"
 
 [profile.dev]
 opt-level = 1
+
+# Day-to-day compiler iteration: same code, faster rebuilds. Tagged releases use `release`.
+[profile.dev-opt]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
