@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.40.0 — 2026-12-13 — narrow ALU, keyword labels
+
+  * Narrow ALU: add/sub/and/or/xor/test, imul, inc/dec/not and shl/shr/sar encode at 8/16/32 bits (`Mnemonic::AluSized { op, width }`) instead of failing with U1624; `test r32, r32` no longer widens silently. Checked against GNU as by `narrow_alu_gas`.
+  * U1624 now means mixed operand widths or 8-bit imul; ah..bh with a REX operand is B1705. `xor r32, r32` keeps its REX.W bytes (paideia-os kernel byte-identical). New `r8w`–`r15w`.
+  * Unsafe asm: reserved words can name labels (`loop:`, `jnz loop`, `[rip + if]`); `true`/`false`/`null`/`self`/`Self`/`sizeof`/`alignof`/`offsetof` excepted. `record` stays reserved as a binding name.
+  * `api_freeze` walks directory modules again (broken since the instruction.rs split); snapshot refreshed.
+
 ## v0.39.1 — 2026-12-13 — test suite green; three tool fixes
 
   * Zero-parameter `@abi("ms")` functions no longer bind a phantom `_param_0` in RCX (a needless `push rcx; pop rcx` around calls). paideia-os kernel bytes unchanged.

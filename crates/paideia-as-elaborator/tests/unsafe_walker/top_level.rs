@@ -513,7 +513,6 @@ fn parse_instruction_with_imm(
 /// PA10-006f Test 1: `or eax, 0x20` with hexadecimal immediate operand.
 #[test]
 fn test_or_eax_hex_immediate() {
-    // 64-bit form: narrow ALU (`or eax, ..`) is U1624 since v0.37.1.
     let (_reg_op, imm_op) = parse_instruction_with_imm("or", "rax", "0x20");
     // The operand should be parsed as Imm64(0x20) = Imm64(32)
     match imm_op {

@@ -1,8 +1,26 @@
 ---
 source: crates/paideia-as-runtime/tests/api_freeze.rs
-assertion_line: 305
+assertion_line: 311
 expression: surface
 ---
+enum AluOp
+  attrs:
+    # [derive (Clone , Copy , Debug , Eq , PartialEq , Hash)]
+  variants:
+    Add
+    And
+    Dec
+    Imul
+    Inc
+    Not
+    Or
+    Sar
+    Shl
+    Shr
+    Sub
+    Test
+    Xor
+
 enum Cond
   attrs:
     # [derive (Clone , Copy , Debug , Eq , PartialEq , Hash)]
@@ -64,6 +82,7 @@ enum Mnemonic
     Add
     AddSd
     AddSs
+    AluSized { op: AluOp, width: IntWidth }
     And
     Bsf { width: IntWidth }
     Bsr { width: IntWidth }
@@ -141,6 +160,7 @@ enum Mnemonic
     MovqBitcast { to_xmm: bool }
     Movsx
     Movzx
+    Mul
     MulSd
     MulSs
     Nop
@@ -300,12 +320,20 @@ struct SymbolTable
     # [derive (Default , Debug , Clone)]
   fields: { entries: BTreeMap < String , u64 > }
 
-pub use instruction :: { Cond , CpuFeature , EncodingHint , InstrMode , Instruction , IntWidth , Mnemonic , Operand , RegId , Scale , SegPrefix , SegReg , } ;
+pub use cpu_feature :: CpuFeature ;
+
+pub use instruction :: { AluOp , Cond , CpuFeature , EncodingHint , InstrMode , Instruction , IntWidth , Mnemonic , Operand , RegId , Scale , SegPrefix , SegReg , } ;
 
 pub use label_map :: { DuplicateLabel , LabelMap } ;
 
+pub use mnemonic :: Mnemonic ;
+
 pub use node_id :: IrNodeId ;
+
+pub use operand :: { Operand , RegId , Scale , SegPrefix , SegReg } ;
 
 pub use resolve :: { resolve_symbols , ResolveError , ResolvePolicy } ;
 
 pub use symbol_table :: SymbolTable ;
+
+pub use types :: { AluOp , Cond , InstrMode , IntWidth } ;

@@ -233,11 +233,9 @@ impl UnsafeWalker {
             }
         }
 
-        // U1624: sub-register spellings (eax, r11d, cl, ...) collapse onto the
-        // 64-bit RegId, so a mnemonic with no narrow encoder emitted the REX.W
-        // form: `add eax, ecx` ran as `add rax, rcx`. Refuse it. Exempt: the
-        // `xor r32, r32` zero idiom (same result at both widths) and the shift
-        // count operand (`shl rax, cl`).
+        // Sub-register spellings (eax, r11d, cl, ...) collapse onto the 64-bit
+        // RegId, so an ALU op's width is recovered from the names and carried
+        // by AluSized. U1624 refuses what has no single narrow encoding.
         {
             let names: Vec<Option<String>> = operand_ids
                 .iter()
@@ -245,22 +243,21 @@ impl UnsafeWalker {
                 .collect();
             let width_of = |i: usize| names.get(i).and_then(|n| n.as_deref()).and_then(register_name_width);
             let is_narrow = |w: Option<IntWidth>| matches!(w, Some(IntWidth::W8 | IntWidth::W16 | IntWidth::W32));
+            // A shift's count register is `cl` at every width.
             let checked: &[usize] = match mnemonic {
                 Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar => &[0],
-                Mnemonic::Add | Mnemonic::Sub | Mnemonic::And | Mnemonic::Or | Mnemonic::Xor
-                | Mnemonic::Imul | Mnemonic::Inc | Mnemonic::Dec | Mnemonic::Not => &[0, 1, 2],
+                _ if mnemonic.alu_op().is_some() => &[0, 1, 2],
                 _ => &[],
             };
-            let zero_idiom = matches!(mnemonic, Mnemonic::Xor)
-                && names.len() == 2
-                && names[0].is_some()
-                && names[0] == names[1];
-            let narrow_alu = !zero_idiom && checked.iter().any(|&i| is_narrow(width_of(i)));
+            let widths: Vec<IntWidth> = checked.iter().filter_map(|&i| width_of(i)).collect();
+            let narrow = widths.iter().copied().find(|w| is_narrow(Some(*w)));
+            let mixed_alu = narrow.is_some() && widths.iter().any(|w| Some(*w) != narrow);
+            let byte_imul = mnemonic == Mnemonic::Imul && narrow == Some(IntWidth::W8);
             let mixed_mov = matches!(mnemonic, Mnemonic::Mov)
                 && matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Reg(_)])
                 && (is_narrow(width_of(0)) || is_narrow(width_of(1)))
                 && width_of(0) != width_of(1);
-            if narrow_alu || mixed_mov {
+            if mixed_alu || byte_imul || mixed_mov {
                 let stmt_span = ast.get(stmt_id).map(|n| n.span).unwrap_or_else(|| {
                     paideia_as_diagnostics::Span::new(
                         paideia_as_diagnostics::FileId::new(1).unwrap(),
@@ -268,17 +265,28 @@ impl UnsafeWalker {
                         1,
                     )
                 });
+                let why = if byte_imul {
+                    "x86 has no 8-bit two-operand imul; use 16/32/64-bit registers"
+                } else {
+                    "operands must name registers of the same width"
+                };
                 let diag = Diagnostic::error(u_code(U_NARROW_REG_WIDENED))
-                    .message(format!(
-                        "'{}' with a narrow register operand would be encoded at 64 bits; \
-                         use the 64-bit register names (and mask explicitly if needed)",
-                        mnemonic_str
-                    ))
+                    .message(format!("'{}': {}", mnemonic_str, why))
                     .with_span(stmt_span)
                     .finish();
                 let _ = sink.emit(diag.clone());
                 diags.push(diag);
                 return None;
+            }
+            // `xor r32, r32` keeps its historical REX.W bytes (same result) so
+            // existing kernels stay byte-identical.
+            let zero_idiom = mnemonic == Mnemonic::Xor
+                && instr_mode == InstrMode::Mode64
+                && narrow == Some(IntWidth::W32)
+                && names.len() == 2
+                && names[0] == names[1];
+            if let (Some(width), Some(op), false) = (narrow, mnemonic.alu_op(), zero_idiom) {
+                mnemonic = Mnemonic::AluSized { op, width };
             }
         }
 

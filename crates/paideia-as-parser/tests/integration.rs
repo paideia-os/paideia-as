@@ -21,6 +21,7 @@ mod functor_attr_binding;
 mod impl_trait_args;
 mod inner_attr_bits;
 mod issue_1327_record_reserved_diag;
+mod keyword_labels;
 mod ljmp_instruction;
 mod macro_fragment_kinds;
 mod packed_struct_snapshots;

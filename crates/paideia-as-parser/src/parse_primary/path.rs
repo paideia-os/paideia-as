@@ -68,4 +68,11 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
             .arena_mut()
             .alloc_expr(NodeKind::ExprPath, path_span, ExprData::Path { segments }))
     }
+
+    /// A reserved word naming an asm label, as a one-segment path.
+    pub(crate) fn parse_keyword_label_path(&mut self) -> Result<paideia_as_ast::NodeId, ParseError> {
+        let tok = self.bump().ok_or(ParseError)?;
+        let seg = self.arena_mut().alloc(NodeKind::Ident, tok.span);
+        Ok(self.arena_mut().alloc_expr(NodeKind::ExprPath, tok.span, ExprData::Path { segments: vec![seg] }))
+    }
 }

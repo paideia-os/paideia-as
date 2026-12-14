@@ -161,7 +161,7 @@ pub(super) fn register_name_to_regid(name: &str) -> Option<RegId> {
         "r14d" => Some(abi::R14),
         "r15d" => Some(abi::R15),
 
-        // 16-bit sub-registers (resolve to same RegId as 64-bit form; r8w-r15w do not exist)
+        // 16-bit sub-registers (resolve to same RegId as 64-bit form)
         "ax" => Some(abi::RAX),
         "cx" => Some(abi::RCX),
         "dx" => Some(abi::RDX),
@@ -170,6 +170,14 @@ pub(super) fn register_name_to_regid(name: &str) -> Option<RegId> {
         "bp" => Some(abi::RBP),
         "si" => Some(abi::RSI),
         "di" => Some(abi::RDI),
+        "r8w" => Some(abi::R8),
+        "r9w" => Some(abi::R9),
+        "r10w" => Some(abi::R10),
+        "r11w" => Some(abi::R11),
+        "r12w" => Some(abi::R12),
+        "r13w" => Some(abi::R13),
+        "r14w" => Some(abi::R14),
+        "r15w" => Some(abi::R15),
 
         // 8-bit sub-registers (resolve to same RegId as 64-bit form; al-r15b, but only al-bl exist)
         "al" => Some(abi::RAX),
@@ -282,7 +290,7 @@ pub(super) fn register_name_to_regid(name: &str) -> Option<RegId> {
 ///
 /// Returns:
 /// - `W8`  for the 8-bit GPR low bytes (`al`–`bl`).
-/// - `W16` for the 16-bit GPRs (`ax`–`di`).
+/// - `W16` for the 16-bit GPRs (`ax`–`di`, `r8w`–`r15w`).
 /// - `W32` for the 32-bit GPRs (`eax`–`edi`, `r8d`–`r15d`).
 /// - `W64` for the 64-bit GPRs (`rax`–`r15`).
 ///
@@ -300,7 +308,8 @@ pub(super) fn register_name_width(name: &str) -> Option<IntWidth> {
         | "r11d" | "r12d" | "r13d" | "r14d" | "r15d" => Some(IntWidth::W32),
 
         // 16-bit sub-registers.
-        "ax" | "cx" | "dx" | "bx" | "sp" | "bp" | "si" | "di" => Some(IntWidth::W16),
+        "ax" | "cx" | "dx" | "bx" | "sp" | "bp" | "si" | "di" | "r8w" | "r9w" | "r10w" | "r11w"
+        | "r12w" | "r13w" | "r14w" | "r15w" => Some(IntWidth::W16),
 
         // 8-bit sub-registers (al–bl low-byte, ah–bh high-byte, and spl–dil extended low-byte).
         "al" | "cl" | "dl" | "bl" | "ah" | "ch" | "dh" | "bh" | "spl" | "bpl" | "sil" | "dil" | "r8b"

@@ -1,6 +1,6 @@
 //! paideia-as#1605: 32-bit register spellings were encoded with REX.W.
-//! `mov r32, r32` must emit `89 /r` without REX.W; narrowed ALU forms with
-//! no narrow encoder must be refused (U1624) rather than silently widened.
+//! `mov r32, r32` must emit `89 /r` without REX.W; narrow ALU forms with no
+//! single encoding are refused (`narrow_alu_gas` covers the encodable ones).
 
 use object::{Object, ObjectSection};
 
@@ -30,9 +30,16 @@ fn mov_r32_r32_is_not_widened() {
 }
 
 #[test]
-fn narrow_alu_and_mixed_mov_are_refused() {
-    for f in ["add_r32", "shl_r32", "mov_mixed", "xor_r32_diff"] {
+fn mixed_widths_and_byte_imul_are_refused() {
+    for f in ["add_mixed", "imul_r8", "mov_mixed"] {
         let out = run_build(build_emit(&format!("narrow_reg_1605/{f}.pdx")));
         out.assert_diag("U1624");
     }
+}
+
+#[test]
+fn high_byte_register_with_rex_is_refused() {
+    let out = run_build(build_emit("narrow_reg_1605/high8_rex.pdx"));
+    out.assert_diag("B1705");
+    assert!(out.stderr_contains("ah/ch/dh/bh"), "{}", out.stderr);
 }

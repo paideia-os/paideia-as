@@ -16,6 +16,25 @@ pub enum InstrMode {
     Mode32,
 }
 
+/// Integer ALU operation carried by `Mnemonic::AluSized`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum AluOp {
+    Add,
+    Sub,
+    And,
+    Or,
+    Xor,
+    /// Flags only: never writes its first operand.
+    Test,
+    Imul,
+    Inc,
+    Dec,
+    Not,
+    Shl,
+    Shr,
+    Sar,
+}
+
 /// Integer operand width for width-threaded immediate moves.
 ///
 /// Phase 7 m4-003 (PA7C-m4-003): maps a bound integer literal's bit-width

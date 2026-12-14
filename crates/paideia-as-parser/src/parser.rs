@@ -47,6 +47,8 @@ pub struct Parser<'tok, 'ast, 'snk> {
     /// dynamic-extent frame, and stacking frames would either mask the outer
     /// engine or silently pick one. Both are surprising.
     pub(crate) gpu_context_depth: u32,
+    /// Set while parsing an instruction operand, where reserved words name labels.
+    pub(crate) in_asm_operand: bool,
     /// Optional source directory for resolving @include_bytes paths.
     /// Used by parse_include_bytes_literal to resolve relative paths.
     source_dir: Option<PathBuf>,
@@ -76,6 +78,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
             file,
             in_quote_depth: 0,
             gpu_context_depth: 0,
+            in_asm_operand: false,
             source_dir: None,
             test_max_embed_bytes: None,
         }
@@ -160,6 +163,11 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     #[must_use]
     pub fn at(&self, kind: TokenKind) -> bool {
         self.cursor.at(kind)
+    }
+
+    /// Whether the token `n` ahead can name an asm label: an identifier or a label keyword.
+    pub(crate) fn asm_name_at(&self, n: usize) -> bool {
+        self.peek_at(n).is_some_and(|t| t.kind == TokenKind::Ident || is_label_keyword(t.kind))
     }
 
     /// Peek at the text of the current token if it is an identifier.
@@ -490,6 +498,14 @@ pub(crate) fn keyword_source_text(kind: TokenKind) -> Option<&'static str> {
 /// the offender and suggests a rename. `context` names the syntactic
 /// slot the token appeared in (`"identifier"`, `"expression"`, …) so the
 /// wording lands in the right register.
+/// Reserved words that may name an asm label (`loop:`, `jmp loop`): all but
+/// those that already mean something inside an operand.
+pub(crate) fn is_label_keyword(kind: TokenKind) -> bool {
+    use TokenKind::*;
+    keyword_source_text(kind).is_some()
+        && !matches!(kind, KwTrue | KwFalse | KwNull | KwSelfType | KwSelfValue | KwSizeof | KwAlignof | KwOffsetof)
+}
+
 pub(crate) fn reserved_keyword_hint(kind: TokenKind, context: &str) -> Option<String> {
     keyword_source_text(kind).map(|kw_text| {
         format!(

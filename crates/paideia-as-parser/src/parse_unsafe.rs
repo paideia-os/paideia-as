@@ -376,10 +376,10 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
                         // Phase 6 m4-002: Check for label declaration (ident followed by colon).
                         // If we see `ident:` pattern, parse as label declaration.
                         // Otherwise, parse as regular statement.
-                        if self.at(TokenKind::Ident)
+                        if self.asm_name_at(0)
                             && self.peek_at(1).map(|t| t.kind) == Some(TokenKind::Colon)
                         {
-                            // Parse label declaration: `label_name:`
+                            // Parse label declaration: `label_name:` (reserved words allowed)
                             let label_tok = self.bump().unwrap();
                             let label_id = self.arena_mut().alloc(NodeKind::Ident, label_tok.span);
 

@@ -5,7 +5,7 @@
 //! Impl blocks (arity, required_feature, implicit_reads/writes, estimated_size)
 //! live in `mnemonic_tables.rs` alongside the enum.
 
-use super::types::{Cond, IntWidth};
+use super::types::{AluOp, Cond, IntWidth};
 
 /// x86_64 mnemonics targeted by the m9 opt-pass catalog.
 ///
@@ -163,6 +163,10 @@ pub enum Mnemonic {
     /// Distinct from `Cmp` (which is width-implicit 64-bit) so `cmp al, 0` emits
     /// the 8-bit 3C ib / 80 F8 ib forms rather than the 64-bit 48 83 F8 ib form.
     CmpSized { width: IntWidth },
+    /// Integer ALU op at an explicit 8/16/32-bit width (`add eax, ecx`, `test dl, 1`).
+    /// Sub-register spellings collapse onto the 64-bit `RegId`, so the width
+    /// lives here; under W8, ids 4..=7 are ah..bh and 33..=36 are spl..dil.
+    AluSized { op: AluOp, width: IntWidth },
     /// Shift left (logical). Operands: dst, shift_count.
     /// Phase 8 m1-001d: emits `shl r64, imm8` or `shl r64, cl`.
     Shl,

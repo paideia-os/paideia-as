@@ -48,8 +48,14 @@ fn walk_module(dir: &Path, file_name: &str, out: &mut Vec<RenderedItem>) {
     for item in &file.items {
         match item {
             // Descend into pub mod declarations (without inline content)
-            Item::Mod(m) if is_pub(&m.vis) && m.content.is_none() => {
-                walk_module(dir, &format!("{}.rs", m.ident), out);
+            // A directory module re-exports from private children (`mod types; pub use types::…`), so walk those too.
+            Item::Mod(m) if m.content.is_none() && (is_pub(&m.vis) || (file_name == "mod.rs" && m.ident != "tests")) => {
+                let flat = format!("{}.rs", m.ident);
+                if dir.join(&flat).exists() {
+                    walk_module(dir, &flat, out);
+                } else {
+                    walk_module(&dir.join(m.ident.to_string()), "mod.rs", out);
+                }
             }
             Item::Enum(e) if is_pub(&e.vis) => out.push(render_enum(e)),
             Item::Struct(s) if is_pub(&s.vis) => out.push(render_struct(s)),

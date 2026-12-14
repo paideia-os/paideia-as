@@ -75,6 +75,7 @@ fn classify_mnemonic(mnemonic: Mnemonic) -> InstructionClass {
         Mnemonic::Bswap | Mnemonic::Bswap32 => InstructionClass::AluReg,
         // Phase R13 PA-R13-005 (issue #934): inc/dec r64 are register ALU ops.
         Mnemonic::Inc | Mnemonic::Dec => InstructionClass::AluReg,
+        Mnemonic::AluSized { .. } => InstructionClass::AluReg,
         // Phase R9 m2-001 (PA-R9-001): push/pop are stack operations, conservative.
         // Phase R9 m2-002 (PA-R9-002): pushfq/popfq are also stack operations, conservative.
         // Phase R9 m2-003 (PA-R9-003): int3 is a breakpoint, conservative.

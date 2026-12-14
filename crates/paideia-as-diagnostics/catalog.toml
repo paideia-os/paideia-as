@@ -1858,6 +1858,15 @@ a malformed Store: a post-elaboration invariant violation.
 since = "0.19.0"
 deprecated = false
 
+[diagnostic.U1624]
+severity = "error"
+category = "unsafe"
+title = "narrow register operands with no single encoding"
+brief = "operands name registers of different widths, or imul names an 8-bit register"
+description = "Sub-register spellings (`eax`, `r9w`, `cl`, ...) select the operand width of `add`/`sub`/`and`/`or`/`xor`/`test`/`imul`/`inc`/`dec`/`not`/`shl`/`shr`/`sar` and of register-to-register `mov`. Every register operand must have the same width; a shift's count is always `cl`. x86 has no 8-bit two-operand `imul`. Use one width throughout, e.g. `add eax, ecx` or `add rax, rcx`."
+since = "0.37.1"
+deprecated = false
+
 [diagnostic.U1642]
 severity = "error"
 category = "unsafe"

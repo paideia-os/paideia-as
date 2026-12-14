@@ -1,0 +1,18 @@
+module KeywordLabels = structure {
+  pub let f : () -> u64 !{} @{} =
+    fn () -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "reserved words as local labels",
+      block: {
+        loop:
+        dec rcx;
+        jnz loop;
+        je if;
+        jmp record;
+        if:
+        inc rax;
+        record:
+        ret
+      }
+    }
+}

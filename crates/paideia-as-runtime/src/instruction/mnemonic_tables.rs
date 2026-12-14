@@ -7,9 +7,54 @@
 
 use super::cpu_feature::CpuFeature;
 use super::mnemonic::Mnemonic;
+use super::types::AluOp;
 use super::operand::{Operand, RegId};
 
+impl AluOp {
+    /// The width-implicit (64-bit) mnemonic for this op.
+    #[must_use]
+    pub fn mnemonic(self) -> Mnemonic {
+        match self {
+            AluOp::Add => Mnemonic::Add,
+            AluOp::Sub => Mnemonic::Sub,
+            AluOp::And => Mnemonic::And,
+            AluOp::Or => Mnemonic::Or,
+            AluOp::Xor => Mnemonic::Xor,
+            AluOp::Test => Mnemonic::Test,
+            AluOp::Imul => Mnemonic::Imul,
+            AluOp::Inc => Mnemonic::Inc,
+            AluOp::Dec => Mnemonic::Dec,
+            AluOp::Not => Mnemonic::Not,
+            AluOp::Shl => Mnemonic::Shl,
+            AluOp::Shr => Mnemonic::Shr,
+            AluOp::Sar => Mnemonic::Sar,
+        }
+    }
+}
+
 impl Mnemonic {
+    /// The op a width-implicit mnemonic retargets to under `AluSized`.
+    #[must_use]
+    pub fn alu_op(self) -> Option<AluOp> {
+        [
+            AluOp::Add,
+            AluOp::Sub,
+            AluOp::And,
+            AluOp::Or,
+            AluOp::Xor,
+            AluOp::Test,
+            AluOp::Imul,
+            AluOp::Inc,
+            AluOp::Dec,
+            AluOp::Not,
+            AluOp::Shl,
+            AluOp::Shr,
+            AluOp::Sar,
+        ]
+        .into_iter()
+        .find(|op| op.mnemonic() == self)
+    }
+
     /// Return the expected operand count (arity) for this mnemonic.
     ///
     /// Zero-arity mnemonics (cli, sti, hlt, nop, swapgs, cpuid, wrmsr, rdmsr,
@@ -90,7 +135,8 @@ impl Mnemonic {
             | Mnemonic::Bswap
             | Mnemonic::Bswap32
             | Mnemonic::LockCmpxchg16b
-            | Mnemonic::LockInc { .. } => 1,
+            | Mnemonic::LockInc { .. }
+            | Mnemonic::AluSized { op: AluOp::Inc | AluOp::Dec | AluOp::Not, .. } => 1,
 
             // Two-operand instructions
             Mnemonic::Mov
@@ -115,6 +161,7 @@ impl Mnemonic {
             | Mnemonic::LockXor { .. }
             | Mnemonic::Cmp
             | Mnemonic::CmpSized { .. }
+            | Mnemonic::AluSized { .. }
             | Mnemonic::Test
             | Mnemonic::Lea
             | Mnemonic::Movzx
@@ -316,6 +363,9 @@ impl Mnemonic {
             // Width-threaded compare: size depends on the operand width.
             // W8=2 (3C ib for AL, 80 F8 ib for R8B), W16=4, W32=4, W64=10.
             Mnemonic::CmpSized { width } => width.estimated_size(),
+
+            // 66 + REX + 0F AF + ModR/M + SIB + disp32 + imm32 (imul r16/32, [mem], imm).
+            Mnemonic::AluSized { .. } => 14,
 
             // Population count: 9 bytes (F3 + REX + 0F + B8 + ModR/M + disp32 max)
             Mnemonic::Popcnt { .. } => 9,

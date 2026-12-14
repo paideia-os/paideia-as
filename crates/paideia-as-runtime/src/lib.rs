@@ -15,7 +15,7 @@ pub mod resolve;
 pub mod symbol_table;
 
 pub use instruction::{
-    Cond, CpuFeature, EncodingHint, InstrMode, Instruction, IntWidth, Mnemonic,
+    AluOp, Cond, CpuFeature, EncodingHint, InstrMode, Instruction, IntWidth, Mnemonic,
     Operand, RegId, Scale, SegPrefix, SegReg,
 };
 pub use label_map::{DuplicateLabel, LabelMap};

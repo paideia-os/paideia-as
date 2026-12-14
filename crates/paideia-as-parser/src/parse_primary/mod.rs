@@ -70,6 +70,9 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         };
 
         match tok_kind {
+            // `[rip + loop]`: inside an asm operand a reserved word names a label.
+            k if self.in_asm_operand && crate::parser::is_label_keyword(k) => self.parse_keyword_label_path(),
+
             // Numeric and character literals + boolean/null constants: all
             // consume the current token and wrap a Placeholder in ExprLiteral.
             // A future PR will replace the synthetic Placeholder with

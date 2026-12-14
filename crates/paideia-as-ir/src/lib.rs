@@ -84,7 +84,8 @@ pub use fn_caps::{CallSiteRequiredCapsTable, FnDeclaredCapsTable};
 pub use handler_value::{HandlerInfo, HandlerSideTable, pretty_handler};
 pub use instr_owner::InstrOwnerTable;
 pub use instruction::{
-    Cond, CpuFeature, EncodingHint, InstrMode, Instruction, InstructionSideTable, IntWidth, Mnemonic, Operand,
+    AluOp, Cond, CpuFeature, EncodingHint, InstrMode, Instruction, InstructionSideTable, IntWidth, Mnemonic,
+    Operand,
     RegId, Scale, SegPrefix, SegReg,
 };
 pub use int_match::{IntMatchScrutinee, IntMatchScrutineeTable};

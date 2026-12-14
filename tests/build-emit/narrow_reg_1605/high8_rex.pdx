@@ -1,10 +1,10 @@
-module ShlR32 = structure {
+module High8Rex = structure {
   pub let f : () -> u64 !{} @{} =
     fn () -> unsafe {
       effects: {}, capabilities: {},
       justification: "paideia-as#1605: rejected narrow form",
       block: {
-        shl edx, 2;
+        add ah, r8b;
         ret
       }
     }

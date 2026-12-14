@@ -88,7 +88,8 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     /// (paideia-as#1498, PAS-DEBT-B2-005).
     pub fn parse_expr_bp(&mut self, min_bp: u8) -> Result<NodeId, ParseError> {
         // Step 0: Check for control-flow constructs and lambdas (highest precedence as they parse their own subtrees).
-        if let Some(tok) = self.peek() {
+        // Inside an asm operand a reserved word is a label name (`[rip + loop]`).
+        if let Some(tok) = self.peek().filter(|t| !(self.in_asm_operand && crate::parser::is_label_keyword(t.kind))) {
             match tok.kind {
                 // Keywords that open control structures or lambdas
                 paideia_as_lexer::TokenKind::KwFn => {

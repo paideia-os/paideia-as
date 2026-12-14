@@ -145,6 +145,8 @@ mod tests {
             Mnemonic::MovSized { width: IntWidth::W64 },
             Mnemonic::Test,
             Mnemonic::Imul,
+            Mnemonic::AluSized { op: paideia_as_ir::AluOp::And, width: IntWidth::W32 },
+            Mnemonic::AluSized { op: paideia_as_ir::AluOp::Add, width: IntWidth::W32 },
         ];
         let mut staged_seen = 0;
         for mnemonic in mnemonics {

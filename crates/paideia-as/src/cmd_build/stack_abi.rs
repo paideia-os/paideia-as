@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
-use paideia_as_ir::instruction::{InstrMode, Instruction, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{AluOp, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
 
 use super::unsafe_cfg::{fn_streams, successors};
@@ -168,6 +168,11 @@ fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
         | Mnemonic::MovCr { write: true }
         | Mnemonic::MovDr { write: true } => false,
         Mnemonic::Xchg | Mnemonic::LockXadd { .. } => inst.operands.iter().any(hit),
+        Mnemonic::AluSized { op: AluOp::Test, .. } => false,
+        // At 8 bits ids 4/5 name ah/ch; only spl/bpl alias rsp/rbp.
+        Mnemonic::AluSized { width: IntWidth::W8, .. } => {
+            matches!(inst.operands.first(), Some(Operand::Reg(r)) if regs.contains(r) && r.0 > 15)
+        }
         _ => inst.operands.first().is_some_and(hit),
     }
 }
@@ -264,6 +269,17 @@ mod tests {
             ins(Mnemonic::Ret, &[]),
         ];
         assert!(run(&p, &[]).is_empty());
+    }
+
+    #[test]
+    fn narrow_writes_to_rsp_alias_are_tracked_by_width() {
+        let alu = |width, r| ins(Mnemonic::AluSized { op: AluOp::Add, width }, &[reg(r), Operand::Imm64(1)]);
+        let prog = |i| [i, ins(Mnemonic::Call, &[sym("g")]), ins(Mnemonic::Ret, &[])];
+        // `add ah, 1` leaves rsp alone, so the misaligned call is still seen.
+        assert_eq!(run(&prog(alu(IntWidth::W8, abi::RSP)), &[]), vec![Finding::MisalignedCall { at: 1, off: 0 }]);
+        // `add spl, 1` and `add esp, 1` make rsp unknown.
+        assert!(run(&prog(alu(IntWidth::W8, SPL)), &[]).is_empty());
+        assert!(run(&prog(alu(IntWidth::W32, abi::RSP)), &[]).is_empty());
     }
 
     #[test]

@@ -24,8 +24,8 @@
 //! These tests pin the fix in three shapes:
 //! 1. `record` as a `let mut` binding name gets the actionable
 //!    "reserved keyword" hint (identifier context).
-//! 2. `record` used in an operand position gets the same hint
-//!    (expression context).
+//! 2. `record` in an asm operand (`[rip + record]`) names a label
+//!    since keyword labels landed, so it parses cleanly.
 //! 3. A four-lambda module with `@no_frame` on every lambda —
 //!    including the last — parses with zero diagnostics, refuting
 //!    the reporter's theory that the parser refuses trailing
@@ -131,16 +131,11 @@ module Mount = structure {
 }
 
 // -------------------------------------------------------------------------
-// Case 2: `record` in an operand position — expression context.
+// Case 2: `record` in an asm operand — a label name.
 // -------------------------------------------------------------------------
 
 #[test]
-fn record_in_expression_position_gets_reserved_keyword_hint() {
-    // `record` appears inside `[rip + record]`, a memory operand. The
-    // parser's memref path reaches parse_primary with `record` as the
-    // current token, which reserves the token → `error_expected_expression`
-    // used to emit a bare "expected expression". Post-#1327 it routes
-    // through the shared reserved_keyword_hint.
+fn record_in_asm_operand_names_a_label() {
     let source = "\
 module Mount = structure {
   pub let f : (u64) -> () !{mem} @{fs} =
@@ -154,15 +149,8 @@ module Mount = structure {
     } @no_frame
 }
 ";
-    let (_arena, _result, diags) = parse_and_check(source);
-    assert_p0100_with_fragments(
-        &diags,
-        &[
-            "`record`",
-            "reserved keyword",
-            "start of an expression",
-        ],
-    );
+    let (_arena, result, diags) = parse_and_check(source);
+    assert!(result.is_ok() && diags.is_empty(), "{diags:?}");
 }
 
 // -------------------------------------------------------------------------

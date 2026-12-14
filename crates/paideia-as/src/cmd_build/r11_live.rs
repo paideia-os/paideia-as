@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
 use paideia_as_encoder::stages_imm_via_r11;
-use paideia_as_ir::instruction::{InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{AluOp, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
 
 use super::unsafe_cfg::{fn_streams, successors};
@@ -123,6 +123,11 @@ fn effect(inst: &Instruction) -> Fx {
         // sysret loads RFLAGS from r11.
         (Mnemonic::Sysret, _) => Fx { reads: true, kills: false },
         (Mnemonic::Xor | Mnemonic::Sub, [Operand::Reg(R11), Operand::Reg(R11)]) => Fx { reads: false, kills: true },
+        // A 32-bit write zero-extends, so `xor r11d, r11d` defines all of r11.
+        (
+            Mnemonic::AluSized { op: AluOp::Xor | AluOp::Sub, width: IntWidth::W32 },
+            [Operand::Reg(R11), Operand::Reg(R11)],
+        ) => Fx { reads: false, kills: true },
         (m, [Operand::Reg(R11), rest @ ..]) if writes_only_first(m, ops.len()) => {
             Fx { reads: any(rest), kills: true }
         }
@@ -296,6 +301,32 @@ mod tests {
         let p = [
             ins(Mnemonic::Sub, &[reg(abi::RCX), imm(WIDE)]),
             ins(Mnemonic::Xor, &[reg(R11), reg(R11)]),
+            mov(abi::RAX, reg(R11)),
+            ret(),
+        ];
+        assert!(run(&p, &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn narrow_zero_idiom_is_a_definition_only_at_32_bits() {
+        let prog = |width| {
+            [
+                ins(Mnemonic::Sub, &[reg(abi::RCX), imm(WIDE)]),
+                ins(Mnemonic::AluSized { op: AluOp::Xor, width }, &[reg(R11), reg(R11)]),
+                mov(abi::RAX, reg(R11)),
+                ret(),
+            ]
+        };
+        assert!(run(&prog(IntWidth::W32), &[], &[]).is_empty());
+        // r11b/r11w writes merge: the upper bits are still the staged immediate.
+        assert_eq!(run(&prog(IntWidth::W8), &[], &[]), vec![Finding { site: 0, read: 1 }]);
+    }
+
+    #[test]
+    fn narrow_alu_never_stages() {
+        let p = [
+            mov(R11, reg(abi::RDI)),
+            ins(Mnemonic::AluSized { op: AluOp::And, width: IntWidth::W32 }, &[reg(abi::RCX), imm(0xFFFF_FFFF)]),
             mov(abi::RAX, reg(R11)),
             ret(),
         ];

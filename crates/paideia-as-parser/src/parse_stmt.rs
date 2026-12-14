@@ -83,14 +83,22 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
             // If next is Ident, LBracket, IntLit, Semicolon, or RBrace, it looks like an instruction.
             // Semicolon and RBrace indicate zero-operand instructions (phase 6 m6-001).
             let next_kind = self.peek_at(1).map(|t| t.kind);
-            if matches!(
-                next_kind,
-                Some(TokenKind::Ident)
-                    | Some(TokenKind::LBracket)
-                    | Some(TokenKind::IntLit)
-                    | Some(TokenKind::Semicolon)
-                    | Some(TokenKind::RBrace)
-            ) {
+            // `jmp loop;`: a reserved word alone in operand position is a label.
+            let keyword_operand = next_kind.is_some_and(crate::parser::is_label_keyword)
+                && matches!(
+                    self.peek_at(2).map(|t| t.kind),
+                    None | Some(TokenKind::Semicolon | TokenKind::RBrace | TokenKind::Comma)
+                );
+            if keyword_operand
+                || matches!(
+                    next_kind,
+                    Some(TokenKind::Ident)
+                        | Some(TokenKind::LBracket)
+                        | Some(TokenKind::IntLit)
+                        | Some(TokenKind::Semicolon)
+                        | Some(TokenKind::RBrace)
+                )
+            {
                 // Attempt to parse as instruction statement.
                 self.parse_instruction_stmt()
             } else {
@@ -381,8 +389,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
             // the next statement. Segment-override colon syntax (`fs:`/`gs:`) only
             // ever appears inside `[...]` memory refs, so `Ident Colon` in bare
             // operand position is unambiguously a label start, never a valid operand.
-            if self.at(TokenKind::Ident) && self.peek_at(1).map(|t| t.kind) == Some(TokenKind::Colon)
-            {
+            if self.asm_name_at(0) && self.peek_at(1).map(|t| t.kind) == Some(TokenKind::Colon) {
                 break;
             }
             if self.peek().is_none() {
@@ -442,9 +449,16 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     ///    whole path through `parse_expr` and produces an `ExprPath` under
     ///    `OperandImmediate` for the elaborator to resolve.
     fn parse_operand(&mut self) -> Result<NodeId, ParseError> {
+        let outer = std::mem::replace(&mut self.in_asm_operand, true);
+        let operand = self.parse_operand_inner();
+        self.in_asm_operand = outer;
+        operand
+    }
+
+    fn parse_operand_inner(&mut self) -> Result<NodeId, ParseError> {
         if self.at(TokenKind::LBracket) {
             self.parse_memref()
-        } else if self.at(TokenKind::Ident)
+        } else if self.asm_name_at(0)
             && !matches!(self.peek_at(1).map(|t| t.kind), Some(TokenKind::ColonColon))
         {
             // Bare-identifier operand: parsed as a register operand.
@@ -455,7 +469,7 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
             // elaborator (unsafe_walker::symbol_ref) then flattens the path to
             // its last segment, which matches the flat-linked symbol name (see
             // issue #1319).
-            let reg_tok = self.expect(TokenKind::Ident)?;
+            let reg_tok = self.bump().ok_or(ParseError)?;
             let reg_id = self.arena_mut().alloc(NodeKind::Ident, reg_tok.span);
             let span = reg_tok.span;
             Ok(self.arena_mut().alloc_expr(

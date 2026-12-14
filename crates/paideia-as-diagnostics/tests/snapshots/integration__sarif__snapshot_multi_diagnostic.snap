@@ -2511,6 +2511,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "Sub-register spellings (`eax`, `r9w`, `cl`, ...) select the operand width of `add`/`sub`/`and`/`or`/`xor`/`test`/`imul`/`inc`/`dec`/`not`/`shl`/`shr`/`sar` and of register-to-register `mov`. Every register operand must have the same width; a shift's count is always `cl`. x86 has no 8-bit two-operand `imul`. Use one width throughout, e.g. `add eax, ecx` or `add rax, rcx`."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/U1624",
+              "id": "U1624",
+              "name": "narrow register operands with no single encoding",
+              "shortDescription": {
+                "text": "operands name registers of different widths, or imul names an 8-bit register"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "During IR traversal in emit_block_body / emit_block_body_arm, a RawInstruction\nchild node was encountered but the instruction payload was not found in the\nInstructionSideTable. Post-elaboration invariant violation: either the\ninstruction was not registered during elaboration or the side-table lookup\nfailed.\n"
               },
               "helpUri": "https://paideia-os.org/diagnostics/U1642",

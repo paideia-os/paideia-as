@@ -27,8 +27,8 @@ pub const U_SYMBOLREF_NOT_SUPPORTED: u16 = 1611;
 /// Diagnostic code for unsupported statement in unsafe block (U1614).
 pub const U_UNSUPPORTED_STMT_IN_UNSAFE: u16 = 1614;
 
-/// Diagnostic code for a narrow register operand on an instruction that has
-/// no narrow encoding and would silently run at 64 bits (U1624).
+/// Diagnostic code for narrow register operands with no single encoding:
+/// mixed widths (`add eax, rcx`, `mov eax, r12`) or 8-bit `imul` (U1624).
 pub const U_NARROW_REG_WIDENED: u16 = 1624;
 
 /// Helper: create a U-category error code.

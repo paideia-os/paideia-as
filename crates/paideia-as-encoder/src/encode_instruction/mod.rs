@@ -28,6 +28,7 @@
 //! - [`stack`]         — push/pop/pushfq/popfq/int3
 //! - [`shifts`]        — shl/shr/sar/rol/ror
 //! - [`arith`]         — add/sub/adc/sbb
+//! - [`alu_sized`]     — 8/16/32-bit add/sub/and/or/xor/imul/inc/dec/not/shifts
 //! - [`bit_scan`]      — popcnt/bsf/bsr/tzcnt/crc32
 //! - [`bit_test`]      — bt/bts/btr/btc
 //! - [`cmp_test`]      — cmp (+ per-shape helpers) and test
@@ -58,6 +59,7 @@ const PC32_FIELD_BIAS: i32 = -4;
 // exports its encoders as `pub(super)` so the dispatcher below (and any
 // sibling module that needs a helper) can call them via the glob-imports
 // that follow.
+mod alu_sized;
 mod arith;
 mod atomic_lock;
 mod avx;
@@ -88,6 +90,7 @@ mod types;
 // namespace. The dispatcher below calls them by their bare names (unchanged
 // from the pre-split file) and sibling sub-modules see them transitively via
 // `use super::*;`.
+use alu_sized::*;
 use arith::*;
 use atomic_lock::*;
 use avx::*;
@@ -217,6 +220,7 @@ fn encode_instruction_impl(
         Mnemonic::Btc { width } => encode_btc(inst, buf, *width),
         Mnemonic::Cmp => encode_cmp(inst, buf),
         Mnemonic::CmpSized { width } => encode_cmp_sized(inst, width, buf),
+        Mnemonic::AluSized { op, width } => encode_alu_sized(inst, buf, stats, *op, *width),
         Mnemonic::Test => encode_test(inst, buf),
         Mnemonic::Jcc(cond) => encode_jcc(*cond, inst, buf, stats),
         Mnemonic::Setcc(cond) => encode_setcc(*cond, inst, buf),
