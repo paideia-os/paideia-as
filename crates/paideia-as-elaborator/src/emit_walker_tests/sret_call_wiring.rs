@@ -127,6 +127,9 @@ fn build_caller_callee(
         [callee_var, arg0, arg1],
     );
     let caller_lambda_id = arena.alloc_with_children(IrKind::Lambda, span(), [app_id]);
+    // Zero-param lambdas, as `populate_lambda_params` records them.
+    arena.lambda_params_mut().insert(callee_lambda_id, Vec::new());
+    arena.lambda_params_mut().insert(caller_lambda_id, Vec::new());
 
     arena.call_sites_mut().insert(
         app_id,

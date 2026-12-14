@@ -16,18 +16,14 @@ fn setup_fixture() -> (TempDir, String, String) {
     let test1_path = test_dir.join("test_add.pdx");
     let test1_content = r#"
 #[test]
-fn test_add() {
-    // test body
-}
+let test_add = 1
 "#;
     fs::write(&test1_path, test1_content).expect("write test1");
 
     let test2_path = test_dir.join("test_subtract.pdx");
     let test2_content = r#"
 #[test]
-fn test_subtract() {
-    // test body
-}
+let test_subtract = 1
 "#;
     fs::write(&test2_path, test2_content).expect("write test2");
 

@@ -208,10 +208,8 @@ fn fmt_glob_matches_zero_files_exits_two() {
 
 #[test]
 fn fmt_glob_skips_hidden_dir_contents_by_default() {
-    // glob 0.3 defaults to require_literal_leading_dot = true, which means
-    // `src/**/*.pdx` will NOT descend into `.cache/` even though the inner
-    // file ends in `.pdx`. This is the shell-POSIX default and matches
-    // rustfmt / prettier behaviour.
+    // `src/**/*.pdx` must NOT descend into `.cache/` even though the inner
+    // file ends in `.pdx` (shell `dotglob` off; rustfmt / prettier behaviour).
     let ws = make_workspace(&[
         ("src/a.pdx", "let x = 1  \n"),
         ("src/.cache/hidden.pdx", "let secret = 1  \n"),

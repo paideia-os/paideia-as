@@ -11,22 +11,12 @@ use std::process::Command;
 use tempfile::TempDir;
 
 fn fixture_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/build-emit/pa10_007")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/build-emit/pa10_007")
 }
 
 /// Compile a PDX file to an ELF object file.
 fn compile_pdx_to_elf(pdx_file: &str, output_file: &str) -> Result<(), String> {
-    let cargo_target_dir =
-        std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| "target".to_string());
-
-    let paideia_as = std::path::PathBuf::from(&cargo_target_dir)
-        .join("debug")
-        .join("paideia-as");
-
-    if !paideia_as.exists() {
-        return Err(format!("paideia-as binary not found at {:?}", paideia_as));
-    }
-
+    let paideia_as = env!("CARGO_BIN_EXE_paideia-as");
     let fixture_path = fixture_dir().join(pdx_file);
     let output_path = PathBuf::from(output_file);
 

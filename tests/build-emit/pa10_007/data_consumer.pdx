@@ -1,7 +1,11 @@
-; PA10-007: Cross-file data reference
-; References external symbol `target` defined in another file
-
-let f = fn() -> unsafe {
-  let x : u64 = 0
-  x
+// Reads `target`, defined in data_provider.pdx, through a cross-file relocation.
+module DataConsumer = structure {
+  pub let read_target : () -> u64 !{mem} @{} = fn () -> unsafe {
+    effects: { mem },
+    capabilities: { },
+    justification: "load a data symbol defined in another object",
+    block: {
+      mov rax, [rip + target];
+    }
+  }
 }

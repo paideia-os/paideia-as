@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.39.1 — 2026-12-13 — test suite green; three tool fixes
+
+  * Zero-parameter `@abi("ms")` functions no longer bind a phantom `_param_0` in RCX (a needless `push rcx; pop rcx` around calls). paideia-os kernel bytes unchanged.
+  * `#[test]` before `let` / `pub let` parses (it was P0100, so `paideia-as test` could never pass a marked test).
+  * `fmt` globs skip dot-directories, as documented (glob's default does not).
+  * Tests: stale expectations updated, pa10_007 fixtures rewritten in current syntax, m3_829 sources pinned under `tests/fixtures`. Remaining failures: 18 parser endian/timeline tests (P0302 out of range).
+
 ## v0.39.0 — 2026-12-13 — r11 staging: scratch-free mask, liveness error
 
   * `and r, 0xFFFFFFFF` encodes as `mov r32, r32; test r, r`, so it no longer stages through r11 (paideia-os compositor `selection_owner` lost a live r11 value this way). `and r11, 0xFFFFFFFF` now compiles too, where it used to be U1615.

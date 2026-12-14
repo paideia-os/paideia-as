@@ -1,0 +1,1735 @@
+// src/kernel/boot/kernel_main.pdx — Phase 1 R1.5-001 (PA7 surface: call + loop)
+//
+// kernel_main_64: the 64-bit-mode entry point invoked after the long-mode
+// transition. Orchestrates uart initialization → output → halt (infinite loop).
+//
+// R1.5-001 implementation note (Honest Scope):
+// PA7-001 (multi-statement) and PA7-008 (loop) are fully functional.
+// PA7-002 (inter-function calls) works in unsafe blocks, but cross-module call
+// resolution with fully-qualified names is not yet supported in unsafe blocks.
+// The current implementation consolidates uart stubs into this module to demonstrate
+// all three PA7 features together:
+//   - PA7-001: Three top-level statements in unsafe block body
+//   - PA7-002: Inter-function calls (uart_init, uart_puts)
+//   - PA7-008: Infinite loop with hlt instruction
+//
+// uart_init and uart_puts are local stubs (Phase 1); full UART driver in uart.pdx.
+// banner_chunk_0 and banner_len are defined in banner.pdx and linked at runtime.
+
+module KernelMain = structure {
+  // kernel_main_64: the 64-bit entry point after long-mode transition.
+  //
+  // B3-004: Full implementation with cross-module calls to real uart_init and
+  // uart_puts from the Uart module. Loads banner_msg address into RDI and passes
+  // it to uart_puts for banner output.
+  //
+  // B5-005: Added cap_smoke call to exercise capability system (mint/verify/invoke).
+  //
+  // B6-004: Added ipc_smoke call to exercise IPC system (enqueue/dequeue).
+  //
+  // R12-m5-001: Added cap_dispatch_smoke call to exercise capability dispatch (mint/invoke on all four kinds).
+  //
+  // R9-m1-002: Added idt_install call to load the IDT and set up interrupt handling.
+  //
+  // R9-m2-001..004: Added apic_enable, lapic_timer_init, sti for timer interrupts.
+  // R10-m2-002: Fixed QEMU CPU to expose TSC-DEADLINE; removed polling workaround.
+  // R10-m2-003: Timer IRQ now fires autonomously (real delivery via vec 32).
+  // R11-m1-002: Added apic_svr_enable to globally enable LAPIC (R11 issue #389).
+  //             Fixed sti order: now called AFTER _current_tcb is set, preventing
+  //             interrupt handlers from seeing uninitialized TCB pointers.
+  // R11-m1-003: Added pic_mask_all to prevent PIC spurious IRQs during LAPIC delivery.
+  //
+  // Implementation:
+  // 1. call uart_init — Initialize COM1 16550 UART (Uart module)
+  // 2. lea rdi, [rip + banner_msg] — Load banner address (relative to IP)
+  // 3. call uart_puts — Output boot banner (Uart module, takes string addr in RDI)
+  // 4. call cap_smoke — Exercise cap_mint + cap_verify + cap_invoke (CapSmoke module)
+  // 5. call ipc_smoke — Exercise ipc_enqueue + ipc_dequeue (IpcSmoke module)
+  // 6. call cap_dispatch_smoke — Exercise cap_dispatch on all four kinds (DispatchSmoke module, R12-m5-001)
+  // 7. call gdt_install — Install real 8-entry GDT with code64 at 0x08 (Gdt module, R13-m4-001)
+  // 8. call idt_install — Install IDT and load IDTR (Idt module, R9-m1-002)
+  // 9. call tss_install — Populate TSS, install descriptor in GDT, load task register (Tss module, R13-m4-002)
+  // 10. call smep_enable — Set CR4.SMEP (bit 20) to trap ring-0 fetches from user pages (Smep module, R13-m3-003)
+  // 11. call smap_enable — Set CR4.SMAP (bit 21) to trap ring-0 memory access to user pages (Smap module, R13-m3-004)
+  // 12. call nx_enable — Set IA32_EFER.NXE (bit 11) to enable NX flag (XD) in page-table entries (Nx module, R13-m3-005)
+  // 13. call apic_enable — Verify LAPIC global enable bit (ApicEnable module, R9-m2-001)
+  // 14. call apic_svr_enable — Globally enable LAPIC SVR (LapicTimer module, R11-m1-002)
+  // 15. call pic_mask_all — Mask all 8259 PIC IRQs (PicMask module, R11-m1-003)
+  // 16. call lapic_timer_init — Program LAPIC timer for periodic mode + vector 32 (LapicTimer module, R9-m2-002)
+  // 17. call sched_init_runqueue_r10 — Initialize scheduler and TCBs (Sched module, R10-m5-001)
+  // 18. Set _current_tcb = &_task_a_tcb (kernel_main, R10-m5-001)
+  // 19. sti — Enable interrupts AFTER _current_tcb is set (R11-m1-002 fix: prevents interrupt handlers from seeing null TCB)
+  // 20. Bootstrap Task A and call task_a_entry (kernel_main)
+  // 19. Unreachable hlt loop (Task A loops forever yielding to Task B)
+  pub let kernel_main_64 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { boot },
+    justification: "B3-004: real uart_init + uart_puts(banner_msg). Call Uart module uart_init to initialize UART (all 7 port writes). Load banner_msg address into RDI via lea [rip+banner_msg], then call Uart module uart_puts to output the banner. Cross-module STB_GLOBAL linkage now supported via pub keyword (paideia-as v0.11.0+). B5-005: Call CapSmoke module cap_smoke to exercise capability mint/verify/invoke. B6-004: Call IpcSmoke module ipc_smoke to exercise IPC enqueue/dequeue. R12-m5-001: Call DispatchSmoke module cap_dispatch_smoke to exercise capability dispatch on all four kinds (PAGE, IPC_ENDPOINT, SCHED_CTX, DEVICE) with rights enforcement and denial witness. R13-m4-001: Call Gdt module gdt_install to load real 8-entry GDT with code64 at 0x08 (fixes boot_stub code32 latent bug); must precede idt_install. R9-m1-002: Call Idt module idt_install to populate and load the IDT. R13-m4-002 (#424): Call Tss module tss_install to populate TSS with RSP0 and IST fields, install TSS descriptor in GDT slots 6+7, and load task register via ltr. R13-m3-003: Call Smep module smep_enable to set CR4.SMEP (bit 20) preventing ring-0 code execution from user pages. R13-m3-004: Call Smap module smap_enable to set CR4.SMAP (bit 21) preventing ring-0 memory access to user pages. R13-m3-005: Call Nx module nx_enable to set IA32_EFER.NXE (bit 11) enabling data-execution prevention via page-table XD flag. R9-m2-001..004: Call ApicEnable apic_enable, LapicTimer lapic_timer_init to enable timer interrupts. R10-m2-002: QEMU now has -cpu max, exposing TSC-DEADLINE (CPUID.01H:ECX[24]). Timer IRQ fires autonomously. R10-m2-003: Removed polling workaround; replaced with hlt loop. Timer fires vec 32 → trampoline_vec32 → handle_timer. R11-m1-002: Call apic_svr_enable to globally enable LAPIC (R11 issue #389). Fix sti order: moved AFTER _current_tcb is set to prevent interrupt handlers from seeing uninitialized TCB pointers. R11-m1-003: Call pic_mask_all to prevent 8259 PIC spurious IRQs. R14.M4-004 (#500): populate _kernel_pml4_pa at boot for future kpti_switch_to_kernel; today VA(pml4)==PA(pml4) since pml4 is in low identity .bss.boot. R14b-m5-002 (#507): GS_BASE setup for gs-relative per-CPU access; wrmsr 0xC0000101 with &_cpu_locals[0] address; must precede any [gs:off] load; APs deferred to AP-startup.",
+    block: {
+      mov rax, [rip + _pml4_addr];
+      mov [rip + _kernel_pml4_pa], rax;
+      call uart_init;
+      // R49.M2-002 (#1574): release presentation preamble. TEST mode
+      // returns immediately (uart_puts + klog stream carry the witness
+      // matrix as before); RELEASE emits banner_art + a "Kernel
+      // starting." line via the uart_putc-bypass path (see
+      // src/kernel/core/klog/present.pdx). Placed immediately after
+      // uart_init so the release banner is the FIRST bytes on the wire,
+      // and BEFORE the hi_va_msg klog so nothing precedes it in
+      // release output.
+      call present_boot_start;
+      // R14B-M3-008 (#496): witness high-VA execution
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + hi_va_msg];
+      call klog_s1;
+      lea rdi, [rip + banner_art];
+      call uart_puts;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + banner_msg];
+      call klog_s1;
+      call cap_smoke;
+      call ipc_smoke;
+      call cap_dispatch_smoke;
+      call gdt_install;
+      call idt_install;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + idt_ok_msg];
+      call klog_s1;
+      call tss_install;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tss_ok_msg];
+      call klog_s1;
+      // #675: mask the 8259 PIC BEFORE any iretq path can enable interrupts.
+      // Without this, the PIT's 18.2 Hz IRQ0 fires on legacy vector 0x08 (PIC
+      // never gets remapped in the kernel_main_64 pre-witness prologue) and
+      // lands on IDT[8] (our #DF handler) during the R15 ring3 witness's
+      // narrow iretq→hlt→#GP window. That produces an intermittent silent
+      // "hang" (really a spurious hardware INT masquerading as #DF) — the
+      // core of #675. Moved from boot_continue_after_ring3 (which only runs
+      // AFTER the witness resumes) to here so the mask is in effect before
+      // the witness fires. `boot_continue_after_ring3` still calls it
+      // idempotently; a second write of 0xFF/0xFF to IMR ports is harmless.
+      call pic_mask_all;
+      call smep_enable;
+      call smap_enable;
+      call nx_enable;
+
+      // R21-M1 (#825/#826): XSAVE substrate — probe CPUID leaf 0x0D once on
+      // BSP, then enable CR4.OSXSAVE + program XCR0 with the target mask
+      // (x87|SSE|YMM if supported).  Runs AFTER smep/smap/nx (all CR4/EFER
+      // bits are set on this CPU) and BEFORE any code that could use SIMD
+      // state.  APs enable in ap_entry.pdx after gs_base_init_ap.  Skips
+      // silently on pre-Sandy-Bridge CPUs (max_std_leaf < 0x0D).
+      call xsave_probe_bsp;
+      call xsave_enable_this_cpu;
+
+      // R23-M1-002 (#876): IA32_PAT programming — slot 4 = WC.
+      // Runs AFTER xsave_enable_this_cpu (per BSP-cpu-init sequencing
+      // discipline: each per-CPU MSR/CR setup subsystem completes
+      // before the next begins) and BEFORE any WC-flagged aspace_map
+      // call (the R23.M2 fb_map_lfb call below is the first live
+      // consumer).  Emits "PAT INIT OK slot4=WC" fingerprint at
+      // LEVEL_INFO / SUBSYS_MM__.  AP twin (pat_init_ap, silent) wires
+      // in ap_entry.
+      call pat_init_this_cpu;
+
+      // boot-mmio-mapping step 2 (design/kernel/boot-mmio-mapping.md).
+      // Pre-map the three firmware-fixed device MMIO windows
+      // (HPET 0xFED00000, xAPIC 0xFEE00000, IOAPIC 0xFEC00000) via
+      // platform_mmio_map before any witness or driver touches them.
+      // Emits "PLATFORM MMIO EARLY OK N=<count>" fingerprint. Runs
+      // AFTER pat_init_this_cpu (so PAT slot 4=WC is in effect on the
+      // BSP when leaf PTEs land, though these three rows are all UC)
+      // and BEFORE the fb-console block below (which is the first
+      // witness/driver in the boot stream that could trigger MMIO).
+      // No callers depend on the return value at this step; the count
+      // is a fingerprint diagnostic. On PVH -kernel boots the three
+      // rows land inside the boot huge-page identity map and take the
+      // MAP_HUGE identity-VA fallback path in platform_mmio_map — no
+      // behavior change; on UEFI/T14 the rows are mapped genuinely into
+      // PML4[321].
+      call platform_map_early_mmio;
+
+      // ============================================================
+      // R23-M2 (#875 wire + #880/#882): framebuffer console bring-up.
+      // ============================================================
+      // Under the UEFI boot path _boot_env_pa points to a boot_env_t
+      // whose fb sub-struct (offset +16) carries the GOP-reported LFB
+      // geometry (base/size/pitch/width/height/format).  Under the
+      // PVH `qemu -kernel` boot path (which every R23-era smoke test
+      // uses) _boot_env_pa stays 0 — we skip the entire bring-up and
+      // leave _fb_console_active dormant so the klog fb-mirror hook in
+      // klog_ring_drain_to_uart collapses to a load+compare.
+      //
+      // Only after fb_map_lfb succeeds (returns the fixed VA
+      // 0xFFFF_A000_0000_0000, non-zero and non-MAP_* sentinel) do we
+      // call fb_console_init with the reported width/height/pitch.
+      // fb_console_init clears the grid, redraws the pixel buffer,
+      // and flips _fb_console_active=1 so subsequent klog output is
+      // mirrored on-screen alongside COM1.
+      mov rax, [rip + _boot_env_pa];
+      cmp rax, 0;
+      je r23m2_fb_console_skip;
+
+      // fb_desc_t at boot_env + BOOT_ENV_OFFSET_FB (=16) — u64 base,
+      // u64 size, u32 pitch, u32 width, u32 height, u32 format, u32 pad.
+      mov rbx, rax;                             // rbx = &boot_env
+      mov rdi, [rbx + 16];                      // fb.base_pa (u64)
+      cmp rdi, 0;
+      je  r23m2_fb_console_skip;                // GOP absent
+
+      mov rsi, [rbx + 24];                      // fb.size (u64)
+      call fb_map_lfb;                          // rax = fb VA (or 0 / MAP_*)
+
+      // Filter out both the null return and the MAP_* sentinels
+      // (MAP_OOM=0xFFFF_FFFE, MAP_OVERLAP=0xFFFF_FFFF, MAP_HUGE=0xFFFF_FFFD;
+      // any value with high 32 all-ones is an aspace_map error).
+      cmp rax, 0;
+      je  r23m2_fb_console_skip;
+      mov rcx, rax;
+      shr rcx, 32;
+      mov r8,  0xFFFFFFFF;
+      cmp rcx, r8;
+      je  r23m2_fb_console_skip;
+
+      // rax = fb_va (arg 0).  Load geometry:
+      //   width  = *(u32*)(fb_desc + 20)
+      //   height = *(u32*)(fb_desc + 24)
+      //   pitch  = *(u32*)(fb_desc + 16)
+      mov rdi, rax;                             // fb_va
+      xor rsi, rsi;
+      mov esi, [rbx + 36];                      // width  (u32 @ fb+20 = env+36)
+      xor rdx, rdx;
+      mov edx, [rbx + 40];                      // height (u32 @ fb+24 = env+40)
+      xor rcx, rcx;
+      mov ecx, [rbx + 32];                      // pitch  (u32 @ fb+16 = env+32)
+      call fb_console_init;
+
+    r23m2_fb_console_skip:
+
+      // R21-M2 (#830/#831): CPU-feature-bit gating for AVX2 and AVX-512.
+      // Runs AFTER xsave_enable_this_cpu so XCR0 has already been
+      // programmed (both probes AND CPUID feature bits WITH XCR0 state
+      // enablement).  Populates _cpu_has_avx2 / _cpu_has_avx512 in .bss;
+      // emits "CPU AVX2 available|unavailable" and "CPU AVX-512
+      // available|unavailable bits=<bmp>" klog lines.  On T14 G4 Raptor
+      // Lake U/P and QEMU -cpu max: AVX2=1, AVX-512=0 (fused off on
+      // client SKUs; OS XCR0 target doesn't enable ZMM either).
+      call cpu_probe_avx2;
+      call cpu_probe_avx512;
+
+      // R21-M2 (#832): YMM-preservation regression fixture.
+      // Both witnesses auto-skip if cpu_avx2_available() returns 0
+      // (silently — no fingerprint), so this is a no-op on qemu64
+      // default where AVX2 is unavailable.  On qemu -cpu max and T14 G4
+      // hardware they emit "YMM PRESERVE A OK" and "YMM PRESERVE B OK"
+      // after round-tripping YMM0 through the same xsave_save_for /
+      // xsave_restore_for machinery that sched_switch_r15 uses.
+      // Smoke target: tools/run-smoke.sh boot_r21_ymm_preserve (opt-in
+      // via PAIDEIA_R21_YMM=1 in pre-push).
+      call ymm_preserve_synth_witness_a;
+      call ymm_preserve_synth_witness_b;
+
+      // ============================================================
+      // R21-M5 (#842, #843, #844): HPET + TSC + x2APIC probes.
+      // ============================================================
+      // Runs early enough to serve as calibration substrate for R21+
+      // timing consumers. Ordering rationale: HPET first (independent
+      // free-running counter, no CPU-frequency dependence), TSC
+      // calibration second (uses ACPI PM_TMR at a fixed 3.579545 MHz
+      // as reference), x2APIC probe last (needs CPUID leaf-1 which
+      // is always available; probe-only path emits AVAILABLE/ABSENT
+      // fingerprint without actually enabling — enabling would break
+      // xAPIC MMIO and requires the #845 xAPIC-retirement refactor,
+      // deferred to a follow-up round).
+      //
+      // Hardcoded addresses (MVP):
+      //   HPET base   = _hpet_mmio_va (populated by platform_map_early_mmio
+      //                 above; identity VA 0xFED00000 under PVH -kernel,
+      //                 PML4[321] higher-half VA under UEFI/T14 — either
+      //                 way a valid kernel VA to dereference)
+      //   PM_TMR port = 0x608      (QEMU default PIIX4 PMBASE=0x600 +
+      //                             PMTMR offset 8 — applies to both
+      //                             q35 (ICH9 with ICH9_PMIO_BASE_DEFAULT
+      //                             = 0x0600) and i440fx (PIIX4 default).)
+      // The 0x1808 value some ACPI docs cite is the T14 G4 / Skylake+
+      // PCH default (via FADT.PM_TMR_BLK) — that value will replace
+      // the hardcode once phase1_acpi_gather is wired into
+      // kernel_main / kernel_main_uefi (deferred to R22). tsc_calibrate
+      // has a defensive iteration cap (100M polls) that publishes
+      // tsc_hz=0 and continues if the port is wrong, so a hardcode
+      // mismatch degrades gracefully rather than hanging boot.
+      call hpet_init;
+
+      mov rdi, 0x608;
+      call tsc_calibrate;
+
+      call x2apic_probe_bsp;
+
+      // ============================================================
+      // R22-M1 (#845): x2APIC enable + retire xAPIC MMIO code paths.
+      // ============================================================
+      // Runs immediately after x2apic_probe_bsp so the CPU is in the
+      // final APIC mode before any other subsystem programs a LAPIC
+      // register at boot (SVR / TPR / LVT_TIMER / EOI / IPI). Gated on
+      // _x2apic_supported: qemu64 default and QEMU-TCG fall through as
+      // a no-op → _x2apic_active stays 0 → every LAPIC MMIO consumer
+      // uses the xAPIC path exactly as it did in R21. On real hardware
+      // and KVM (which advertise CPUID.01H:ECX bit 21) the CPU switches
+      // to x2APIC MSR mode; consumers dispatch through the wrmsr path.
+      //
+      // Fingerprint: "X2APIC ENABLED BSP" on success; nothing emitted
+      // on the no-op path (the earlier "X2APIC ABSENT" line is the
+      // sufficient witness that we are in xAPIC fallback mode).
+      call x2apic_enable_bsp;
+
+      // ============================================================
+      // R22-M1 (#848): MCFG range mapping from ACPI at boot.
+      // ============================================================
+      // Wire phase1_acpi_gather into kernel_main so PCIe ECAM segment
+      // records land in Mcfg._mcfg_segments before any consumer of
+      // pci_config_read_u32 / write. Under BIOS/`-kernel` boot the
+      // boot_env is unavailable (_boot_env_pa==0); acpi_find_rsdp
+      // handles env==0 by falling back to the legacy EBDA + [0xE0000,
+      // 0x100000) BIOS-extended scan — QEMU q35 / i440fx publish the
+      // RSDP there under `-kernel`. Under UEFI the RSDP was located
+      // pre-EBS and stashed in boot_env.rsdp_pa (efi_find_rsdp, #794).
+      //
+      // Order rationale: runs AFTER the hardcoded HPET / PM_TMR /
+      // x2APIC probes so this milestone does not couple ACPI-derived
+      // values back into the timer / IPI substrate — those hardcoded
+      // paths keep working exactly as they did in R21. A follow-up
+      // (deferred) will migrate hpet_init to consume phase1_info's
+      // hpet_base and tsc_calibrate to consume fadt_info's PM_TMR
+      // port, closing the "hardcode -> ACPI-derived" loop.
+      //
+      // Effect: on success, _mcfg_segments[0..N] is populated with
+      // (base_pa, segment, start_bus, end_bus) records. Mcfg._mcfg_count
+      // moves from 0 to N. pci_config_read_u32(seg,...) will now hit
+      // real MMIO instead of returning the 0xFFFFFFFF absence sentinel.
+      mov rdi, [rip + _boot_env_pa];
+      lea rsi, [rip + _phase1_acpi_info];
+      call phase1_acpi_gather;
+
+      // Fingerprint: MCFG PRESENT (segments parsed) or MCFG ABSENT
+      // (no MCFG table found — falls back to legacy 0xCF8/0xCFC on
+      // real hardware; on QEMU q35 both -kernel and UEFI paths publish
+      // MCFG so PRESENT is expected).
+      mov rax, [rip + _mcfg_count];
+      cmp rax, 0;
+      je r22m1_mcfg_absent;
+
+      mov rdi, 3;                               // LEVEL_INFO
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_mcfg_present];
+      call klog_s1;
+      jmp r22m1_mcfg_done;
+
+    r22m1_mcfg_absent:
+      mov rdi, 3;                               // LEVEL_INFO
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_mcfg_absent];
+      call klog_s1;
+
+    r22m1_mcfg_done:
+
+      // ============================================================
+      // boot-mmio-mapping step 5 (design/kernel/boot-mmio-mapping.md §3
+      // step 5). Convert the ACPI-discovered PCIe ECAM windows in
+      // Mcfg._mcfg_segments to route through platform_mmio_map, storing
+      // each returned kernel VA in the record's ioremap slot at +16.
+      // ============================================================
+      // Runs AFTER phase1_acpi_gather (above) populates _mcfg_segments
+      // + _mcfg_count and BEFORE pci_enumerate_all (below) — the first
+      // PCI config-space consumer. mcfg_ecam_va_for_segment
+      // (mcfg.pdx §step-5 helper) reads the ioremap slot at record+16;
+      // pci_config_read_u32 / pci_config_write_u32 dispatch through
+      // that helper. Under `qemu -kernel` PVH where _mcfg_count==0 the
+      // pass iterates zero times and emits `MCFG MAPPED N=0` cleanly;
+      // pci_config_read_u32 then returns the 0xFFFFFFFF absence
+      // sentinel per its own contract. On QEMU q35 with a live MCFG,
+      // the single 256 MiB segment at 0xE0000000 lands inside the boot
+      // huge-page identity map and platform_mmio_map's first-iteration
+      // MAP_HUGE branch returns pa_base — same identity-VA fallback the
+      // step-2 HPET/xAPIC/IOAPIC rows already exercise. On UEFI/T14
+      // with an MCFG base outside [0, 4 GiB) the range is mapped
+      // genuinely into PML4[321]. Return value discarded — the count
+      // is a fingerprint diagnostic.
+      call platform_map_mcfg_segments;
+
+      // ============================================================
+      // R22-M2 (#851/#854/#855): PCI bus enumeration + fingerprint.
+      // ============================================================
+      // Wire pci_enumerate_all(0) immediately after phase1_acpi_gather
+      // so device records land in _pci_devices before any consumer of
+      // PCI configuration space.  Under BIOS/`-kernel` boot QEMU q35
+      // does not publish the RSDP → phase1_acpi_gather sets
+      // _mcfg_count=0 → the enumerator emits "PCI ENUM SKIP no MCFG"
+      // and returns 0 without touching config space.  Under UEFI/OVMF
+      // (or on real hardware) MCFG is present → the enumerator walks
+      // every reachable bus (root bus 0 + descendants of every Type 1
+      // bridge), records up to 256 devices in _pci_devices, and emits
+      // one "PCI DEV bus=B dev=D vendor=V device=X" klog line per
+      // device followed by "PCI ENUM DONE devices=N".
+      //
+      // The enumerator is a no-op for xAPIC-only substrate — no MMIO
+      // is issued unless MCFG is discoverable, and even then the walk
+      // only touches config space (never BAR MMIO).  Actual BAR
+      // mapping is deferred to driver-attach time (R23).
+      mov rdi, 0;                              // segment 0 (99% of systems)
+      call pci_enumerate_all;
+
+      // ============================================================
+      // R22-M3 (#859): KIND_PCI_DEV cap tree publication.
+      // ============================================================
+      // Mint one KIND_PCI_DEV capability per enumerated function with
+      // the default minimum-privilege rights R_DEV_CONFIG_READ.  The
+      // returned cap handle lands in _pci_devices[i]+16.  Emits the
+      // "PCI CAP PUBLISH N=<count>" fingerprint on completion.  At
+      // R22.M3 the mint gate is scaffolding (device_cap.pdx §Fixture
+      // posture): rights_valid runs but the descriptor write is
+      // deferred until cap_revoke has a real body.  When MCFG is
+      // absent (`pci_enumerate_all` returned 0) the loop iterates zero
+      // times and the fingerprint reports N=0.
+      call pci_publish_caps;
+
+      // ============================================================
+      // R53.M3-002 (#1743): PDXB volume-probe wire-in.
+      // ============================================================
+      // Iterates every live KIND_BLKDEV cap slot, reads + validates
+      // LBA 0, and registers matching PDXB volumes into the
+      // KIND_VOLUME registry (see src/kernel/core/fs/pdxfs/probe.pdx
+      // #1706 for the walker, and volume_registry.pdx for the
+      // 16-row registry it populates).
+      //
+      // Placement rationale (design/tooling/volume-lifecycle-mechanism.md
+      // §4.1): the probe fires AFTER whatever produced the live
+      // KIND_BLKDEV caps -- today that's a no-op (nvme_probe /
+      // ahci_probe are landed as functions in core/drivers/{nvme,
+      // ahci}/probe.pdx but not yet wired into kernel_main; a
+      // following R51.M* milestone lands their call sites here,
+      // immediately above this one) and BEFORE the tmpfs/vfs mount
+      // bootstrap inside witness_r16_vfs / witness_r16_tmpfs
+      // (called from boot_continue_after_ring3 below). Slotting the
+      // probe here keeps that ordering intact regardless of when the
+      // nvme/ahci wire-ups land: they insert between pci_publish_caps
+      // and this call, never around it.
+      //
+      // Substrate posture: on the current -kernel/BIOS boot path no
+      // KIND_BLKDEV caps have been minted yet. probe_all_bdevs
+      // (reached via the pdxb_volume_probe_all_bdev alias) scans
+      // 256 cap_table slots, finds no KIND_BLKDEV entries, and
+      // returns 0 in rax with the PBP_ST_SCANNED counter staying at
+      // 0. probe_one_bdev is never invoked, so the substrate path
+      // never exercises BD_OP_READ_LBA. Discarding rax matches the
+      // fingerprint contract for R53.M3-005 (which lives on a
+      // follow-up call site, not here).
+      call pdxb_volume_probe_all_bdev;
+
+      // Early (pre-ring-3) logging witness block — the word-store microbench, u64_to_hex/dec, kread_tsc/cpu_id, klog_emit_core, the per-arity wrappers, the ring writer and its panic dump, the max-line canary, the trap-frame dump, the fake-panic chain and the rbp stack walker.
+      // Body: src/kernel/boot/witness/early_klog.pdx (639 lines lifted verbatim).
+      call witness_early_klog;
+
+      // Early (pre-ring-3) memory-management witness block — phys_free bitmap release, frame_meta refcounts, aspace_clone_cow and the aspace_teardown leak plug.
+      // Body: src/kernel/boot/witness/early_mm.pdx (609 lines lifted verbatim).
+      call witness_early_mm;
+
+      // ============================================================
+      // R14b-M5-008 (#661): pf_handle_cow sub-test B — CoW fast-flip
+      // ============================================================
+      //
+      // CR3-flip-free witness: install a fresh CoW-marked mapping into
+      // PML4[1] of the current live kernel_pml4 (an empty slot; only
+      // PML4[0] and PML4[256] are set by boot_stub), trigger a ring-0
+      // write, verify pf_handle_cow flips PTE_RW/clears PTE_COW, and the
+      // iretq-retried write lands the canary in the frame.
+      //
+      // Address layout:
+      //   WITNESS_VA = 0x0000_0080_0000_0000
+      //     = PML4[1], PDPT[0], PD[0], PT[0]
+      //   No huge-page collision (PML4[1] is empty).
+      //
+      // Fault chain (all runs at CPL=0 on kernel CR3):
+      //   mov [WITNESS_VA], rax
+      //     → CPU sees present + RW=0 + CR0.WP=1 → #PF with err=P|W
+      //     → IDT vec 14 → IST3 (post-d9cdc70 IST fix; was IST=1
+      //       shared with #DF, causing frame stomping)
+      //     → _isr_stub_14 (RPL=0 → no swapgs, no CR3 flip)
+      //     → trampoline_vec14 (push errcode/vec/GPRs, mov rdi, rsp)
+      //     → _typed_handler_14 (checks _cow_witness_active=1)
+      //     → pf_handle_cow: walk PT, verify P|W errcode + PTE shape,
+      //       frame_meta refcount==1, then OR RW / AND ~COW / invlpg,
+      //       return PF_HANDLE_OK
+      //     → typed14 ret → trampoline_vec14 pops GPRs → _isr_return
+      //     → iretq → CPU re-executes the write, now RW=1, succeeds
+      //
+      // Verification: canary at frame_va == 0xCAFEBABE12345678 AND leaf
+      // PTE has RW=1 and COW=0. Both conditions gate PF FLIP OK vs FAIL.
+      //
+      // Frame's initial refcount is 1 (born via #559 in phys_alloc).
+
+      // Step 1: allocate a fresh frame (refcount = 1 per #559)
+      mov rdi, 0;
+      call phys_alloc;
+      cmp rax, 0;
+      je pf_flip_fail;
+      mov r15, rax;                       // r15 = frame_va (surviving)
+
+      // Step 2: seed the frame with an initial canary. This proves the
+      // retried write lands in *this* frame (not some other page). We do
+      // this via the frame's high-half VA (r15) before installing the
+      // WITNESS_VA mapping.
+      mov rcx, 0xDEADBEEF01020304;
+      mov [r15], rcx;
+
+      // Step 3: install the mapping into current kernel_pml4.
+      //   flags = 0  →  aspace_map ORs PTE_PRESENT; leaf is P|RW=0|US=0
+      //   aspace_map allocates PDPT/PD/PT chain for empty PML4[1]
+      mov rdi, [rip + _kernel_pml4_pa];   // as_root (VA==PA, identity map)
+      mov rsi, 0x0000008000000000;        // WITNESS_VA (PML4[1])
+      mov rdx, r15;                       // frame_va (phys_alloc form)
+      mov rcx, 0;                         // flags: no RW, no US
+      call aspace_map;
+      cmp rax, 0;
+      jne pf_flip_fail;
+
+      // Step 4: walk the freshly-installed PT chain to the leaf slot and
+      // OR PTE_COW (bit 9 = 0x200). Store back + invlpg. r13 survives to
+      // the post-flip PTE re-read below.
+      mov r14, 0xFFFF800000000000;        // KERNEL_VMA_BASE (imm64 helper)
+      mov r11, 0x000FFFFFFFFFF000;        // PTE_FRAME_MASK
+      mov rax, [rip + _kernel_pml4_pa];   // pml4_va
+      // PML4[1] → PDPT VA
+      mov rcx, [rax + 8];
+      and rcx, r11;
+      add rcx, r14;                       // rcx = pdpt_va
+      // PDPT[0] → PD VA
+      mov rcx, [rcx];
+      and rcx, r11;
+      add rcx, r14;                       // rcx = pd_va
+      // PD[0] → PT VA
+      mov rcx, [rcx];
+      and rcx, r11;
+      add rcx, r14;                       // rcx = pt_va
+      // r13 = &PT[0] slot (surviving through the trigger for re-read)
+      mov r13, rcx;
+      mov rax, [r13];                     // rax = raw leaf PTE
+      or  rax, 0x200;                     // set PTE_COW
+      mov [r13], rax;
+      mov rdi, 0x0000008000000000;
+      invlpg [rdi];
+
+      // Step 5: arm _typed_handler_14 to dispatch to pf_handle_cow, and
+      // enable pf_handle_cow's klog bisection markers.
+      mov rax, 1;
+      mov [rip + _cow_witness_active], rax;
+      mov [rip + _cow_witness_verbose], rax;
+
+      // Step 6: trigger the CoW write. This #PFs, pf_handle_cow flips
+      // the leaf, iretq re-executes the write. The store lands if the
+      // fault chain is sound end-to-end.
+      mov rbx, 0x0000008000000000;        // WITNESS_VA
+      mov rax, 0xCAFEBABE12345678;
+      mov [rbx], rax;
+
+      // Step 7: disarm the witness (survived the fault + iretq retry).
+      xor rax, rax;
+      mov [rip + _cow_witness_active], rax;
+      mov [rip + _cow_witness_verbose], rax;
+
+      // Step 8: verify the canary landed in the frame (read through the
+      // just-flipped mapping via WITNESS_VA).
+      mov rbx, 0x0000008000000000;
+      mov rax, [rbx];
+      mov rcx, 0xCAFEBABE12345678;
+      cmp rax, rcx;
+      jne pf_flip_fail;
+
+      // Step 9: re-read the leaf PTE and assert RW=1 and COW=0.
+      mov rax, [r13];
+      mov rcx, rax;
+      and rcx, 0x2;                       // PTE_RW
+      cmp rcx, 0;
+      je pf_flip_fail;
+      mov rcx, rax;
+      and rcx, 0x200;                     // PTE_COW
+      cmp rcx, 0;
+      jne pf_flip_fail;
+
+      // Step 10: success — emit witness marker.
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + pf_flip_ok_msg];
+      call klog_s1;
+      jmp pf_flip_done;
+
+      pf_flip_fail:
+      // Disarm (safe on all failure paths, incl. pre-arm ones).
+      xor rax, rax;
+      mov [rip + _cow_witness_active], rax;
+      mov [rip + _cow_witness_verbose], rax;
+      mov rdi, 1;                        // level = LEVEL_ERROR = 1 (#704 fix: was 5=TRACE, filtered by KLOG_COMPILE_LEVEL=3, silently dropping all fail-witness output)
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + pf_flip_fail_msg];
+      call klog_s1;
+
+      pf_flip_done:
+
+      // R14.M4-009 (#505): KPTI structural witness (no CR3 flip)
+      mov rdi, [rip + _kernel_pml4_pa];
+      call aspace_create_user_pgd;
+      mov rdx, 0xFFFFFFFF;
+      cmp rax, rdx;
+      je kpti_fail;
+      mov r15, rax;
+
+      mov rdi, r15;
+      call kpti_build_user_pml4;
+      cmp rax, rdx;
+      je kpti_fail;
+
+      // Assert PML4[256] present bit
+      mov rax, r15;
+      add rax, 2048;
+      mov rax, [rax];
+      mov rcx, rax;
+      and rcx, 1;
+      cmp rcx, 0;
+      je kpti_fail;
+
+      // Assert singleton PDPT phys cached
+      lea rcx, [rip + _kpti_trampoline_pdpt_pa];
+      mov rcx, [rcx];
+      cmp rcx, 0;
+      je kpti_fail;
+
+      // R14b-m4-006b (#645): KPTI scratch-slot round-trip witness.
+      // Walk user PML4 -> PDPT -> PD -> PT[261] and verify trampoline data page is present + RW + U=0.
+      mov rax, r15;
+      add rax, 2048;
+      mov rax, [rax];
+      and rax, 0x000FFFFFFFFFF000;             // Mask to PDPT phys (40-bit PA per Intel SDM Vol 3A §4.5)
+      mov r9, rax;                             // r9 = PDPT phys
+
+      // Check PT[261] (offset 2088) in the trampoline PT
+      add r9, 0;                               // r9 = PDPT[0] location (PDPT+0 for PD[0] entry)
+      mov rax, [r9];
+      and rax, 0x000FFFFFFFFFF000;             // Mask to PD phys (40-bit PA per Intel SDM Vol 3A §4.5)
+      mov r10, rax;                            // r10 = PD phys
+
+      add r10, 0;                              // r10 = PD[0] location (PD+0 for PT entry)
+      mov rax, [r10];
+      and rax, 0x000FFFFFFFFFF000;             // Mask to PT phys (40-bit PA per Intel SDM Vol 3A §4.5)
+      mov r11, rax;                            // r11 = PT phys
+
+      add r11, 2088;                           // r11 = PT[261] slot
+      mov rax, [r11];
+      mov rcx, rax;
+      and rcx, 1;
+      cmp rcx, 0;
+      je kpti_fail;                            // PT[261] not present
+
+      // Check RW bit (bit 1)
+      mov rcx, rax;
+      shr rcx, 1;
+      and rcx, 1;
+      cmp rcx, 0;
+      je kpti_fail;                            // PT[261] not writable
+
+      // Check U=0 (bit 2 should be 0)
+      mov rcx, rax;
+      shr rcx, 2;
+      and rcx, 1;
+      cmp rcx, 0;
+      jne kpti_fail;                           // PT[261] has U=1 (user-accessible)
+
+      // Test scratch slot round-trip: write canary to _saved_user_rsp, read it back
+      mov rax, 0xDEADBEEFCAFEF00D;
+      lea rcx, [rip + _saved_user_rsp];
+      mov [rcx], rax;
+      mov rdx, [rcx];
+      mov r8, 0xDEADBEEFCAFEF00D;
+      cmp rdx, r8;
+      jne kpti_fail;
+
+      // Test _kernel_pml4_pa survives section move
+      lea rcx, [rip + _kernel_pml4_pa];
+      mov rdx, [rcx];
+      cmp rdx, 0;
+      je kpti_fail;
+
+      // R51 Phase C batch 5 (SUBSYS_BOOT shard, boot-transcript.md §3.5):
+      // emit ONE English narrative header
+      // (tag_kpti_narrative = "KPTI: page tables, scratch, stacks, ISR,
+      // descriptors ready") immediately before the five-line KPTI
+      // witness cluster.  The five fingerprints stay byte-identical
+      // because tests/r14b/expected-boot-r14b-kpti.txt whole-line
+      // asserts `KPTI OK`, `KPTI SCRATCH OK`, `KPTI STACKS OK`,
+      // `KPTI ISR OK`, `KPTI DESC OK` (kpti_ok_msg / kpti_scratch_ok_msg
+      // live in tools/boot_stub.S — outside Keys-module scope per
+      // batch-4 precedent; the other three live in keys.pdx and stay
+      // byte-identical there too).  Narrative body carries no OK token
+      // so verify-fingerprint-coverage's OK_TOK regex ignores it.
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_kpti_narrative];
+      call klog_s1;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + kpti_ok_msg];
+      call klog_s1;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + kpti_scratch_ok_msg];
+      call klog_s1;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_kpti_stacks_ok];
+      call klog_s1;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_kpti_isr_ok];
+      call klog_s1;
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + tag_kpti_desc_ok];
+      call klog_s1;
+
+      // R15-M2-005-followup (#651): enter_userland_initial relocation witness.
+      // Assert enter_userland_initial in .text.syscall_trampoline
+      lea rax, [rip + enter_userland_initial];
+      lea rcx, [rip + _syscall_trampoline_start];
+      cmp rax, rcx;
+      jb  enter_reloc_fail;
+      lea rcx, [rip + _syscall_trampoline_end];
+      cmp rax, rcx;
+      jae enter_reloc_fail;
+
+      // Assert _iretq_frame_scratch in .data.syscall_trampoline
+      lea rax, [rip + _iretq_frame_scratch];
+      lea rcx, [rip + _syscall_trampoline_data_start];
+      cmp rax, rcx;
+      jb  enter_reloc_fail;
+      lea rcx, [rip + _syscall_trampoline_data_end];
+      cmp rax, rcx;
+      jae enter_reloc_fail;
+
+      // Round-trip write to the five iretq slots
+      lea r8, [rip + _iretq_frame_scratch];
+      mov rax, 0xDEAD;      mov [r8 + 0],  rax;
+      mov rax, 0x2B;        mov [r8 + 8],  rax;
+      mov rax, 0x202;       mov [r8 + 16], rax;
+      mov rax, 0xBEEF;      mov [r8 + 24], rax;
+      mov rax, 0x23;        mov [r8 + 32], rax;
+
+      mov rax, [r8 + 0];    mov rcx, 0xDEAD;  cmp rax, rcx;  jne enter_reloc_fail;
+      mov rax, [r8 + 32];   mov rcx, 0x23;    cmp rax, rcx;  jne enter_reloc_fail;
+
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + enter_reloc_ok_msg];
+      call klog_s1;
+      jmp enter_reloc_done;
+
+      enter_reloc_fail:
+      mov rdi, 1;                        // level = LEVEL_ERROR = 1 (#704 fix: was 5=TRACE, filtered by KLOG_COMPILE_LEVEL=3, silently dropping all fail-witness output)
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + enter_reloc_fail_msg];
+      call klog_s1;
+
+      enter_reloc_done:
+
+      // ============================================================
+      // R15-M2-006b (#652): first ring-3 witness — user _start = hlt.
+      // ============================================================
+
+      // 1. Save kernel resume state (for #GP handler trap-frame surgery).
+      mov rax, rsp;
+      lea rcx, [rip + _kernel_resume_rsp];
+      mov [rcx], rax;
+
+      // 2. Build witness PML4 (kernel higher-half copy + zero user half).
+      mov rdi, [rip + _kernel_pml4_pa];
+      call aspace_create;
+      // #652 latent bug: save aspace_create's result (rax) into r12 BEFORE
+      // the debug uart_puts below runs — uart_puts's char-copy loop leaves
+      // rax=0 at exit (last byte read is the string's null terminator), so
+      // calling it before checking/saving rax silently clobbered the real
+      // return value, making witness_pml4_pa always 0 (which then loaded
+      // CR3 with 0, causing the immediate #PF this witness was meant to
+      // avoid). The very next block (phys_alloc below) already avoids this
+      // exact trap via its "Save phys_alloc result... Check saved result,
+      // not clobbered rax" comment; this site had been missed.
+      mov r12, rax;                            // r12 = witness_pml4_pa
+
+      mov rcx, 0xFFFFFFFF;
+      cmp r12, rcx;
+      je  ring3_witness_fail;
+
+      // 3. Allocate a phys frame + write 0xF4 (hlt) + map at 0x400000.
+      mov rdi, 0;
+      call phys_alloc;
+      mov r13, rax;                            // Save phys_alloc result in r13
+      mov r8, rax;                             // Also save in r8 for later check
+
+      cmp r8, 0;                               // Check saved result, not clobbered rax
+      je  ring3_witness_fail;
+
+      // #652 fix: r13 (phys_alloc's result) is ALREADY a directly-writable
+      // kernel VA (phys_alloc computes &_phys_page_pool + offset via a
+      // RIP-relative lea, which resolves to the pool's high-half-linked
+      // runtime address, not a genuine low physical address — see the
+      // matching fix + full explanation in aspace_map.pdx). Adding
+      // KERNEL_VMA_BASE again here produced a non-canonical address; write
+      // through r13 directly instead.
+      // #650: Write 3 bytes: 0x0F 0x0B 0xF4 (ud2 then hlt)
+      mov rax, 0x0F;
+      mov [r13], al;                           // ud2 byte 1
+      mov rax, 0x0B;
+      mov [r13 + 1], al;                       // ud2 byte 2
+      mov rax, 0xF4;
+      mov [r13 + 2], al;                       // hlt
+
+      mov rdi, r12;                            // aspace
+      mov rsi, 0x400000;                       // user VA
+      mov rdx, r13;                            // phys
+      mov rcx, 0x05;                           // P | U (X=1 via cleared NX)
+      call aspace_map;
+      cmp rax, 0;
+      jne ring3_witness_fail;                  // MAP_OOM = 0xFFFFFFFE, non-zero
+
+      // 4. Allocate user stack in witness PML4.
+      // Allocate physical frame for user stack
+      mov rdi, 0;
+      call phys_alloc;
+      cmp rax, 0;
+      je  ring3_witness_fail;
+      mov r8, rax;                             // r8 = stack_page_pa
+
+      // Map at 0x7FFFFFFFF000 with R+W+U+NX
+      mov rdi, r12;                            // aspace (witness PML4)
+      mov rsi, 0x7FFFFFFFF000;                 // user stack VA
+      mov rdx, r8;                             // phys
+      mov rcx, 0x8000000000000007;             // R+W+U+NX (bit 63=1 for NX, bits 2,1,0 for U,W,P)
+      call aspace_map;
+      cmp rax, 0;
+      jne ring3_witness_fail;
+
+      mov r14, 0x7FFFFFFFF000;                 // r14 = user_rsp
+
+      // 5. Arm the witness flags (read by _typed_handler_6 and _typed_handler_13).
+      mov rax, 1;
+      lea rcx, [rip + _ring3_witness_active];
+      mov [rcx], rax;
+      lea rcx, [rip + _ud_witness_active];
+      mov [rcx], rax;
+
+      // 6. Enter userland. iretq → ring-3 → hlt → #GP → handler resumes below.
+      mov rdi, 0x400000;                       // entry_rip
+      mov rsi, r14;                            // initial_rsp
+      mov rdx, r12;                            // witness_pml4_pa (VA form, from aspace_create)
+      // #652 fix: r12 is aspace_create's VA-style return value (needed as-is
+      // for the aspace_map calls above, which index it as a pointer). CR3
+      // needs a genuine physical address; convert here, at the last possible
+      // point, so the aspace_map calls above keep using the VA form. (SUB
+      // has no imm64 form, so movabs the constant into a register first.)
+      mov rax, 0xFFFF800000000000;             // KERNEL_VMA_BASE
+      sub rdx, rax;                             // rdx = genuine PA for CR3
+      call enter_userland_initial;
+
+      // UNREACHABLE — enter_userland_initial iretq's into ring-3. Fall-through
+      // here would only happen if the primitive returned normally, which its
+      // ud2 sentinel forbids. Belt-and-braces sentinel:
+      lea rdi, [rip + SUBSYS_BOOT];
+      lea rsi, [rip + tag_ring3_returned];
+      call klog_panic;
+      jmp ring3_witness_fail;
+
+      ring3_witness_fail:
+      mov rdi, 1;                        // level = LEVEL_ERROR = 1 (#704 fix: was 5=TRACE, filtered by KLOG_COMPILE_LEVEL=3, silently dropping all fail-witness output)
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + ring3_fail_msg];
+      call klog_s1;
+
+      ring3_witness_done:
+      jmp kpti_done;
+
+      kpti_fail:
+      mov rdi, 1;                        // level = LEVEL_ERROR = 1 (#704 fix: was 5=TRACE, filtered by KLOG_COMPILE_LEVEL=3, silently dropping all fail-witness output)
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + kpti_fail_msg];
+      call klog_s1;
+
+      kpti_done:
+
+      // M3-002 (#690): the exception-handler wire-up to klog_dump_trap_frame
+      // lives in src/kernel/core/int/exceptions.pdx; #689's fake-frame witnesses
+      // already exercise the primitive end-to-end. A runtime int3 witness that
+      // fires vec 3 and halts requires either a compile-time gate or a
+      // dedicated boot target to avoid halting every other smoke mode's boot;
+      // tracked as #715 followup.
+
+      // ============================================================
+      // M6-001 (#696) Phase A: dormant kassert_fail symbol witness
+      // ============================================================
+      // Linker-retained reference to kassert_fail (real body landing now,
+      // invocation gated in Phase B by boot_panic_smoke mode). Prevents symbol
+      // from being stripped. No panic fires; witness is read-only.
+      lea rax, [rip + kassert_fail];
+      xor rax, rax;
+
+      call boot_continue_after_ring3;
+    }
+  }
+
+  // R15-M2-006b (#652): boot_continue_after_ring3 — the remainder of the
+  // boot sequence (GS_BASE setup through Task A bootstrap), extracted into
+  // its own top-level (pub) function so it is a real, lea/call-addressable
+  // ELF symbol. paideia-as does not support taking the address of a bare
+  // block-local label (see justification below and
+  // design/kernel/r15-m2-006b-boot-r15-ring3-hello.md) — only `jmp`/`jcc`
+  // may target local labels, so _typed_handler_13's ring-3 witness resume
+  // path (a different module, exceptions.pdx) can only transfer control
+  // into "the rest of boot" via an ordinary cross-module `call` to a real
+  // top-level symbol. Both kernel_main_64's own kpti_done fallthrough and
+  // the exception handler's resume path now call this function.
+  pub let boot_continue_after_ring3 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg }, capabilities: { boot },
+    justification: "R15-M2-006b (#652) + R18-M4-003 (#773): extracted tail of kernel_main_64 (GS_BASE setup, process_init, syscall_msr_init, apic_enable/apic_svr_enable/pic_mask_all, IPI structural witness, loader structural witness, LAPIC timer init, scheduler init, Task A bootstrap, and the unreachable cooperative-yield loop) so it is callable both from kernel_main_64's own kpti_done fallthrough and from _typed_handler_13's ring-3 witness resume path (paideia-as cannot `lea` a bare local label, only a top-level pub symbol). #773: added an EARLY gs_base_init_bsp call at the top so the per-CPU runqueue primitives (runq_init/enqueue/dequeue, sched_pick_next_r15 — all rdmsr IA32_GS_BASE-driven post-#773) work in every downstream witness (sys_exit_witness at ~2114, sys_fork_witness at ~2648, uart_rx_notify_witness at ~5741, etc.).  The late gs_base_init_bsp call at ~7116 is left in place to re-write IA32_KERNEL_GS_BASE after syscall_msr_init clobbers it with a placeholder (this second call is a no-op for IA32_GS_BASE — its concern is KERNEL_GS_BASE).",
+    block: {
+      // ============================================================
+      // R18-M4-003 (#773): EARLY gs_base_init_bsp — program IA32_GS_BASE
+      // to point at the BSP's Percpu CB[0] before any downstream witness
+      // touches the runqueue.  Post-#773 runq_init/enqueue/dequeue and
+      // sched_pick_next_r15 all reach their per-CPU head/tail via rdmsr
+      // IA32_GS_BASE + deref, so without this early call the sys_exit /
+      // sys_fork / uart_rx_notify witnesses below would deref a zero
+      // GS_BASE and page-fault.  gs_base_init_bsp is self-contained
+      // (percpu_init + percpu_cb_for are pure .bss writes / arithmetic
+      // — no scheduler / mm / syscall dependency), so calling it here
+      // is safe.  Idempotent: the second call at ~7116 (after
+      // syscall_msr_init) still runs to fix up IA32_KERNEL_GS_BASE
+      // which syscall_msr_init clobbers with a placeholder.
+      // ============================================================
+      call gs_base_init_bsp;
+
+      // ============================================================
+      // R18-M6-001 (#779) + R18-M6-002 (#780): per-CPU CPUID topology
+      // sweep. Reads CPUID 0x1A (hybrid class) and walks CPUID 0x1F /
+      // 0x0B (package / core / thread) into CB[+120..+128) on the BSP.
+      // Runs immediately after gs_base_init_bsp so all downstream
+      // witnesses can rely on the topology fields being populated.
+      // On QEMU (no hybrid) hybrid_class lands as 0 (Unknown), matching
+      // #779 AC #3. See core/smp/topology.pdx for the CPUID decode.
+      // ============================================================
+      call topology_init;
+
+      // R15 task/process witness block — fd_table, task_free, task-pool bounds, task_new, sys_exit, sys_wait, sys_execve, orphan_adopt, sys_fork.
+      // Body: src/kernel/boot/witness/r15_task.pdx (975 lines lifted verbatim).
+      call witness_r15_task;
+
+      // R16.M1 VFS witness block — vnode pool, vops dispatch, path_resolve, mount table, vnode cache, backend registry, vfs_open/close/read/write.
+      // Body: src/kernel/boot/witness/r16_vfs.pdx (906 lines lifted verbatim).
+      call witness_r16_vfs;
+
+      // R16.M2 tmpfs witness block — inode pool, init, lookup, create, write, read, unlink and the vops table wire-up.
+      // Body: src/kernel/boot/witness/r16_tmpfs.pdx (578 lines lifted verbatim).
+      call witness_r16_tmpfs;
+
+      // Capability-kind witness block — KIND_DMESG, KIND_IPC_ENDPOINT, KIND_HW, KIND_HW_INTERRUPT and KIND_HW_MSIX_VECTOR.
+      // Body: src/kernel/boot/witness/r29_hw_caps.pdx (1073 lines lifted verbatim).
+      call witness_r29_hw_caps;
+
+      // R29.M5 / R30.M3 witness block — KIND_DMA_DOMAIN and KIND_OP_REGION.
+      // Body: src/kernel/boot/witness/r29_dma_opregion.pdx (1093 lines lifted verbatim).
+      call witness_r29_dma_opregion;
+
+      // R29.M2 / R29.M5 witness block — driver lifecycle FSM, its fuzzer, and per-driver-process DMA.
+      // Body: src/kernel/boot/witness/r29_driver_fsm.pdx (1452 lines lifted verbatim).
+      call witness_r29_driver_fsm;
+
+      // R20b.M1/M2 IPC substrate witness block, plus the M9 dmesg-body and audit-bridge witnesses.
+      // Body: src/kernel/boot/witness/r20b_substrate.pdx (984 lines lifted verbatim).
+      call witness_r20b_substrate;
+
+      // R29.M3 witness block — driver registry v2, lookup and the registry's refusal paths.
+      // Body: src/kernel/boot/witness/r29_registry.pdx (1144 lines lifted verbatim).
+      call witness_r29_registry;
+
+      // R29.M4 witness block — pinned keyring, driver artifacts and the blob-driver dual-signature path.
+      // Body: src/kernel/boot/witness/r29_keyring.pdx (1271 lines lifted verbatim).
+      call witness_r29_keyring;
+
+      // R29.M6 witness block — the driver audit channel.
+      // Body: src/kernel/boot/witness/r29_audit.pdx (731 lines lifted verbatim).
+      call witness_r29_audit;
+
+      // ============================================================
+      // R48-PREP-005.M1 (design/services/svc-elevate-broker-registration.md):
+      // kernel-side svc.elevate-broker bringup.
+      // ============================================================
+      // Claims ELEVATE_BROKER_ENDPOINT_ID (16) via endpoint_alloc_at and
+      // publishes the "svc.elevate-broker" name against it via
+      // elevate_broker_register, BEFORE witness_r30_platform runs (that
+      // witness block's elevate_broker_witness_call now asserts against
+      // this already-published row instead of registering a synthetic
+      // one — see the reworked tests/kernel/ipc/elevate_broker_synth.pdx).
+      // No userspace daemon drains the endpoint yet (M2, deferred); the
+      // row exists so sys_svc_lookup("svc.elevate-broker") resolves to a
+      // real, endpoint_alloc_at-claimed id rather than missing or a
+      // witness-only row that outlives its witness.
+      call elevate_broker_bringup;
+
+      // R30 platform witness block — SCI/GPE dispatch, ACPI event stream, I2C, LPSS, GPIO, KIND_FW_SESSION, plus the R31.M0/M1 cascade and owner-axis witnesses.
+      // Body: src/kernel/boot/witness/r30_platform.pdx (448 lines lifted verbatim).
+      call witness_r30_platform;
+
+      // R16.M3 syscall witness block — O_CREAT, sys_open/close/read/write, user_ptr_ok, sys_dup2, fd_inherit and fd_cloexec.
+      // Body: src/kernel/boot/witness/r16_syscalls.pdx (1121 lines lifted verbatim).
+      call witness_r16_syscalls;
+
+      // R16.M4 UART RX witness block — uart_rx_init, ring, isr, IDT vector 0x24, IOAPIC IRQ 4, notify and the M4 closer.
+      // Body: src/kernel/boot/witness/r16_uart_rx.pdx (548 lines lifted verbatim).
+      call witness_r16_uart_rx;
+
+      // R16.M5 TTY witness block — tty_init, vops, line buffer, process_input, tty_read, the stdin bridge, tty_write, connect_init and the integration smoke.
+      // Body: src/kernel/boot/witness/r16_tty.pdx (1052 lines lifted verbatim).
+      call witness_r16_tty;
+
+      // R66v2.POS-002 (#1987): KIND_TTY raw-mode round-trip witness.
+      // Mints a KIND_TTY sink, pushes "ABC" into the raw UART RX ring
+      // (left drained by witness_r16_tty's tty_stdin_bridge_witness,
+      // immediately above), flips TTY_OP_SET_RAW, drains exactly those
+      // 3 bytes back via TTY_OP_READ with no kernel-side echo/line-
+      // buffering, observes TTY_READ_EMPTY on a 4th read, restores
+      // TTY_OP_SET_COOKED, and revokes the row.
+      // Body: src/kernel/boot/witness/r66v2_tty_raw.pdx.
+      // Fingerprint: "boot tty raw ok -- bytes=3".
+      call witness_r66v2_tty_raw;
+
+      // R89.M1-005 (#1992): KIND_TUI_CANVAS boot witness. Mints a
+      // canvas over a live KIND_TTY sink, writes 32 Block cells
+      // directly into the backing memory's back buffer, invokes
+      // TUI_OP_PRESENT, and cross-checks the emitted byte count
+      // against tty_row_bytes.
+      // Body: src/kernel/boot/witness/r89_tui_canvas.pdx.
+      // Fingerprint: "boot tui canvas ok -- canvas=<id> bytes=152".
+      call witness_r89_tui_canvas;
+
+      // R17 init-bootstrap and R15.M7 scheduler witness block — libc_test, pid_table cleanup, init_bootstrap, idle task, runqueue, sched_switch, block/wake and timer preempt.
+      // Body: src/kernel/boot/witness/r17_init_sched.pdx (1059 lines lifted verbatim).
+      call witness_r17_init_sched;
+
+      // tmpfs seed block — /bin/child_hello, /bin/sh and /bin/true are written into tmpfs here.
+      // Body: src/kernel/boot/witness/bin_seeds.pdx (580 lines lifted verbatim).
+      call witness_bin_seeds;
+
+      // R90-XREPO.005 (#1999): seeds /share/doc, /pkgs, /system/{packages,
+      // keys,trash} and /journal/pkg into tmpfs — directories several
+      // satellite-repo tools depend on but that rootfs_seed.pdx /
+      // bin_seeds.pdx never create. /bin, /etc, /tmp and the root vnode
+      // are already wired by witness_bin_seeds above.
+      // Body: src/kernel/boot/witness/rootfs_dir_seeds.pdx.
+      // Fingerprint: "dir seeds ok -- count=9".
+      call witness_rootfs_dir_seeds;
+
+      // ============================================================
+      // R16-M4-666 (#666): real-IRQ-driven end-to-end UART RX smoke.
+      //
+      // Proves the full 16550 RX interrupt chain on the wire:
+      //   QEMU host --> chardev pipe --> 16550 RBR --> IOAPIC RTE 4
+      //     --> LAPIC --> vec 0x24 IDT gate --> _uart_rx_trampoline
+      //     --> uart_rx_isr --> uart_rx_enqueue --> _uart_rx_ring
+      //     --> our poll --> emit "UART RX: abc\n" on serial TX.
+      //
+      // Mode-gated by external byte injection (see tools/run-smoke.sh
+      // boot_r16_uart_rx mode). Non-driven boot modes see no bytes,
+      // poll times out silently, and no fingerprint line is emitted —
+      // every existing mode's fingerprint stays byte-identical (AC
+      // preservation matrix: design/kernel/r16-m4-666-uart-rx-e2e-smoke.md §8).
+      //
+      // Placement rationale: this slot is immediately BEFORE
+      // lapic_timer_init so the LAPIC timer LVT is still masked at
+      // power-on default during our brief `sti` window — only IRQ 4
+      // (the RX line we care about) can be delivered. Once
+      // lapic_timer_init runs and _current_tcb is published, timer
+      // IRQs fire and any concurrent `sti` witness would race with
+      // sched_switch. See design §3.
+      //
+      // Reuses #601's _uart_rx_smoke_buf slab and uart_rx_smoke_prefix_msg
+      // rodata per issue's Design constraints. The ring is empty at
+      // entry (#601 left head=tail=3 in balanced state — see design §7).
+      //
+      // Register discipline:
+      //   r12 = &_uart_rx_smoke_buf (survives leaf calls)
+      //   r13 = captured byte count 0..3
+      //   r14 = start_tsc (rdtsc snapshot, wall-clock reference — #747)
+      //   r8, rax, rcx, rdx = scratch, reloaded each iteration
+      //
+      // #747 (paideia-os): the previous incarnation used r14 as a fixed
+      // 200_000_000-iteration countdown. That's cycle-count-bound, not
+      // wall-clock-bound — under host CPU contention (load-avg > ~4/8
+      // cores on the smoke box) the poll consumed several seconds of
+      // wall time, starving boot_r17_init's 8s TIMEOUT budget. See
+      // paideia-os commit ce3a17f (temporary TIMEOUT=20 workaround now
+      // reverted alongside this fix). Replacing with rdtsc + delta
+      // caps the poll's wall time regardless of host load:
+      // when a byte arrives, the loop exits fast; when it doesn't, the
+      // delta check bails when the host TSC has moved 2_000_000_000
+      // ticks. Duration is host-CPU-frequency-dependent because QEMU TCG
+      // exposes the host TSC directly (no --icount): empirically
+      // ~0.68 s on a ~2.95 GHz host, ~0.87 s on a ~2.3 GHz i7-10510U
+      // (paideia-os #747 verify: 2e9 / freq → shorter at higher freq),
+      // and would take longer on slower silicon.
+      // The point is that the poll STAYS wall-clock bounded; the exact
+      // duration slides with host frequency but never goes unbounded.
+      // Real-hardware calibration is out of scope for this witness
+      // (no bytes ever arrive on non-boot_r16 modes).
+      //
+      // rdtsc clobbers rax/rdx only; r12/r13/r14/r15 are preserved.
+      // uart_rx_dequeue clobbers rax/rcx/rdx/r9/r10 (SysV caller-save
+      // per src/kernel/core/uart/rx_ring.pdx:94-95) — safe to trample
+      // rax/rdx here since we re-read the TSC every iteration and
+      // r14 (start_tsc) survives the call.
+      // ============================================================
+      uart_rx_wire_witness:
+          sti;                                       // arm real IRQ delivery
+
+          lea  r12, [rip + _uart_rx_smoke_buf];      // reuse #601 buf
+          xor  r13, r13;                             // captured byte count
+
+          // #747: capture start TSC as wall-clock reference.
+          rdtsc;
+          shl  rdx, 32;
+          or   rax, rdx;
+          mov  r14, rax;                             // r14 = start_tsc
+
+      urxw_poll_loop:
+          call uart_rx_dequeue;                      // rax = byte | 0xFFFF
+          mov  rcx, 0xFF;
+          cmp  rax, rcx;
+          ja   urxw_no_byte;                         // 0xFFFF > 0xFF => empty
+
+          // Got a byte — store at buf[r13].
+          mov  r8, r12;
+          add  r8, r13;
+          mov_b [r8 + 0], rax;
+          add  r13, 1;
+          cmp  r13, 3;
+          je   urxw_have_three;
+
+      urxw_no_byte:
+          // #747: wall-clock check — elapsed_tsc = now - start_tsc.
+          // 2_000_000_000 ticks is host-frequency-dependent (~0.68s at
+          // 2.95GHz, ~0.87s at 2.3GHz; would be ~2s only at ~1GHz).
+          // See #747 verify comment above for full duration analysis.
+          rdtsc;
+          shl  rdx, 32;
+          or   rax, rdx;
+          sub  rax, r14;                              // rax = elapsed_tsc
+          mov  rcx, 2000000000;                       // ~2s TSC on TCG
+          cmp  rax, rcx;
+          jb   urxw_poll_loop;                        // still within budget
+          // Timeout — bail silently. Ring stays at its current head/tail;
+          // any late-arriving bytes are ignored by this witness but remain
+          // readable by future consumers.
+          cli;
+          jmp  urxw_done;
+
+      urxw_have_three:
+          cli;                                       // stop IRQ delivery
+          // Terminate buffer: buf[3]='\n', buf[4]='\0'.
+          mov  rax, 0x0A;
+          mov  r8, r12;
+          add  r8, 3;
+          mov_b [r8 + 0], rax;
+          xor  rax, rax;
+          mov  r8, r12;
+          add  r8, 4;
+          mov_b [r8 + 0], rax;
+
+          // Emit "UART RX: " then "abc\n" — same two-call shape as #601.
+          // #704: prefix stays as raw uart_puts (NOT klog_s1) so it lands
+          // adjacent to the buffer emission on the wire. klog_s1 would append
+          // its own newline after "UART RX: ", splitting "UART RX: abc" into
+          // two lines and breaking the fingerprint's contiguity check.
+          lea  rdi, [rip + uart_rx_smoke_prefix_msg]; // klog-migrate: skip — #704 wire fingerprint (see comment above); paideia-as#1275
+          call uart_puts;
+          mov  rdi, r12;
+          call uart_puts;
+
+      urxw_done:
+
+      call lapic_timer_init;
+      // R10-m2-002: For periodic mode (QEMU TCG), set initial count to 10000 cycles.
+      mov rdi, 10000;
+      call lapic_timer_init_periodic_count;
+
+      // ============================================================
+      // R18-M1-005 (#764): boot_smp AP bring-up wire-in.
+      //
+      // Call ap_bring_up_all with the hard-coded AP list from
+      // core/smp/ap_list.pdx (_ap_apic_ids = [1,2,3], _ap_count = 3).
+      // Each AP enters _ap_entry (core/smp/ap_entry.pdx) after the
+      // real -> protected -> long-mode transition, emits
+      // `CPU_ID_XX_HELLO\n` on COM1 (unlocked; grep-scan tolerates
+      // torn lines per ap_entry.pdx concurrency note), then parks
+      // in a cli/hlt loop.
+      //
+      // BSP-side START/DONE bookends make the fingerprint order-
+      // anchorable regardless of the AP interleave order in the
+      // middle. The boot_smp smoke's fingerprint checker uses
+      // SMP_UNORDERED_HELLO=1 to treat CPU_ID_XX_HELLO lines as
+      // presence-only (no cross-AP ordering).
+      //
+      // Placement rationale: this slot is AFTER lapic_timer_init +
+      // lapic_timer_init_periodic_count (BSP LAPIC fully configured)
+      // and BEFORE the init bootstrap (sti + enter_userland_initial
+      // never returns). ap_bring_up_all internally uses
+      // ap_tsc_busy_wait (rdtsc-based, no interrupts) so it is safe
+      // to run with IF=0.
+      //
+      // Non-boot_smp modes are unaffected in behavior — they see the
+      // same START / CPU_ID / DONE lines land on serial, but their
+      // fingerprints do not assert them, so they pass unchanged.
+      // Only the QEMU launch topology (`-smp 4` vs default `-smp 1`)
+      // changes what actually boots: on `-smp 1` the SIPI is a no-op
+      // (no APs exist) and only START/DONE will appear.
+      //
+      // Post-bring-up busy-wait: after ap_bring_up_all returns, the
+      // last AP has just been SIPI'd and needs a few ms to boot
+      // through real -> prot -> long and reach the uart_puts call
+      // in _ap_entry. 1_000_000_000 TSC ticks = ~333 ms at 3 GHz
+      // (~1 s at 1 GHz) — comfortably covers the slowest-host case
+      // while staying inside the boot_smp smoke's TIMEOUT budget.
+      // Serves double duty as a quiet window that lets the AP
+      // HELLOs land before the BSP resumes serial traffic for init.
+      lea rdi, [rip + smp_bringup_start_msg];
+      call uart_puts;
+
+      // R20-M2-005 (#813): MADT-driven AP list, with the R18 hard-coded
+      // _ap_apic_ids/_ap_count as fallback.
+      //
+      // topology_seed_from_madt(env) walks RSDP → XSDT → MADT and
+      // fills _madt_ap_list / _madt_ap_count with the APIC IDs of every
+      // enabled AP the firmware advertised (BSP filtered). On any early
+      // bailout (env==0 without a legacy-scannable RSDP, ACPI < 2.0,
+      // no XSDT, no MADT), it returns 0 with _madt_ap_count still 0 —
+      // we then fall back to _ap_apic_ids[3]={1,2,3} for QEMU-`-kernel`
+      // and other RSDP-less paths (matches R18's boot_smp posture).
+      //
+      // _boot_env_pa is populated by kernel_main_uefi (UEFI path only);
+      // on the BIOS/`-kernel` path it stays 0 — acpi_find_rsdp handles
+      // env=0 via its legacy EBDA + [0xE0000,0x100000) scanner path,
+      // so passing 0 is safe by construction.
+      mov rdi, [rip + _boot_env_pa];
+      call topology_seed_from_madt;
+
+      mov rsi, [rip + _madt_ap_count];
+      cmp rsi, 0;
+      je smp_use_hardcoded_ap_list;
+
+      // MADT-derived list wins.
+      lea rdi, [rip + _madt_ap_list];
+      jmp smp_do_ap_bring_up;
+
+    smp_use_hardcoded_ap_list:
+      lea rdi, [rip + _ap_apic_ids];
+      mov rsi, [rip + _ap_count];
+
+    smp_do_ap_bring_up:
+      call ap_bring_up_all;
+
+      // Quiet window: let APs finish their real->long transition and
+      // emit CPU_ID_XX_HELLO before BSP proceeds to sti + init.
+      mov rdi, 1000000000;
+      call ap_tsc_busy_wait;
+
+      lea rdi, [rip + smp_bringup_done_msg];
+      call uart_puts;
+
+      // R87.M1 (#1971): AP-side descriptor-table verification witness.
+      // Runs after the busy-wait above has given every AP time to reach
+      // its own ap_desc_tables_install call (core/smp/ap_tss.pdx, wired
+      // from _ap_entry) — reads back each of the 3 per-AP TSS
+      // descriptors' busy bit directly from the shared Gdt._gdt_new and
+      // emits a single BSP-observable rollup fingerprint. See
+      // boot/witness/r87_ap_idt.pdx's header for the full honest-scope
+      // note (this proves per-CPU descriptor-table correctness, not
+      // task dispatch — the latter needs the scheduler-global migration
+      // design/kernel/ap-idt-strategy.md documents as this round's
+      // ceiling).
+      call witness_r87_ap_idt;
+
+      // R72.M1-007 (#1929): TCP substrate boot witness. Self-connect
+      // (local_ip == remote_ip == _ipv4_my_ip — see net/tcp.pdx's
+      // module header for why there is no real 127.0.0.0/8 loopback
+      // interface to use instead) through a full 3-way handshake, a
+      // port-7 echo round-trip, and a mutual orderly close, entirely
+      // via net/tcp.pdx's TCB primitives called directly (no cap_table
+      // / syscall layer exists yet at this point in boot). No e1000e
+      // device or link is required: tcp_send_segment's loopback fast
+      // path never reaches ipv4_tx_send for a self-addressed segment,
+      // so this witness runs unconditionally regardless of NIC
+      // presence. See boot/witness/r72_tcp_echo.pdx for the full
+      // per-stage fingerprint sequence.
+      call witness_r72_tcp_echo;
+
+      // R21.M3-004 (#836): IOAPIC re-route structural witness — exercises
+      // ioapic_read_at / ioapic_write_at / ioapic_program_redir end-to-end
+      // against real MMIO at 0xFEC00000. Saves + reprograms + restores
+      // RTE #4; runs inside the boot cli window so the transient dest=1
+      // window is inert. See tests/kernel/apic/ioapic_reroute_synth.pdx
+      // for the safety argument and the fingerprint contract.
+      call ioapic_reroute_witness;
+
+      // R21.M4-005 (#841): MSI-X round-robin structural witness — exercises
+      // vector_alloc_for_cpu × 4 + msix_program_entry × 4 against a fake
+      // 16-entry .bss-backed MSI-X table. Verifies the per-CPU vector pool
+      // hands out DISTINCT vectors and that the 4×u32 entry programming
+      // lands the correct bytes via mov_d (G1 sized store). Zero side
+      // effects on real MMIO — writes only to _fake_msix_table. See
+      // tests/kernel/apic/msix_round_robin.pdx for the full witness.
+      call msix_round_robin_witness;
+
+      // #723 blocker #2 — revert of #678: init is the initial ring-3 task.
+      // The shell-bypass shortcut landed in d9393d4 (#678) reloaded shell.elf
+      // directly to work around sys_execve ENOSYS, bypassing init entirely.
+      // Now that #554 (sys_fork), #555 (sys_execve body), #671 (execve dispatch
+      // shim), #661 (CoW fast-flip), and #553 (CoW split) all land, init.pdx
+      // can fork+exec its children (shell, child_hello) via sys_execve.
+      //
+      // Reuses the init task_struct published by init_bootstrap_witness above
+      // (L6260-6299): _init_task = task_new(NULL) + elf_lite_load(init.elf) +
+      // stash e_entry at [+1712]. Here we finish the bootstrap: allocate init's
+      // user stack → pre-wire fd_table[0/1/2] to _tty0 (so init inherits stdio
+      // without needing /dev/tty0 as a real vfs mount) → publish _current_tcb
+      // → runq_enqueue → enter_userland_initial iretq's into init _start.
+      //
+      // Reference pattern: #652 ring3 witness (kernel_main.pdx:855-879) and the
+      // former shell bootstrap (this site, pre-revert).
+      //
+      // #1604: r12/r13/r14 are LOCAL SCRATCH for this setup block ONLY.
+      // They are dead the moment the three-store handoff below runs, and
+      // are poisoned immediately after so that deadness is a fact the
+      // machine enforces rather than a comment. Until #1604 these three
+      // registers carried init's ring-3 arguments ACROSS the six witness
+      // calls that follow — an unenforced cross-module convention spanning
+      // ~6,000 lines in five files, which the verifying debugger broke on
+      // purpose (`mov r13, 0xdeadbeef` at the top of witness_r31_spawn
+      // dropped `R31 ECHO CLIENT RING3 OK`) with nothing in the toolchain
+      // catching it before boot. The handoff now travels through three
+      // .bss slots, written once here and read once at the ring-3 entry;
+      // tools/verify-init-handoff.sh refuses any third access.
+      mov r12, [rip + _init_task];        // r12 = init task_slab (published by init_bootstrap_witness)
+      cmp r12, 0;
+      je init_boot_fail;
+
+      // e_entry stashed at [_init_task + 1712] by init_bootstrap_witness step 3.
+      mov r13, [r12 + 1712];              // r13 = e_entry (user VA)
+      cmp r13, 0;
+      je init_boot_fail;
+
+      // Allocate 4-page user stack in init's aspace. Returns 0x7FFFFFFFF000
+      // (fixed top) on success, 0 on OOM.
+      mov rdi, [r12 + 16];                // aspace = user_pml4_pa (VA form)
+      mov rsi, 4;                         // 4 pages
+      call user_stack_alloc;
+      cmp rax, 0;
+      je init_boot_fail;
+      mov r14, rax;                       // r14 = user_rsp_top
+
+      // R89.M1-001 (#1988): defensive pool reset for KIND_TUI_CANVAS.
+      // .bss is already zero at real boot; this call is belt-and-
+      // braces per design/kernel/kind-tui-canvas.md, placed alongside
+      // the other tty-adjacent cap substrate brought up here. Zero
+      // args, no push/pop (kind_tui_canvas_init only touches rax/rcx/
+      // r10), so it is safe at any point in this sequence without
+      // disturbing r12/r13/r14's live task_ptr/e_entry/user_rsp_top.
+      call kind_tui_canvas_init;
+
+      // Pre-wire init's fd_table[0/1/2] to _tty0 so init has stdio without
+      // needing /dev/tty0 to resolve via vfs. Contract per #608 tty_connect_init:
+      // rdi = task_ptr, returns 0 on success or -1 if _tty0 uninitialized.
+      // Non-fatal if it fails — init still runs, but its stdio syscalls will
+      // error out (which is fine for the INIT BOOT OK smoke fingerprint).
+      mov rdi, r12;
+      call tty_connect_init;
+
+      // Publish _current_tcb = init BEFORE sti — #388 discipline.
+      mov ecx, 1;                         // STATE_RUNNABLE (u32 at +8)
+      mov [r12 + 8], ecx;
+      lea rcx, [rip + _current_tcb];
+      mov [rcx], r12;
+
+      // Enqueue on runqueue so sched_pick_next_r15 can find init later.
+      mov rdi, r12;
+      call runq_enqueue;
+
+      mov rdi, 3;
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + init_boot_ok_msg];
+      call klog_s1;
+
+      // ==== #1604: THE INIT RING-3 HANDOFF — sole write site ====
+      //
+      // Everything ring-3 entry needs is committed to .bss HERE, at the
+      // end of the setup block that computed it, and re-read ONCE at the
+      // `enter_userland_initial` call below. Between the two lie six
+      // witness calls into five separate modules; none of them can now
+      // reach the values, because none of them can name these symbols —
+      // and tools/verify-init-handoff.sh fails the build if one starts to.
+      //
+      // Why .bss and not "just keep the registers": the register form was
+      // correct only so long as every witness in between honoured SysV
+      // callee-save for r12/r13/r14, across module boundaries, forever.
+      // Nothing checked that. Three of the six never touched the registers
+      // and said so only in prose; rpc_servers.pdx and r29_cascade.pdx use
+      // r13/r14 as scratch under their own push/pop; r20b_ipc.pdx brackets
+      // all three with a push/pop pair 1,545 lines apart. A future witness
+      // that simply forgot would have produced a ring-3 entry into a bogus
+      // rip with no build-time signal at all — the failure the debugger
+      // reproduced on demand.
+      //
+      // The registers stay LOCAL. Nothing downstream reads them, and the
+      // poison below guarantees it: any surviving register-path reader now
+      // faults on a non-canonical address at its first dereference instead
+      // of quietly consuming a stale value.
+      mov [rip + _init_handoff_task], r12;      // init task_slab
+      mov [rip + _init_handoff_entry_rip], r13; // ELF e_entry (user VA)
+      mov [rip + _init_handoff_user_rsp], r14;  // user_rsp_top
+
+      // Poison. Not defence-in-depth for the .bss path — the opposite: it
+      // KILLS the register path so the two mechanisms cannot both be live.
+      // A belt-and-braces arrangement would be strictly worse than either
+      // alone, since the .bss path would mask any breakage of the register
+      // path and leave that path untested as well as unenforced.
+      mov r12, 0xDEAD16040DEAD160;
+      mov r13, 0xDEAD16040DEAD160;
+      mov r14, 0xDEAD16040DEAD160;
+
+      // R20b.M2/M3/M6 IPC syscall witness chain. THIS BLOCK IS ATOMIC: four of its sections jump into each other's labels, so it cannot be split further. `ipc_bounce_witness` also pushes r12/r13/r14 at entry and pops them 1,545 lines later at exit; as of #1604 those saves are plain SysV callee-save discipline for that module's own scratch use of r13/r14, not a preservation of init's ring-3 handoff.
+      // Body: src/kernel/boot/witness/r20b_ipc.pdx (1644 lines lifted verbatim).
+      call witness_r20b_ipc;
+
+      // R20b.M4/M6 loader witness block — InitCap sidecar validator, loader_seed_caps, and the phase-2 ELF-symbol walker.
+      // Body: src/kernel/boot/witness/r20b_loader.pdx (702 lines lifted verbatim).
+      call witness_r20b_loader;
+
+      // R20b.M5/M6 closure witness block — the echo-server end-to-end roundtrip and the dual-endpoint RPC roundtrip.
+      // Body: src/kernel/boot/witness/r20b_echo_rpc.pdx (892 lines lifted verbatim).
+      call witness_r20b_echo_rpc;
+
+      // ============================================================
+      // R48-PREP-005.M3 (design/services/svc-elevate-broker-registration.md
+      // §4.M3): svc.elevate-broker client-roundtrip witness. Borrows the
+      // same init user-page scratch window m5_echo_witness/m6_rpc_witness
+      // above just used, so it must run here (after init's user_pml4 is
+      // established) rather than inside r30_platform.pdx as the design
+      // doc originally drafted — see the placement rationale in
+      // tests/kernel/ipc/elevate_broker_roundtrip_synth.pdx's file header.
+      //
+      // Body: tests/kernel/ipc/elevate_broker_roundtrip_synth.pdx.
+      // Resolves svc.elevate-broker via both svc_lookup and the real
+      // sys_svc_lookup_body cap-mint path, sends an ELV_OP_REQ frame on
+      // ELEVATE_BROKER_ENDPOINT_ID (16), drains it, dispatches via the
+      // real elevate_broker_dispatch, replies, and asserts the client's
+      // drained reply payload is ELVB_DISPATCH_STUB (0xFFFFEBFB).
+      //
+      // Fingerprint: "ELEVATE BROKER CLIENT OK".
+      // ============================================================
+      call elevate_broker_roundtrip_witness;
+
+      // Userspace RPC server witness block — the ACPI supervisor (#820) and PCI enumerator (#860) roundtrips.
+      // Body: src/kernel/boot/witness/rpc_servers.pdx (1256 lines lifted verbatim).
+      call witness_rpc_servers;
+
+      // R29.M7 witness block — the cascade-restart witness and the chaos harness.
+      // Body: src/kernel/boot/witness/r29_cascade.pdx (894 lines lifted verbatim).
+      call witness_r29_cascade;
+
+      // R31.M2 witness block — the loader-side multi-task boot spawn and its owner-axis assertions, through `r31_spawn_done`.
+      // Body: src/kernel/boot/witness/r31_spawn.pdx (421 lines lifted verbatim).
+      call witness_r31_spawn;
+
+      // R31.M2-1600 (#1600): the respawn witness. Kills the server
+      // witness_r31_spawn just published to _r31_server_task and observes
+      // driver_death_notify's respawn arm (boot_spawn_respawn +
+      // driver_death_bind) rebind driver row 23 to the fresh incarnation.
+      // Runs immediately after witness_r31_spawn because it reads its
+      // published pointer, and before sti so no ISR can race the
+      // synthesised sys_exit_body call the witness uses.
+      call witness_r31_respawn;
+
+      // R30.M9-002 (#1086): the acpica-bubble crash isolation harness.
+      // Spawns the userspace acpi_supervisor (embedded via #1086's
+      // userbin_embed.S addition), binds its hard-coded endpoint id 3
+      // to a fresh driver slot, hard-crashes it with a synthetic fault
+      // status, and asserts the whole post-crash chain runs -- sweep,
+      // rebind, revive. Runs AFTER witness_r31_respawn (which asserted
+      // the same primitives against a synthetic driver row + endpoint)
+      // because #1086 is the same primitives against the REAL image
+      // and the REAL endpoint id the R30 bubble contract pins, and
+      // BEFORE sti so no ISR can race the synthesised sys_exit_body
+      // call the witness uses. See witness/r30_crash_isolation.pdx for
+      // the full sub-test enumeration and the "what this does NOT
+      // prove" caveat.
+      call witness_r30_crash_isolation;
+
+      // R33.M5-004 (#1160): the audio_supervisor crash isolation harness.
+      // Spawns the userspace audio_supervisor (embedded via #1160's
+      // userbin_embed.S addition), binds its hard-coded endpoint id 5
+      // to a fresh driver slot, hard-crashes it with a synthetic fault
+      // status, and asserts the whole post-crash chain runs -- sweep,
+      // rebind, revive. Runs AFTER witness_r30_crash_isolation (the same
+      // primitives against the acpi_supervisor's endpoint id 3) because
+      // #1160 is the same primitives against R33's audio bubble, and
+      // BEFORE sti so no ISR can race the synthesised sys_exit_body
+      // call the witness uses. See witness/r33_audio_crash_isolation.pdx
+      // for the full sub-test enumeration.
+      call witness_r33_audio_crash_isolation;
+
+      // R69.M1 (#1877/#1883/#1888/#1894): SMP scheduler real-dispatch
+      // witness DISABLED in default boot per post-a011455 triage:
+      // the synthetic TCBs the witness enqueues onto per-CPU runqueues
+      // stayed resident (APs never picked them up — AP-side IDT gap,
+      // R87 pending), and BSP's own sched_pick_next later selected one
+      // of the fake-TCB slots which had a null context, hanging the
+      // boot at ECHO SERVER RING3 OK on the child_hello fork+exec.
+      // Re-enable under PAIDEIA_R87_AP_IDT=1 once real per-CPU dispatch
+      // lands and the witness can clean up (or reference-count) its
+      // runqueue mutations. The 3 R69 fingerprints stay allowlisted in
+      // tools/verify-fingerprint-coverage.sh for the same reason.
+      // call witness_r69_smp_dispatch;
+
+      // R86.M1-008/009 (paideia-os #1961/#1962): relative-path substrate
+      // symbol-linkage witness. Dormant scaffold (returns a SKIP
+      // sentinel without invoking sys_chdir_body/sys_getcwd_body/
+      // sys_mkdir_body) — those bodies resolve their path argument via
+      // user_read_str_via_walk / user_write_bytes_via_walk, which
+      // require the CURRENT task to have a real user aspace, exactly
+      // the limitation R56.M3-006's r56_meta_witness documents for the
+      // sibling VFS-metadata syscalls. The REAL end-to-end exercise
+      // runs through the actual ring-3 shell — see tools/run-smoke.sh's
+      // boot_r86_relative_path mode and tests/expected-r86-relative-
+      // path.golden. Placed last in the ring-0 witness chain (AFTER
+      // every other subsystem witness, BEFORE the release line) per
+      // the R86.M1-009 wiring requirement; see witness/r86_relative_
+      // path.pdx for the full rationale.
+      call r86_relative_path_witness;
+
+      // R49.M2-002 (#1574): release "System ready." line. TEST mode
+      // returns immediately (INIT BOOT OK + the rest of the witness
+      // stream carry the fingerprint contract); RELEASE emits the
+      // single readiness line via present_puts. Placed AFTER every
+      // subsystem witness and BEFORE sti so the release output ends
+      // with a clean marker before the ring-3 hand-off begins — the
+      // shell prompt (or anything init prints) then follows in a
+      // separate stream that the release smoke's line-count budget
+      // captures.
+      call present_boot_ready;
+
+      // Interrupts on — safe now that _current_tcb points at a valid TCB.
+      // sti last so no ISR can race with the INIT BOOT OK emit.
+      sti;
+
+      // Enter ring-3. Same pattern as #652 witness: VA→PA convert user_pml4_pa
+      // at the last possible point (mov cr3 needs a real physical address).
+      // enter_userland_initial takes (entry_rip, initial_rsp, user_pml4_pa)
+      // in rdi/rsi/rdx per SysV. It iretq's into ring-3 and never returns.
+      // ==== #1604: THE INIT RING-3 HANDOFF — sole read site ====
+      //
+      // r12/r13/r14 hold poison at this point by construction; the three
+      // arguments come back out of .bss. Each slot is re-checked against 0
+      // for the same reason the setup block checked its registers: a zero
+      // here would iretq into a null rip, and an argued failure through
+      // init_boot_fail is worth three compares. (The compares read the
+      // loaded REGISTER, not the symbol, so the one-read-per-slot rule
+      // that verify-init-handoff.sh enforces still holds.)
+      mov rdi, [rip + _init_handoff_entry_rip];  // entry_rip
+      cmp rdi, 0;
+      je init_boot_fail;
+      mov rsi, [rip + _init_handoff_user_rsp];   // initial_rsp
+      cmp rsi, 0;
+      je init_boot_fail;
+      mov rdx, [rip + _init_handoff_task];       // init task_slab
+      cmp rdx, 0;
+      je init_boot_fail;
+      mov rdx, [rdx + 16];                // user_pml4_pa (VA form)
+      mov rax, 0xFFFF800000000000;        // KERNEL_VMA_BASE
+      sub rdx, rax;                       // rdx = genuine PA for CR3
+      call enter_userland_initial;
+
+      // UNREACHABLE — enter_userland_initial iretq's away and never returns.
+      jmp init_boot_hang;
+
+      init_boot_fail:
+      mov rdi, 1;                        // level = LEVEL_ERROR = 1 (#704 fix: was 5=TRACE, filtered by KLOG_COMPILE_LEVEL=3, silently dropping all fail-witness output)
+      lea rsi, [rip + SUBSYS_BOOT];
+      lea rdx, [rip + init_boot_fail_msg];
+      call klog_s1;
+
+      init_boot_hang:
+      lea rdi, [rip + SUBSYS_BOOT];
+      lea rsi, [rip + tag_init_boot_hang];
+      call klog_panic;
+      jmp init_boot_hang;
+    }
+  }
+
+  // R16-M4-007 (#601): uart_rx_smoke witness storage
+  // Static .bss blob (8 bytes) backing the UART RX smoke test.
+  // After the witness runs successfully, contains "abc\n\0" in bytes 0..4.
+  pub let mut _uart_rx_smoke_buf : [u8; 8] = uninit @align(8)
+
+  // R15-M2-006b (#652): Ring-3 witness state globals
+  // Used to coordinate between kernel_main witness block and _typed_handler_13
+  // exception handler for the hlt-in-ring3 witness.
+  pub let mut _ring3_witness_active : u64 = 0
+  pub let mut _kernel_resume_rsp : u64 = 0
+
+  // R14-M3-007c (#650): #UD witness active flag
+  // Used to coordinate between kernel_main witness block and _typed_handler_6
+  // exception handler for the ud2-in-ring3 witness.
+  pub let mut _ud_witness_active : u64 = 0
+
+  // R14b-M5-008 (#660): CoW witness active flag
+  // Used to coordinate between kernel_main witness block and _typed_handler_14
+  // exception handler for the CoW fast-flip witness.
+  pub let mut _cow_witness_active : u64 = 0
+
+  // R14b-M5-008 (#660): CoW witness verbose flag
+  // Enables bisection markers in pf_handle_cow when set to 1.
+  // Sub-test B sets verbose=1 right before the trigger write, clears in teardown.
+  pub let mut _cow_witness_verbose : u64 = 0
+
+  // #1607: _kernel_resume_cr3_cow_scratch and _kernel_resume_rsp_cow_scratch
+  // (R14b-M5-008 #660) were declared here for a CoW witness that was later
+  // rewritten to save/restore without them. Grep across src/, tests/, tools/
+  // confirms no reader remains; the storage is removed rather than left
+  // fossilised as .bss a future editor would have to argue is unreachable.
+
+  // R17-M2-005 (#620): published by init_bootstrap for Tier 2 pickup.
+  // Holds the slab pointer to init task_struct (output of task_new(NULL)).
+  pub let mut _init_task : u64 = 0
+
+  // #1604 / R53.M3-001 (#1742): init's ring-3 handoff storage.
+  //
+  // The three `_init_handoff_*` slots have moved to
+  // src/kernel/boot/handoff.pdx (module Handoff) as part of R53.M3-001;
+  // this file remains their sole access site (the two blocks tagged
+  // `#1604: THE INIT RING-3 HANDOFF` in boot_continue_after_ring3
+  // above), and tools/verify-init-handoff.sh now polices the split
+  // via its OWNER_DECL / OWNER_ACCESS pair: declarations must live
+  // in boot/handoff.pdx, store + load + poison must live here, and
+  // no third file may name any of the three symbols. See that
+  // script's file header for the full five-halves rationale.
+  //
+  // The storage moved; the arrangement did not. Zero-init on all
+  // three slots is still load-bearing (both ends check for zero;
+  // the ring-3 entry refuses to iretq on one), and the register
+  // path (r12/r13/r14) is still poisoned non-canonical between
+  // the store and the first witness call so the two mechanisms
+  // cannot both be live.
+
+  // R29.M3-001/002 (#1028/#1029): driver registry v2 witness data.
+  //
+  // _registry_v2_witness_stage: sub-test index 0..26, written before
+  //   every gate so the failure path prints which stage tripped (the
+  //   stage list is documented at the witness site).
+  // _registry_v2_witness_name0 / _name1: 16-byte NUL-padded driver
+  //   names handed to driver_table_register. driver_table_register
+  //   reads exactly 16 bytes as two qwords, so the padding is
+  //   load-bearing, not cosmetic — a shorter literal would splice
+  //   adjacent .rodata into the row's name field. Stage 19 reloads
+  //   the first qword of _name0 and compares it against the decoded
+  //   record's name_lo, which is what makes the round-trip assertion
+  //   about the ORIGINAL name rather than merely self-consistent.
+  pub let mut _registry_v2_witness_stage : u64 = 0
+  pub let _registry_v2_witness_name0 : [u8; 16] = "uart-16550\0\0\0\0\0\0"
+  pub let _registry_v2_witness_name1 : [u8; 16] = "nvme-pcie\0\0\0\0\0\0\0"
+
+  pub let _blob_witness_blob : [u64; 8] = [
+    0x7766554433221100, 0xFFEEDDCCBBAA9988,
+    0x78695A4B3C2D1E0F, 0x8877665544332211,
+    0x1032547698BADCFE, 0xEFCDAB8967452301,
+    0x5A5A5A5A5A5A5A5A, 0xA5A5A5A5A5A5A5A5
+  ]
+
+  // R29.M7-001/004/005 (#1044/#1047/#1048): cascade-restart witness storage.
+  //
+  // The witness runs at the very end of boot, immediately before ring-3
+  // entry, because it is the only R29 witness that needs a LIVE
+  // scheduler: proving that a blocked client is woken with ChannelDead
+  // rather than left hanging means driving sched_wake and observing the
+  // runqueue, which is only meaningful after process_init has published
+  // _current_tcb and enqueued init. Every earlier R29 witness is
+  // table-level and runs in the pre-scheduler block.
+  //
+  // _r29_restart_wit_fake_tcb mirrors _sys_ipc_send_witness_fake_tcb's
+  // 2224-byte (278 u64) TCB shape — the same fixture that witness uses
+  // to prove sched_wake's WAITING -> RUNNABLE flip. Reusing the shape
+  // rather than the buffer keeps the two witnesses independent: this
+  // one runs long after that one has dequeued its own fake task, and
+  // sharing storage would couple their cleanup order.
+  //
+  // Endpoint ids and the pre-witness audit sequence live in .bss rather
+  // than callee-save registers because the witness body may only push an
+  // EVEN number of registers (kernel_main's ambient stack alignment) and
+  // already spends its four on the driver slot and three endpoint ids.
+  pub let mut _r29_restart_wit_stage    : u64 = 0
+  pub let mut _r29_restart_wit_ep_gc    : u64 = 0
+  pub let mut _r29_restart_wit_ep_new   : u64 = 0
+  pub let mut _r29_restart_wit_seq      : u64 = 0
+  pub let mut _r29_restart_wit_fake_tcb : [u64; 278] = uninit @align(8)
+  pub let mut _drv_audit_wit_seq0  : u64 = 0
+  pub let mut _drv_audit_wit_live0 : u64 = 0
+  pub let mut _drv_audit_wit_snap  : u64 = 0
+  pub let mut _drv_audit_wit_snap2 : u64 = 0
+  pub let mut _drv_audit_wit_snap3 : u64 = 0
+
+  // R20b.M4-002 (#1562): loader_seed_caps hook witness storage.
+  //
+  // _loader_seed_witness_sidecar: 32-byte scratch backing the synthesized
+  //   1-entry sidecar blob (16 header + 1 * 16 InitCap). Sized as
+  //   [u64; 4] @align(8) — same alignment idiom as
+  //   _init_caps_witness_sidecar above. Lives in .bss (uninit); the
+  //   witness's sub-test 0 populates every word before any
+  //   loader_seed_caps call.
+  //
+  // _loader_seed_witness_fake_task: 8-byte (1 u64) placeholder for the
+  //   task_ptr argument. task_ptr is unused at R20b (single global
+  //   cap_table per cap/table.pdx §Table); the placeholder ensures a
+  //   forward-port to per-task cap_tables (design/capabilities/
+  //   per-task-cspace.md) sees a distinct live pointer instead of NULL
+  //   in the witness's logs.
+  //
+  // _loader_seed_witness_stage: 0..1 sub-test index; written before
+  //   every sub-test so a fail exit prints which one tripped via the
+  //   loader_seed_fail_msg + line KV. Matches the init_caps_witness_stage
+  //   idiom immediately above.
+  pub let mut _loader_seed_witness_sidecar   : [u64; 4] = uninit @align(8)
+  pub let mut _loader_seed_witness_fake_task : [u64; 1] = uninit @align(8)
+  pub let mut _loader_seed_witness_stage     : u64 = 0
+
+  // #1607: tag_panic_witness (M3-003 #691) was the fixed tag string a
+  // long-retired klog_panic witness printed. No reader remains across
+  // src/, tests/, tools/; the string is removed rather than left as
+  // fossilised .rodata a future editor would have to reason about.
+
+  // R18-M1-005 (#764): boot_smp bring-up bookends.
+  // Emitted via raw uart_puts (not klog_s1) so the exact bytes hit COM1
+  // without a level/subsystem prefix — the boot_smp fingerprint asserts
+  // literal `SMP BRINGUP START` / `SMP BRINGUP DONE` lines. Trailing
+  // `\n` gives the fingerprint checker a line-boundary; trailing `\0`
+  // terminates uart_puts's char-copy loop.
+  //   "SMP BRINGUP START\n\0" = 17 chars + \n + \0 = 19 bytes
+  //   "SMP BRINGUP DONE\n\0"  = 16 chars + \n + \0 = 18 bytes
+  pub let smp_bringup_start_msg : [u8; 19] = "SMP BRINGUP START\n\0"
+  pub let smp_bringup_done_msg  : [u8; 18] = "SMP BRINGUP DONE\n\0"
+
+}

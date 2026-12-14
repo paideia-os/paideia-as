@@ -1,0 +1,618 @@
+// src/kernel/core/int/idt.pdx — Phase 6 / R6.5-001, R6.5-002
+// IDT real install (256 entries) + ISR entry trampolines
+// Issues: R6.5-001 (#252), R6.5-002 (#253)
+// [unsafe] — lidt + trampolines (privileged)
+// Audit: design/audit/entries/idt-install-001.md, idt-trampolines-001.md
+//
+// Per .plans §2.6:
+//   R6.5-001: build the IDT in memory (256 x 16-byte entries). Per vector set
+//     offset (lo16/mid16/hi32), selector (kernel CS), IST index, type
+//     (interrupt gate), DPL. lidt with base + limit (256*16-1 = 4095). Entries
+//     0..31 = CPU exceptions, 32 = timer ISR, 33..255 = default handler.
+//   R6.5-002: each IDT entry points at a small trampoline (15 GPR pushes, push
+//     vector, call handler, pop, iretq). For R7, hand-write 8 trampolines for
+//     vectors 0,3,6,8,13,14,32,33.
+//
+// HONEST SCOPE (paideia-as 0.6.0): the IDT-entry packing arithmetic (splitting
+// a 64-bit handler offset into lo16/mid16/hi32 and OR-ing in selector/IST/type)
+// is real on the parseable surface; the build loop populates an entry table.
+// `lidt` and the trampoline push/iretq sequences are gated on the lidt/iretq
+// encoders and are documented in the unsafe blocks + audit entries.
+//
+// ==========================================================================
+// #657 SWAPGS DISCIPLINE (TODO — track: paideia-os #657):
+//
+// Every trampoline in this file (vec 0/3/6/8/13/14/32/33) plus the vec-36
+// UART RX trampoline in core/uart/rx_trampoline.pdx and the vec-240/241 IPI
+// trampolines in core/ipi/vectors.pdx runs WITHOUT swapgs discipline. Only
+// _typed_handler_13's one-shot #652 ring-3-witness path handles GS_BASE
+// explicitly (see exceptions.pdx line 268).
+//
+// This is harmless today because every path that enters these handlers from
+// CPL=3 is either the #652 witness (which does its own swapgs) or does not
+// yet exist (real ring-3 processes gated on #679). Once real user processes
+// exist and can legitimately be interrupted/fault from CPL=3, any handler
+// without swapgs will run with the user's GS_BASE, corrupting per-CPU
+// (`[gs:off]`) access.
+//
+// Fix pattern (softarch's #657 architecture; land pre-#679 landing):
+//
+//   trampoline entry (after all 15 GPR pushes, before `mov rdi, rsp`):
+//     mov rax, [rsp+144]     ; CS from CPU-pushed iretq frame
+//     and rax, 3             ; CS.RPL
+//     je _tramp_N_no_swap_in
+//     swapgs
+//   _tramp_N_no_swap_in:
+//
+//   trampoline exit (after `call _typed_handler_N`, before GPR restore):
+//     mov rax, [rsp+144]
+//     and rax, 3
+//     je _tramp_N_no_swap_out
+//     swapgs
+//   _tramp_N_no_swap_out:
+//
+// Frame offset [rsp+144] holds CS after all 15 GPR pushes (r15..rax) + the
+// 2-qword errcode+vector normalization (real errcode for #DF/#GP/#PF; 0
+// placeholder for others). Offset validity is documented in each trampoline's
+// own justification.
+//
+// When landing:
+// - Remove the ad-hoc swapgs in _typed_handler_13's witness path (exceptions.pdx:268)
+//   so trampoline_vec13 owns the discipline (avoid double-swap).
+// - IST-based handlers (#DF vec 8, #NMI vec 2, #MC vec 18, #PF vec 14) work
+//   with this pattern per Intel SDM Vol 3A §6.14.5: swapgs is orthogonal to
+//   the IST stack switch.
+// - Nested #NMI/#MC on top of in-progress kernel-entry (post-swapgs, pre-swapgs)
+//   would double-swap. Paranoid-entry pattern (rdmsr GS_BASE, check user-signed)
+//   is a followup — not needed on single-CPU with no nested IST use today.
+//
+// grep tag: `#657-SWAPGS-TODO` on every trampoline site once landing time
+// comes; delete this block after they've all been converted.
+// ==========================================================================
+
+module Idt = structure {
+  let IDT_ENTRIES    : u64 = 256
+  let IDT_ENTRY_SIZE : u64 = 16
+  let IDT_SIZE       : u64 = 4096
+  let IDT_LIMIT      : u64 = 4095   // 256*16 - 1
+
+  // Kernel code selector (GDT entry 1, RPL 0).
+  let KERNEL_CS : u64 = 0x08
+
+  // Gate type bytes: 0x8E = present, DPL 0, 64-bit interrupt gate.
+  let GATE_INTERRUPT : u64 = 0x8E
+
+  // IST index for double-fault (uses a dedicated stack); 0 = no IST.
+  let IST_NONE : u64 = 0
+  let IST_DF   : u64 = 1
+
+  // Vectors of interest.
+  let VEC_TIMER : u64 = 32
+  let VEC_IPI   : u64 = 33
+
+  // First and second u64 word of an IDT entry, packed from a handler offset.
+  // word0 = offset_lo(16) | selector(16)<<16 | ist(8)<<32 | type(8)<<40 | offset_mid(16)<<48
+  let idt_word0 : (u64, u64, u64) -> u64 =
+    fn (offset: u64) (ist: u64) (type_attr: u64) -> {
+      let off_lo  : u64 = offset & 0xFFFF;
+      let off_mid : u64 = (offset >> 16) & 0xFFFF;
+      off_lo | (KERNEL_CS << 16) | ((ist & 0xFF) << 32) | ((type_attr & 0xFF) << 40) | (off_mid << 48)
+    }
+
+  // word1 = offset_hi(32) | reserved(32)<<32 (reserved = 0)
+  let idt_word1 : (u64) -> u64 =
+    fn (offset: u64) -> (offset >> 32) & 0xFFFFFFFF
+
+  // lidt — privileged: load the IDTR with base + limit.
+  pub let idt_lidt : (u64) -> () !{sysreg} @{boot} =
+    fn (idtr_ptr: u64) -> unsafe {
+      effects: { sysreg },
+      capabilities: { boot },
+      justification: "lidt [rdi] loads the 10-byte IDT descriptor (2-byte limit 4095 + 8-byte base), per Intel SDM Vol 3A 6.10. paideia-as 0.6.0+ supports lidt encoder. RDI contains pointer to 10-byte descriptor: offset 0-1 = limit, offset 2-9 = base address. Real instruction per R9-m1-002 integration.",
+      block: {
+        lidt [rdi];
+        ret
+      }
+    }
+
+  // R10-m1-002: 7 inline ISR trampolines (vec 0,3,6,8,13,14,33).
+  // Each is a real prologue/epilogue: 15-push/push-vec/call/15-pop/iretq.
+  // Vectors 8/13/14 omit the errcode placeholder (CPU auto-pushed).
+
+  // Vector 0 (Divide Error) — non-errcode variant
+  pub let trampoline_vec0 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 0 (Divide Error). Push 0 as errcode placeholder (stack uniformity), push vector 0, save 15 GPRs, call typed handler, restore GPRs, discard vector+errcode via add rsp,16, iretq. Canonical layout per design/milestones/r10-preflight.md §3.2. #661-followup rax-clobber audit (2026-08-06): the errcode-placeholder push and the vector push both clobber rax via `mov rax, N` immediately before `push rax`, so the first push of the 15-GPR chain below was saving 0 (the vector constant) instead of the caller's rax — same defect class fixed in trampoline_vec14 for #661. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_0 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 0; push rax
+      mov rax, 0; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_0
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 3 (Breakpoint) — non-errcode variant
+  pub let trampoline_vec3 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 3 (Breakpoint). Identical structure to vec 0; push 0 as errcode placeholder, push vector 3, save 15 GPRs, call typed handler, restore, iretq. #661-followup rax-clobber audit (2026-08-06): same defect as trampoline_vec14 — `mov rax, 3` clobbers rax right before the GPR-save chain's first `push rax`. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_3 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 0; push rax
+      mov rax, 3; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_3
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 6 (Invalid Opcode) — non-errcode variant
+  pub let trampoline_vec6 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 6 (Invalid Opcode). Same structure; push 0 as errcode placeholder, push vector 6, save 15 GPRs, call typed handler. #661-followup rax-clobber audit (2026-08-06): same defect as trampoline_vec14 — `mov rax, 6` clobbers rax right before the GPR-save chain's first `push rax`. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_6 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 0; push rax
+      mov rax, 6; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_6
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 8 (Double Fault) — errcode variant (CPU auto-pushes errcode)
+  pub let trampoline_vec8 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 8 (Double Fault). Errcode variant: CPU auto-pushed errcode before ISR entry, so skip the mov rax,0; push rax line. Push vector 8, save 15 GPRs, call typed handler, restore, then add rsp,16 discards both the auto-pushed errcode and the pushed vector. iretq restores CPU-pushed frame (RIP/CS/RFLAGS/RSP/SS). #661-followup rax-clobber audit (2026-08-06): identical defect to the pre-fix trampoline_vec14 — `mov rax, 8; push rax` clobbers rax with the vector constant right before the GPR-save chain's first `push rax`. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_8 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 8; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_8
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 13 (General Protection) — errcode variant (CPU auto-pushes errcode)
+  pub let trampoline_vec13 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 13 (General Protection). Errcode variant: CPU auto-pushed errcode; skip the placeholder push. Push vector 13, save 15 GPRs, call typed handler. #661-followup rax-clobber audit (2026-08-06): identical defect to the pre-fix trampoline_vec14 — `mov rax, 13; push rax` clobbers rax with the vector constant right before the GPR-save chain's first `push rax`. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_13 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 13; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_13
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 14 (Page Fault) — errcode variant (CPU auto-pushes errcode)
+  pub let trampoline_vec14 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002 + #661 (softarch 2026-08-06): Real ISR prologue for vec 14 (Page Fault). Errcode variant: CPU auto-pushed errcode; skip placeholder. Push vector 14, save 15 GPRs, call typed handler. #661 fix: the old `mov rax, 14; push rax; push rax` sequence clobbered rax with the vec constant BEFORE the second push, so the saved-rax slot contained 14 instead of the pre-fault rax value. iretq re-execution of a faulting instruction that reads rax (e.g. the pf_handle_cow retry-write in the CoW witness) then ran with rax=14 instead of the caller's real rax, silently miscompiling any CoW fast-flip. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_14 pre-jmp) between the vec push and the rax push. Latent bug — surfaces only when iretq re-executes an instruction that reads rax; every prior fault path halts or diverts without re-execution.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 14; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_14
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 32 (Timer ISR) — non-errcode variant (CPU does not auto-push errcode)
+  pub let trampoline_vec32 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-003 + R11-m4-001 + R15-M7-566 (#566): Real ISR prologue for vec 32 (Timer). Non-errcode variant: push 0 as errcode placeholder, push vector 32, save 15 GPRs, call handle_timer directly (no _typed_handler wrapper). #661-followup rax-clobber audit (2026-08-06): `mov rax, 32` clobbers rax right before the GPR-save chain's first `push rax`, so every timer tick saved/restored 32 instead of the interrupted context's real rax. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_32 pre-jmp) between the vector push and the GPR-save chain. #566 preempt-tail rewrite: replaces the R11-era sched_pick_next_r11 + sched_preempt_to composition (both R11-TCB-offset-based, both structurally incompatible with the R15 task_struct — sched_pick_next_r11 returned 0 from an uninitialized module-local idle_tcb slot, and sched_preempt_to's frame-write offsets +128/+120/+136 would trash R15 fd_table[0]) with sched_pick_next_r15 + sched_switch_r15. Two guards protect the AC and the runqueue invariants: (1) `next == current` — the R15 rotate returns the same task when it's the sole runnable entry (as in the entire AC path, where init blocks in sys_wait4 before child runs, so only one is ever runnable at a time); switching to self would double-save regs to the same slab and pop them back — a semantic no-op with an unnecessary cycle cost; we skip it. (2) `next == _idle_tcb while current != _idle_tcb` — the runqueue was empty when sched_pick_next_r15 fell back to idle, but our current task is not idle (either because we're being preempted mid-slice or because current was RUNNABLE-but-off-runq; either way switching to idle now would waste a scheduling slot). _preempt_needed is cleared BEFORE calling sched_pick_next_r15 so a nested timer (impossible under IF=0 but a useful invariant for future MP work) sees the flag as clean. sched_switch_r15 saves callee-save GPRs + rflags + rsp + rip=&continuation into current TCB, loads next's, and returns via next's continuation → ret path; when this trampoline's TCB is next scheduled, control returns to the post-call instruction and falls through to the 15-pop + iretq epilogue. Canonical layout per design/milestones/r10-preflight.md §3.2. See design/kernel/r15-m7-566-timer-preempt.md §3.3 for the full preempt-tail contract.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 0; push rax
+      mov rax, 32; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call handle_timer
+
+      // ===== #566 preempt tail (R15-aware) =====
+
+      // (a) Check _preempt_needed
+      lea rax, [rip + _preempt_needed]
+      mov rcx, [rax]
+      cmp rcx, 0
+      je no_preempt
+
+      // (b) Clear the flag BEFORE the switch so a nested tick (impossible
+      //     under IF=0 but a defensive invariant) does not see stale-set
+      mov rcx, 0
+      mov [rax], rcx
+
+      // (c) Pick next runnable task from the runqueue.  Returns _idle_tcb
+      //     as fallback when the runq is empty.
+      call sched_pick_next_r15                 // rax = next TCB
+
+      // (d) Guard: skip if next == current (only one runnable task)
+      lea rcx, [rip + _current_tcb]
+      mov rcx, [rcx]
+      cmp rax, rcx
+      je no_preempt
+
+      // (e) Guard: skip if next == idle while current is a real task —
+      //     preempting to idle from a running task wastes a slice.  (If
+      //     current IS idle, the sched_pick_next==current guard above
+      //     already caught it; this guard fires when current is a real
+      //     task and pick_next returned idle because the runq's other
+      //     entries — if any — are all WAITING.)
+      lea rcx, [rip + _idle_tcb]
+      mov rcx, [rcx]
+      cmp rax, rcx
+      je no_preempt
+
+      // (f) Switch: sched_switch_r15(next).  Saves current's callee-save
+      //     GPRs (rbx/rbp/r12-r15) + rflags + rsp + rip=&continuation into
+      //     current TCB's regs_save, loads next's, and returns via next's
+      //     continuation → ret.  Control resumes at the next instruction
+      //     when THIS TCB is next selected, falls through to the 15-pop +
+      //     iretq epilogue below with the interrupted-context GPRs + iretq
+      //     frame still intact on this task's kernel stack.
+      mov rdi, rax                             // rdi = next_tcb (SysV arg 0)
+      call sched_switch_r15
+
+      no_preempt:
+      // Continue with regular 15-pop + iretq (unchanged)
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // Vector 33 (IPI) — non-errcode variant
+  pub let trampoline_vec33 : () -> () !{sysreg} @{} = fn () -> unsafe {
+    effects: { sysreg },
+    capabilities: { },
+    justification: "R10-m1-002: Real ISR prologue for vec 33 (IPI). Non-errcode variant: push 0 as errcode placeholder, push vector 33, save 15 GPRs, call typed handler (handle_ipi_default), restore, iretq. #661-followup rax-clobber audit (2026-08-06): same defect as trampoline_vec14 — `mov rax, 33` clobbers rax right before the GPR-save chain's first `push rax`. Fix: reload rax from _isr_scratch_rax (populated by _isr_stub_33 pre-jmp) between the vector push and the GPR-save chain.",
+    block: {
+      // #657-SWAPGS-TODO: entry from CPL=3 needs swapgs; check [rsp+144] after pushes
+      mov rax, 0; push rax
+      mov rax, 33; push rax
+      mov rax, [rip + _isr_scratch_rax]
+      push rax; push rcx; push rdx; push rbx; push rbp
+      push rsi; push rdi; push r8; push r9; push r10
+      push r11; push r12; push r13; push r14; push r15
+      mov rdi, rsp
+      call _typed_handler_33
+      pop r15; pop r14; pop r13; pop r12; pop r11
+      pop r10; pop r9; pop r8; pop rdi; pop rsi
+      pop rbp; pop rbx; pop rdx; pop rcx; pop rax
+      add rsp, 16
+      jmp _isr_return
+    }
+  }
+
+  // R13-m4-004: Apply IST field rewiring for exceptions requiring known-good stacks.
+  // Vectors 8 (DF), 14 (PF), 2 (NMI), 18 (MC) get dedicated IST stack indices.
+  // Each gate entry is 16 bytes; word0 contains IST in bits [32:39] (byte 4 in LE memory).
+  let idt_apply_ist_fields : () -> () !{mem} @{} = fn () -> unsafe {
+    effects: { mem },
+    capabilities: { },
+    justification: "R13-m4-004 (#426): rewire IDT gates for #DF/#NMI/#MC/#PF to use IST stacks. Reads/modifies/writes byte 4 of each gate (IST field) via qword mask+or pattern to avoid byte-store encoder dependency. IST fields are set at runtime; no boot regression expected.",
+    block: {
+      lea rax, [rip + _idt_storage];
+
+      // vec 8 (DF) IST=1: gate offset = 8 * 16 = 128
+      mov r10, [rax + 128];
+      mov r11, 0xFFFFFF00FFFFFFFF;
+      and r10, r11;
+      mov r9, 0x0000000100000000;
+      or  r10, r9;
+      mov [rax + 128], r10;
+
+      // vec 14 (PF) IST=3: offset = 14 * 16 = 224.
+      // #661 debug (softarch, 2026-08-06): prior wiring was IST=1, shared with
+      // vec 8 (DF). Nested #PF-during-#PF (e.g., iretq re-executing a write
+      // that faults again during CoW witness) corrupts IST1 mid-flight, giving
+      // a "high-dword-only shift" trap frame signature (vec=0x0b_00000000).
+      // ist.pdx L48-50 documents IST1=DF, IST3=MC/PF — this restores the
+      // documented convention. MC and PF share IST3 by design (both are
+      // extraordinarily rare; overlap acceptable).
+      mov r10, [rax + 224];
+      mov r11, 0xFFFFFF00FFFFFFFF;
+      and r10, r11;
+      mov r9, 0x0000000300000000;
+      or  r10, r9;
+      mov [rax + 224], r10;
+
+      // vec 2 (NMI) IST=2: offset = 2 * 16 = 32
+      mov r10, [rax + 32];
+      mov r11, 0xFFFFFF00FFFFFFFF;
+      and r10, r11;
+      mov r9, 0x0000000200000000;
+      or  r10, r9;
+      mov [rax + 32], r10;
+
+      // vec 18 (MC) IST=3: offset = 18 * 16 = 288
+      mov r10, [rax + 288];
+      mov r11, 0xFFFFFF00FFFFFFFF;
+      and r10, r11;
+      mov r9, 0x0000000300000000;
+      or  r10, r9;
+      mov [rax + 288], r10;
+
+      ret
+    }
+  }
+
+  // Storage for 256 IDT entries (4096 bytes, page-aligned).
+  // Real impl: 256 entries × 16 bytes per entry = 4096 bytes.
+  pub let mut _idt_storage : [u64; 512] = uninit
+
+  // IDT descriptor: 10 bytes (limit:u16 + base:u64), padded to 16 for alignment.
+  pub let mut _idt_descriptor : [u64; 2] = uninit
+
+  // idt_install(): Build all 256 IDT entries in _idt_storage, then construct
+  // the IDTR descriptor and load it via lidt.
+  // R9-m2-004 + R9-m4: Vector 32 (timer) wired to handle_timer from Exceptions module.
+  // Other vectors: stub offset 0 (to be wired in future releases).
+  pub let idt_install : () -> () !{sysreg, mem} @{boot} =
+    fn () -> unsafe {
+      effects: { sysreg, mem },
+      capabilities: { boot },
+      justification: "Walk 256 vectors, pack each IDT entry: {offset_lo:u16, sel:u16=0x08, ist:u8=0, type:u8=0x8E, offset_mid:u16, offset_hi:u32, reserved:u32} into _idt_storage at offset v*16. R9-m4: Vector 32 specifically wired to handle_timer from Exceptions module (lea [rip+handle_timer] to get address, then split into lo16/mid16/hi32 fields). R14b-m5-006 (#511): Vectors 240/241 (IPI) wired to _ipi_trampoline_f0/f1 via preload-outside-loop. R10-m1-002 (#644): Exception vectors 0/3/6/8/13/14/33 wired via direct-lea inside-loop dispatch. R16-M4-004 (#598): Vector 36 (IRQ 4, UART RX) wired to _uart_rx_trampoline from RxTrampoline module via cross-module direct-lea inside the loop dispatch. Matches the R10-m1-002 exception-vector direct-lea idiom (contrast with the timer/IPI preload-outside pattern). Other vectors point at offset 0 stub (will be wired in future releases). Build IDT descriptor with limit=4095 and base=&_idt_storage, call idt_lidt.",
+      block: {
+        // Compute _idt_storage address into RAX.
+        lea rax, [rip + _idt_storage];
+
+        // Build IDT descriptor at _idt_descriptor.
+        // Descriptor format: [0:1] = limit (u16), [2:9] = base (u64).
+        lea rdi, [rip + _idt_descriptor];
+
+        // Store limit (4095 = 0x0FFF) at offset 0 (u16).
+        mov rcx, 0x0FFF;
+        mov [rdi], rcx;
+
+        // Store base address at offset 2 (u64 boundary).
+        // Note: mov to [rdi + imm] not supported; add to rdi first, then mov.
+        lea rsi, [rdi + 2];
+        mov [rsi], rax;
+
+        // Get timer handler address for vector 32.
+        // R9-m4: Wire vector 32 to trampoline_vec32 (calls handle_timer directly).
+        lea r15, [rip + _isr_stub_32];
+
+        // R14b-m5-006 (#511): Get IPI handler addresses for vectors 0xF0 and 0xF1.
+        // #775 R18-M5-001: extend with vec 0xF2 (TLB shootdown). r12 stashes
+        // _isr_stub_242's address across the vector-loop like r14/r13 do for
+        // 240/241 — the preload-outside pattern (contrast the exception
+        // vectors' inside-loop direct-lea) minimizes per-iteration lea
+        // overhead for vectors we know will match. r12 is caller-clobbered
+        // within the packing loop (idt_pack_entry writes to r8/r9/r10/r11
+        // only), so no push/pop needed.
+        lea r14, [rip + _isr_stub_240];
+        lea r13, [rip + _isr_stub_241];
+        lea r12, [rip + _isr_stub_242];
+
+        // Now populate the 256 IDT entries.
+        xor rcx, rcx;        // RCX = vector counter (0..255)
+
+        idt_loop:
+          cmp rcx, 256;
+          jge idt_loop_end;
+
+          // Compute entry offset: rcx * 16.
+          mov rdx, rcx;
+          shl rdx, 4;        // rdx = rcx * 16
+
+          // Add offset to base address.
+          mov rsi, rax;
+          add rsi, rdx;
+
+          // Select handler offset based on vector number.
+          // Vector 32 (timer): use handle_timer address (in R15).
+          // Vectors 240/241 (IPI): use respective trampoline addresses (in R14/R13).
+          // Others: use offset 0 (stub).
+          cmp rcx, 32;
+          je idt_setup_timer;
+
+          // R14b-m5-006 (#511): IPI vectors
+          cmp rcx, 240;
+          je idt_setup_ipi_f0;
+
+          cmp rcx, 241;
+          je idt_setup_ipi_f1;
+
+          // #775 R18-M5-001: TLB shootdown IPI
+          cmp rcx, 242;
+          je idt_setup_ipi_f2;
+
+          // R10-m1-002 (#644): Exception vectors 0/3/6/8/13/14/33
+          cmp rcx, 0;
+          je idt_setup_vec0;
+
+          cmp rcx, 3;
+          je idt_setup_vec3;
+
+          cmp rcx, 6;
+          je idt_setup_vec6;
+
+          cmp rcx, 8;
+          je idt_setup_vec8;
+
+          cmp rcx, 13;
+          je idt_setup_vec13;
+
+          cmp rcx, 14;
+          je idt_setup_vec14;
+
+          cmp rcx, 33;
+          je idt_setup_vec33;
+
+          // R16-M4-004 (#598): UART RX IRQ 4 → vector 0x24
+          cmp rcx, 36;
+          je idt_setup_vec36;
+
+          // Default: stub handler at offset 0.
+          xor r9, r9;
+          jmp idt_pack_entry;
+
+          idt_setup_timer:
+            mov r9, r15;      // Use handle_timer address.
+            jmp idt_pack_entry;
+
+          // R14b-m5-006 (#511): IPI setup targets
+          idt_setup_ipi_f0:
+            mov r9, r14;      // Use _ipi_trampoline_f0 address.
+            jmp idt_pack_entry;
+
+          idt_setup_ipi_f1:
+            mov r9, r13;      // Use _ipi_trampoline_f1 address.
+            jmp idt_pack_entry;
+
+          // #775 R18-M5-001: TLB shootdown IPI setup target.
+          idt_setup_ipi_f2:
+            mov r9, r12;      // Use _isr_stub_242 address (kernel-CR3 flip
+                              // wrapper around _ipi_trampoline_f2).
+            jmp idt_pack_entry;
+
+          // R10-m1-002 (#644): Exception vector dispatch labels.
+          idt_setup_vec0:
+            lea r9, [rip + _isr_stub_0];
+            jmp idt_pack_entry;
+
+          idt_setup_vec3:
+            lea r9, [rip + _isr_stub_3];
+            jmp idt_pack_entry;
+
+          idt_setup_vec6:
+            lea r9, [rip + _isr_stub_6];
+            jmp idt_pack_entry;
+
+          idt_setup_vec8:
+            lea r9, [rip + _isr_stub_8];
+            jmp idt_pack_entry;
+
+          idt_setup_vec13:
+            lea r9, [rip + _isr_stub_13];
+            jmp idt_pack_entry;
+
+          idt_setup_vec14:
+            lea r9, [rip + _isr_stub_14];
+            jmp idt_pack_entry;
+
+          idt_setup_vec33:
+            lea r9, [rip + _isr_stub_33];
+            jmp idt_pack_entry;
+
+          // R16-M4-004 (#598): UART RX IRQ 4 handler
+          idt_setup_vec36:
+            lea r9, [rip + _isr_stub_36];
+            jmp idt_pack_entry;
+
+          idt_pack_entry:
+            // Pack entry word0: offset_lo | (KERNEL_CS << 16) | (IST << 32) | (TYPE << 40) | (offset_mid << 48).
+            // r9 contains the handler offset (0 for stub, or handle_timer address for vector 32).
+            mov r8, r9;
+            mov r10, 0xFFFF;
+            and r8, r10;      // Extract bits [0:15] (offset_lo) into r8.
+
+            // Add KERNEL_CS << 16.
+            mov r10, 0x08;
+            shl r10, 16;
+            or r8, r10;
+
+            // Add IST << 32 (IST = 0 for all vectors).
+            // (already 0, skip)
+
+            // Add TYPE << 40 (TYPE = 0x8E).
+            mov r10, 0x8E;
+            shl r10, 40;
+            or r8, r10;
+
+            // Add offset_mid << 48.
+            mov r10, r9;
+            shr r10, 16;
+            mov r11, 0xFFFF;
+            and r10, r11;     // Extract bits [16:31] (offset_mid).
+            shl r10, 48;
+            or r8, r10;
+
+            // Store word0.
+            mov [rsi], r8;
+
+            // Pack entry word1: offset_hi (32 bits) | reserved(32 bits, =0).
+            mov r8, r9;
+            shr r8, 32;
+            mov [rsi + 8], r8;
+
+          // Increment vector counter: rcx = rcx + 1.
+          add rcx, 1;
+          jmp idt_loop;
+
+        idt_loop_end:
+          // R13-m4-004: Apply IST field rewiring for DF/NMI/MC/PF.
+          call idt_apply_ist_fields;
+
+          // Call idt_lidt with descriptor pointer (RDI holds &_idt_descriptor).
+          lea rdi, [rip + _idt_descriptor];
+          call idt_lidt;
+          ret
+      }
+    }
+}

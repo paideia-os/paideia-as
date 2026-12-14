@@ -24,11 +24,11 @@
 //! - --check and --diff exit code is 1 if ANY file would change (2 if any I/O error).
 //! - --list-different exit code is 0 for any clean/change outcome; still 2 on I/O error.
 //!
-//! Glob corner-cases (deliberately leaning on the `glob` crate's defaults):
-//! - Hidden files/directories (`.`-prefix): glob 0.3 defaults to
-//!   `require_literal_leading_dot = true`, so `src/**/*.pdx` will NOT descend
-//!   into `.git/`, `.cache/`, etc. This matches shell `shopt -u dotglob`
-//!   semantics and is the behaviour almost every `rustfmt --all` user expects.
+//! Glob corner-cases:
+//! - Hidden files/directories (`.`-prefix): expansion sets
+//!   `require_literal_leading_dot` (glob's default is off), so `src/**/*.pdx`
+//!   will NOT descend into `.git/`, `.cache/`, etc. This matches shell
+//!   `shopt -u dotglob` semantics and is what a `rustfmt --all` user expects.
 //! - Symlinks: `glob::glob` follows symlinks when matching. We do NOT dedupe
 //!   via canonicalization — if a user's layout links `src/pkg_a -> src/pkg_b`
 //!   the same file may be formatted twice (idempotent on the second pass, so
@@ -139,7 +139,7 @@ enum FileOutcome {
 
 /// Expand a list of raw positional args (as typed on the command line) into
 /// a de-duplicated, order-preserving list of `PathBuf`s. An arg containing
-/// `*`, `?`, or `[` is treated as a glob and expanded via `glob::glob`;
+/// `*`, `?`, or `[` is treated as a glob and expanded via `glob::glob_with`;
 /// anything else passes through as a literal path.
 fn expand_inputs(inputs: &[String]) -> Result<Vec<PathBuf>, String> {
     let mut out: Vec<PathBuf> = Vec::with_capacity(inputs.len());
@@ -147,7 +147,11 @@ fn expand_inputs(inputs: &[String]) -> Result<Vec<PathBuf>, String> {
 
     for raw in inputs {
         if is_glob_pattern(raw) {
-            let paths = match glob::glob(raw) {
+            let opts = glob::MatchOptions {
+                require_literal_leading_dot: true,
+                ..glob::MatchOptions::new()
+            };
+            let paths = match glob::glob_with(raw, opts) {
                 Ok(p) => p,
                 Err(e) => {
                     return Err(format!("invalid glob pattern {raw:?}: {e}"));

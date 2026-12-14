@@ -792,8 +792,9 @@ fn emit_walker_m3_004_cap_mint_4_stores_from_arg_regs() {
         assert_eq!(inst.operands[1], Operand::Imm64(0));
     }
 
-    // Verify offset advanced by 8 bytes per store (4 stores × 8 = 32 bytes).
-    assert_eq!(walker.state().estimated_offset, 32);
+    // Offsets come from the encoder: `mov qword [rdi], 0` has no disp byte (7 B),
+    // the three disp8 stores are 8 B each.
+    assert_eq!(walker.state().estimated_offset, 7 + 3 * 8);
 
     // Verify no T0518 diagnostics.
     assert!(
@@ -2644,8 +2645,8 @@ fn emit_walker_ms_four_arg_call_uses_full_ms_reg_pool() {
 }
 
 #[test]
-fn emit_walker_ms_five_arg_call_emits_t0521() {
-    // MS callee, 5 args. Verify T0521 emitted; no CALL emitted.
+fn emit_walker_ms_five_arg_call_spills_fifth_arg_above_shadow_space() {
+    // MS callee, 5 args: arg 4 goes to [rsp + 32], above the shadow space.
     use paideia_as_ir::let_meta::{LetInfo, CallingConvention};
 
     let mut arena = IrArena::new();
@@ -2688,9 +2689,25 @@ fn emit_walker_ms_five_arg_call_emits_t0521() {
     let pending = vec![unsafe_id.get()];
     walker.emit_pending_unsafe_bodies(pending, &mut arena, None);
 
-    // Verify T0521 is in diagnostics
-    let t0521_found = walker.structured_diagnostics.iter().any(|d| d.code().number() == 521);
-    assert!(t0521_found, "Expected T0521 diagnostic for 5-arg MS call");
+    assert!(
+        walker.structured_diagnostics.iter().all(|d| d.code().number() != 521),
+        "5-arg MS call must not raise T0521"
+    );
+    let mut insts: Vec<_> = walker.state().instructions.entries().iter().map(|(_, i)| i.clone()).collect();
+    insts.sort_by_key(|i| i.emission_order);
+    let stack_store = insts.iter().position(|i| {
+        i.mnemonic == paideia_as_ir::instruction::Mnemonic::Mov
+            && matches!(
+                i.operands.as_slice(),
+                [paideia_as_ir::instruction::Operand::MemSib { base, index: None, disp: 32, .. },
+                 paideia_as_ir::instruction::Operand::Imm64(50)] if *base == paideia_as_ir::abi::RSP
+            )
+    });
+    let call = insts.iter().position(|i| i.mnemonic == paideia_as_ir::instruction::Mnemonic::Call);
+    assert!(
+        matches!((stack_store, call), (Some(s), Some(c)) if s < c),
+        "expected 'mov [rsp+32], 50' before the CALL"
+    );
 }
 
 #[test]

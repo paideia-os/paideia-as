@@ -47,6 +47,14 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
     ///
     /// Returns the `NodeId` of the allocated item on success.
     pub fn parse_item(&mut self) -> Result<NodeId, ParseError> {
+        // `#[test]` marks a `let` for `paideia-as test` (found by its token walk);
+        // it has no codegen effect, so the parser only has to accept it.
+        if self.at_test_attribute_before_let() {
+            for _ in 0..4 {
+                self.bump();
+            }
+        }
+
         // Check for leading attributes (e.g., `#[derive(...)]`)
         // If found, dispatch to the appropriate item parser which will consume them
         if self.at(TokenKind::Hash) {
@@ -324,6 +332,17 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         self.peek_at(lookahead).map(|t| t.kind)
     }
 
+    /// `# [ test ]` followed by `let` or `pub`.
+    fn at_test_attribute_before_let(&self) -> bool {
+        let kind = |n| self.peek_at(n).map(|t| t.kind);
+        kind(0) == Some(TokenKind::Hash)
+            && kind(1) == Some(TokenKind::LBracket)
+            && kind(2) == Some(TokenKind::Ident)
+            && self.peek_at(2).is_some_and(|t| self.source_text_for_span(t.span) == "test")
+            && kind(3) == Some(TokenKind::RBracket)
+            && matches!(kind(4), Some(TokenKind::KwLet | TokenKind::KwPub))
+    }
+
     /// Check if the next tokens form `#![` (start of an inner attribute).
     ///
     /// Returns `true` if the sequence is `Hash` + `Bang` + `LBracket`,
@@ -387,6 +406,21 @@ mod tests {
             .filter(|d| d.code().severity() == Severity::Error)
             .collect();
         assert!(errors.is_empty(), "should have no parse errors");
+    }
+
+    #[test]
+    fn test_attribute_before_let() {
+        for src in [
+            "#[test]\nlet test_a = 1",
+            "module M = structure {\n  #[test]\n  pub let test_b = 2\n}",
+        ] {
+            let (_arena, result, diags) = parse_source_str(src);
+            assert!(result.is_ok(), "{src}");
+            assert!(diags.iter().all(|d| d.code().severity() != Severity::Error), "{src}: {diags:?}");
+        }
+        // Any other outer attribute on a `let` is still rejected.
+        let (_arena, _result, diags) = parse_source_str("#[bench]\nlet b = 1");
+        assert!(diags.iter().any(|d| d.code().severity() == Severity::Error));
     }
 
     #[test]

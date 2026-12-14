@@ -328,7 +328,7 @@ fn unknown_cpuid_method_returns_none() {
     let sub_id = IrNodeId::new(2).expect("valid node id");
     assert!(lower_stdlib_method(
         "CpuidOps",
-        "cpuid_leaf", // no _ad / _bc suffix → not registered
+        "cpuid_leaf_cd", // near-miss of cpuid_leaf / _ad / _bc
         InstrMode::Mode64,
         &[leaf_id, sub_id],
         &arena,

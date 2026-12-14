@@ -112,8 +112,10 @@ impl EmitWalker {
         // PA19-r19-006: Resolve the calling convention for this lambda (default SysV).
         let cc = self.state.lambda_abi(lambda_node_id.get());
 
-        // PA-r17-004: If lambda_params() is populated (flattened case), register all of them.
+        // PA-r17-004: If lambda_params() has an entry (flattened case), register all of them.
         // Otherwise, fall back to the original nesting-based registration.
+        // An empty entry is a zero-param lambda; the fallback would bind a phantom
+        // `_param_0` whose register (RCX under MS) is then saved around every call.
         if let Some(param_nodes) = arena.lambda_params().get(lambda_node_id) {
             if !param_nodes.is_empty() {
                 // Flattened case: register all parameters
@@ -190,8 +192,8 @@ impl EmitWalker {
                         }
                     }
                 }
-                return; // Done with flattened case
             }
+            return; // Done with flattened case (including zero params)
         }
 
         // Original nesting-based registration (fallback for backward compat)
