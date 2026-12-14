@@ -2,17 +2,19 @@
 //! misaligned for SysV (B1709) and on a `ret` with the stack unbalanced (B1710).
 //! Unsafe bodies get no compiler prologue, so rsp is 8 (mod 16) at entry and the
 //! pass tracks `off`, the bytes pushed since entry. It never changes emitted bytes.
+//! The callee-saved check (B1711) rides on the same `off`; see `callee_saved`.
 
 use std::collections::{HashMap, HashSet};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
-use paideia_as_ir::instruction::{AluOp, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
 
-use super::unsafe_cfg::{fn_streams, successors};
+use super::callee_saved;
+use super::unsafe_cfg::{first_operand_is_read_only, fn_streams, successors};
 
 /// Low-byte aliases of rsp/rbp in the `RegId` numbering.
-const SPL: RegId = RegId(33);
+pub(super) const SPL: RegId = RegId(33);
 const BPL: RegId = RegId(34);
 
 /// One unsafe-bodied function to verify.
@@ -21,6 +23,8 @@ pub(super) struct UnsafeFn {
     /// `off` at the first instruction: 0 after a `call`, 8 for an ISR whose CPU
     /// frame carries an error code (the CPU aligns rsp before pushing the frame).
     pub entry_off: i64,
+    /// GPRs that must hold their entry value at `ret`; empty where no `ret` is expected (ISRs).
+    pub callee_saved: &'static [RegId],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,13 +35,17 @@ pub(super) enum Finding {
 
 /// `None` = unknown. `frame` is `off` at the last `mov rbp, rsp` while rbp still holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct State {
-    off: Option<i64>,
-    frame: Option<i64>,
+pub(super) struct State {
+    pub off: Option<i64>,
+    pub frame: Option<i64>,
 }
 
 impl State {
-    fn join(self, other: State) -> State {
+    pub(super) fn entry(entry_off: i64) -> State {
+        State { off: Some(entry_off), frame: None }
+    }
+
+    pub(super) fn join(self, other: State) -> State {
         let agree = |a: Option<i64>, b: Option<i64>| if a == b { a } else { None };
         State { off: agree(self.off, other.off), frame: agree(self.frame, other.frame) }
     }
@@ -54,12 +62,12 @@ pub(super) fn verify(
     instr_to_lambda: &HashMap<IrNodeId, u32>,
     label_to_instr: &HashMap<String, IrNodeId>,
 ) -> Vec<Diagnostic> {
-    let wanted: HashMap<u32, i64> = fns.iter().map(|f| (f.lambda_id, f.entry_off)).collect();
+    let wanted: HashMap<u32, &UnsafeFn> = fns.iter().map(|f| (f.lambda_id, f)).collect();
     let ids: HashSet<u32> = wanted.keys().copied().collect();
     let mut diags = Vec::new();
     for f in fn_streams(ir, &ids, instr_to_lambda, label_to_instr) {
         let name = &f.name;
-        let entry_off = wanted[&f.lambda_id];
+        let UnsafeFn { entry_off, callee_saved, .. } = *wanted[&f.lambda_id];
         for finding in analyze(&f.instrs, &f.labels, entry_off) {
             let (code, at, msg) = match finding {
                 Finding::MisalignedCall { at, off } => (
@@ -81,6 +89,7 @@ pub(super) fn verify(
             }
             diags.push(diag.finish());
         }
+        diags.extend(callee_saved::diagnostics(ir, &f, entry_off, callee_saved));
     }
     diags
 }
@@ -123,7 +132,7 @@ pub(super) fn analyze(instrs: &[&Instruction], labels: &HashMap<&str, usize>, en
     call.into_iter().chain(ret).collect()
 }
 
-fn transfer(inst: &Instruction, s: State) -> State {
+pub(super) fn transfer(inst: &Instruction, s: State) -> State {
     use Operand::{MemSib, Reg};
     const RSP: RegId = abi::RSP;
     const RBP: RegId = abi::RBP;
@@ -154,21 +163,11 @@ fn transfer(inst: &Instruction, s: State) -> State {
 
 /// Conservative: treats the first register operand as written unless the
 /// mnemonic only reads it; exchanges write every register operand.
-fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
+pub(super) fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
     let hit = |op: &Operand| matches!(op, Operand::Reg(r) if regs.contains(r));
     match inst.mnemonic {
-        Mnemonic::Cmp
-        | Mnemonic::CmpSized { .. }
-        | Mnemonic::Test
-        | Mnemonic::Bt { .. }
-        | Mnemonic::Push
-        | Mnemonic::Call
-        | Mnemonic::Jmp
-        | Mnemonic::Out { .. }
-        | Mnemonic::MovCr { write: true }
-        | Mnemonic::MovDr { write: true } => false,
+        _ if first_operand_is_read_only(inst) => false,
         Mnemonic::Xchg | Mnemonic::LockXadd { .. } => inst.operands.iter().any(hit),
-        Mnemonic::AluSized { op: AluOp::Test, .. } => false,
         // At 8 bits ids 4/5 name ah/ch; only spl/bpl alias rsp/rbp.
         Mnemonic::AluSized { width: IntWidth::W8, .. } => {
             matches!(inst.operands.first(), Some(Operand::Reg(r)) if regs.contains(r) && r.0 > 15)
@@ -181,6 +180,7 @@ fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
 mod tests {
     use super::*;
     use paideia_as_ir::SmallVec;
+    use paideia_as_ir::instruction::AluOp;
 
     fn ins(mnemonic: Mnemonic, ops: &[Operand]) -> Instruction {
         Instruction {

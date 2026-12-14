@@ -488,12 +488,17 @@ pub(super) fn run_walker_pipeline(
             let fns: Vec<super::stack_abi::UnsafeFn> = state
                 .unsafe_lambda_to_pending_idx()
                 .keys()
-                .map(|&lambda_id| super::stack_abi::UnsafeFn {
-                    lambda_id,
-                    entry_off: match state.lambda_interrupt(lambda_id) {
-                        Some(attr) if attr.has_error_code => 8,
-                        _ => 0,
-                    },
+                .map(|&lambda_id| {
+                    let isr = state.lambda_interrupt(lambda_id);
+                    super::stack_abi::UnsafeFn {
+                        lambda_id,
+                        entry_off: if isr.is_some_and(|a| a.has_error_code) { 8 } else { 0 },
+                        callee_saved: match (isr, state.lambda_abi(lambda_id)) {
+                            (Some(_), _) => &[],
+                            (None, paideia_as_ir::CallingConvention::Ms) => &paideia_as_ir::abi::MS_CALLEE_SAVED,
+                            (None, paideia_as_ir::CallingConvention::Sysv) => &paideia_as_ir::abi::SYSV_CALLEE_SAVED,
+                        },
+                    }
                 })
                 .collect();
             for diag in super::stack_abi::verify(

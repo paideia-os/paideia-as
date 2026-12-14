@@ -108,6 +108,12 @@ pub const R15: RegId = RegId(15);
 /// argument spills to the stack (not yet implemented in this emitter).
 pub const ARG_REGS: [RegId; 6] = [RDI, RSI, RDX, RCX, R8, R9];
 
+/// SysV general-purpose registers a callee must restore before `ret`.
+pub const SYSV_CALLEE_SAVED: [RegId; 6] = [RBX, RBP, R12, R13, R14, R15];
+
+/// MS x64 general-purpose registers a callee must restore before `ret`.
+pub const MS_CALLEE_SAVED: [RegId; 8] = [RBX, RBP, RSI, RDI, R12, R13, R14, R15];
+
 /// XMM0 (compact `RegId` 53 — see `RegId` doc comment).
 pub const XMM0: RegId = RegId(53);
 /// XMM1.

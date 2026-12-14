@@ -185,15 +185,53 @@ const GPR: [&str; 16] = [
     "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
 ];
 
-fn render(inst: &Instruction) -> String {
-    let debug = format!("{:?}", inst.mnemonic);
-    let name: String = debug.chars().take_while(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
-    let ops: Vec<String> = inst.operands.iter().map(render_op).collect();
+pub(super) fn gpr_name(r: RegId) -> String {
+    GPR.get(usize::from(r.0)).map_or_else(|| format!("reg{}", r.0), |s| (*s).to_string())
+}
+
+fn mnemonic_name(m: &Mnemonic) -> String {
+    let debug = format!("{m:?}");
+    debug.chars().take_while(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
+}
+
+/// Source spelling of a register at an explicit width (W8 ids 4..=7 are ah..bh, 33..=36 spl..dil).
+fn sized_gpr_name(r: RegId, width: IntWidth) -> String {
+    const W32: [&str; 8] = ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"];
+    const W16: [&str; 8] = ["ax", "cx", "dx", "bx", "sp", "bp", "si", "di"];
+    const W8: [&str; 8] = ["al", "cl", "dl", "bl", "ah", "ch", "dh", "bh"];
+    let i = usize::from(r.0);
+    match (width, i) {
+        (IntWidth::W32, 0..=7) => W32[i].to_string(),
+        (IntWidth::W32, 8..=15) => format!("r{i}d"),
+        (IntWidth::W16, 0..=7) => W16[i].to_string(),
+        (IntWidth::W16, 8..=15) => format!("r{i}w"),
+        (IntWidth::W8, 0..=7) => W8[i].to_string(),
+        (IntWidth::W8, 8..=15) => format!("r{i}b"),
+        (IntWidth::W8, 33..=36) => ["spl", "bpl", "sil", "dil"][i - 33].to_string(),
+        _ => gpr_name(r),
+    }
+}
+
+pub(super) fn render(inst: &Instruction) -> String {
+    let (name, width) = match &inst.mnemonic {
+        Mnemonic::MovSized { width } => ("mov".to_string(), Some(*width)),
+        Mnemonic::CmpSized { width } => ("cmp".to_string(), Some(*width)),
+        Mnemonic::AluSized { op, width } => (mnemonic_name(&op.mnemonic()), Some(*width)),
+        m => (mnemonic_name(m), None),
+    };
+    let ops: Vec<String> = inst
+        .operands
+        .iter()
+        .map(|op| match (op, width) {
+            (Operand::Reg(r), Some(w)) => sized_gpr_name(*r, w),
+            _ => render_op(op),
+        })
+        .collect();
     if ops.is_empty() { name } else { format!("{name} {}", ops.join(", ")) }
 }
 
 fn render_op(op: &Operand) -> String {
-    let reg = |r: &RegId| GPR.get(usize::from(r.0)).map_or_else(|| format!("reg{}", r.0), |s| (*s).to_string());
+    let reg = |r: &RegId| gpr_name(*r);
     match op {
         Operand::Reg(r) => reg(r),
         Operand::Imm64(v) if (-9..=9).contains(v) => v.to_string(),

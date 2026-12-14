@@ -1,4 +1,4 @@
-// Stack-ABI verifier (B1709/B1710): one function per case; the test matches warnings by function name.
+// Stack-ABI verifier (B1709/B1710/B1711): one function per case; the test matches warnings by function name.
 module StackAbiVerify = structure {
   let sa_aligned : () -> () !{} @{} = fn(_: ()) -> unsafe {
     effects: {}, capabilities: {}, justification: "aligned call",
@@ -47,6 +47,88 @@ module StackAbiVerify = structure {
       mov rsp, rbp;
       pop rbp;
       call sa_ext;
+      ret
+    }
+  }
+
+  let cs_unsaved : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "rbx clobbered without a save",
+    block: {
+      mov rbx, rdi;
+      ret
+    }
+  }
+
+  let cs_paired : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "push/pop pair",
+    block: {
+      push rbx;
+      mov rbx, rdi;
+      pop rbx;
+      ret
+    }
+  }
+
+  let cs_swapped : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "pops in push order",
+    block: {
+      push rbx;
+      push r12;
+      pop rbx;
+      pop r12;
+      ret
+    }
+  }
+
+  let cs_slot : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "save through a stack store",
+    block: {
+      sub rsp, 24;
+      mov [rsp + 8], rbx;
+      mov rbx, 1;
+      mov rbx, [rsp + 8];
+      add rsp, 24;
+      ret
+    }
+  }
+
+  let cs_branch : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "one path skips the restore",
+    block: {
+      push rbx;
+      xor rbx, rbx;
+      test rdi, rdi;
+      je cs_branch_out;
+      pop rbx;
+      ret;
+      cs_branch_out: add rsp, 8;
+      ret
+    }
+  }
+
+  let cs_switch : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "context switch",
+    block: {
+      push rbx;
+      mov [rsi], rsp;
+      mov rsp, [rdi];
+      pop rbx;
+      ret
+    }
+  }
+
+  let cs_ms_rsi : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "rsi is callee-saved under ms",
+    block: {
+      mov rsi, 0;
+      ret
+    }
+  } @abi("ms")
+
+  let cs_sysv_rsi : () -> () !{} @{} = fn(_: ()) -> unsafe {
+    effects: {}, capabilities: {}, justification: "rsi is caller-saved under SysV",
+    block: {
+      mov rsi, 0;
       ret
     }
   }

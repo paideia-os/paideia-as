@@ -3001,6 +3001,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "warning"
               },
               "fullDescription": {
+                "text": "Callers keep values in rbx, rbp and r12-r15 (plus rsi and rdi under `@abi(\"ms\")`) across a call. An unsafe body that writes one must save it (push or a stack store) and restore it before every `ret`. Paths the verifier cannot follow, such as a stack switch, are not reported."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/B1711",
+              "id": "B1711",
+              "name": "callee-saved register not restored in unsafe body",
+              "shortDescription": {
+                "text": "a `ret` in an unsafe-bodied function runs while a callee-saved register no longer holds its entry value"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "fullDescription": {
                 "text": "Region (lifetime) elision. When a function's output borrow lacks an explicit lifetime, the elision rules attempt to infer it from input lifetimes: (1) if a single input borrow has an elided lifetime, use it; (2) if a single input lifetime exists (explicit or elided), assign it to all elided outputs; (3) for methods, all output lifetimes take the receiver's lifetime. This warning fires when the rules encounter an ambiguous situation: either multiple input lifetimes (ambiguous which to choose) or zero input lifetimes but an elided output (nothing to infer from). Resolve by explicitly annotating the output lifetime with the desired region."
               },
               "helpUri": "https://paideia-os.org/diagnostics/L2001",

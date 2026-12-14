@@ -353,6 +353,15 @@ description = "`ret` pops whatever sits at rsp, so an unbalanced stack returns t
 since = "0.38.0"
 deprecated = false
 
+[diagnostic.B1711]
+severity = "warning"
+category = "binary"
+title = "callee-saved register not restored in unsafe body"
+brief = "a `ret` in an unsafe-bodied function runs while a callee-saved register no longer holds its entry value"
+description = "Callers keep values in rbx, rbp and r12-r15 (plus rsi and rdi under `@abi(\"ms\")`) across a call. An unsafe body that writes one must save it (push or a stack store) and restore it before every `ret`. Paths the verifier cannot follow, such as a stack switch, are not reported."
+since = "0.41.0"
+deprecated = false
+
 [diagnostic.P0240]
 severity = "error"
 category = "parser"

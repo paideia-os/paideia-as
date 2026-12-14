@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.41.0 — 2026-12-13 — callee-saved verifier (B1711)
+
+  * New warning **B1711**: an unsafe-bodied function returns with a callee-saved register (rbx, rbp, r12–r15; also rsi/rdi under `@abi("ms")`) not holding its entry value. Tracks push/pop and `[rsp+d]`/`[rbp+d]` spill slots, copies through other registers, cpuid/rep implicit writes; silent across untrackable stack switches. ISRs, `_start`, and no-`ret` functions are exempt. Bytes unchanged.
+  * Instruction excerpts in r11/stack diagnostics use the source spelling of sized forms (`mov bl, 1`, `add r12d, 1`).
+
 ## v0.40.0 — 2026-12-13 — narrow ALU, keyword labels
 
   * Narrow ALU: add/sub/and/or/xor/test, imul, inc/dec/not and shl/shr/sar encode at 8/16/32 bits (`Mnemonic::AluSized { op, width }`) instead of failing with U1624; `test r32, r32` no longer widens silently. Checked against GNU as by `narrow_alu_gas`.

@@ -48,6 +48,7 @@ use paideia_as_parser::Parser;
 // --- Internal submodules ---
 mod addr_of;
 mod addr_of_pass;
+mod callee_saved;
 mod data_pass;
 mod diagnostics;
 mod elf;

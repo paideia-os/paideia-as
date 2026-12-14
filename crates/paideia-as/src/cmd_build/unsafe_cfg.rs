@@ -1,9 +1,9 @@
 //! Per-function instruction streams and control flow for unsafe-bodied functions,
-//! shared by the stack-ABI and r11-liveness verifiers.
+//! shared by the stack-ABI, callee-saved and r11-liveness verifiers.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand};
+use paideia_as_ir::instruction::{AluOp, Instruction, Mnemonic, Operand};
 use paideia_as_ir::{IrArena, IrNodeId};
 
 /// One function's instructions in emission order, with its local labels.
@@ -70,5 +70,37 @@ pub(super) fn successors(i: usize, instrs: &[&Instruction], labels: &HashMap<&st
         Mnemonic::Jmp => local_target(inst, labels).into_iter().collect(),
         Mnemonic::Jcc(_) => next.into_iter().chain(local_target(inst, labels)).collect(),
         _ => next.into_iter().collect(),
+    }
+}
+
+/// True when the mnemonic never writes its first operand (it only reads it, or the
+/// operand is a source like `div`'s divisor).
+pub(super) fn first_operand_is_read_only(inst: &Instruction) -> bool {
+    match inst.mnemonic {
+        Mnemonic::Imul => inst.operands.len() == 1,
+        Mnemonic::AluSized { op, .. } => op == AluOp::Test,
+        Mnemonic::MovCr { write } | Mnemonic::MovDr { write } => write,
+        Mnemonic::Vmovdqu { is_store } => is_store,
+        m => matches!(
+            m,
+            Mnemonic::Cmp
+                | Mnemonic::CmpSized { .. }
+                | Mnemonic::Test
+                | Mnemonic::Bt { .. }
+                | Mnemonic::Push
+                | Mnemonic::Call
+                | Mnemonic::Jmp
+                | Mnemonic::Jcc(_)
+                | Mnemonic::Out { .. }
+                | Mnemonic::Ltr
+                | Mnemonic::Invpcid
+                | Mnemonic::Mul
+                | Mnemonic::Div
+                | Mnemonic::Idiv
+                | Mnemonic::Ucomisd
+                | Mnemonic::Ucomiss
+                | Mnemonic::Comisd
+                | Mnemonic::Comiss
+        ),
     }
 }
