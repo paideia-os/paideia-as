@@ -2,7 +2,7 @@
 
 ## v0.38.1 — 2026-12-13 — `dev-opt` profile
 
-  * \`cargo build --profile dev-opt\`: release opt-level without LTO, 16 codegen units, incremental. A one-line edit rebuilds in 3–10 s (release: ~55 s); paideia-os output is byte-identical. Tags still ship \`release\`.
+  * `cargo build --profile dev-opt`: release opt-level without LTO, 16 codegen units, incremental. A one-line edit rebuilds in 3–10 s (release: ~55 s); paideia-os output is byte-identical. Tags still ship `release`.
 
 ## v0.38.0 — 2026-12-13 — stack-ABI verifier (phase 1)
 
