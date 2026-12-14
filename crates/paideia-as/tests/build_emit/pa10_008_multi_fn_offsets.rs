@@ -23,10 +23,8 @@ fn build_emit_pa10_008_multi_fn_module_distinct_offsets() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("Pa10008.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")

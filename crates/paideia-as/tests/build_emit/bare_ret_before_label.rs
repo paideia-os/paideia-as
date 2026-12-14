@@ -19,8 +19,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -30,7 +30,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn bare_ret_before_label_builds_successfully() {
     let input = build_emit_data("bare_ret_before_label.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_bare_ret_before_label.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bare_ret_before_label.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

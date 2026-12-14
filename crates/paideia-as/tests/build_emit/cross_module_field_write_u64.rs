@@ -25,8 +25,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -65,7 +65,7 @@ fn cross_module_field_write_u64_emits_rip_rel_store() {
     // This verifies emit_module_field_write correctly emits RIP-relative store with u64 width,
     // with no orphan loads before or after the function symbol (regression guard on 05f2017).
     let input = build_emit_data("cross_module_field_write_u64.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_cross_module_field_write_u64_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_cross_module_field_write_u64_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -133,7 +133,7 @@ fn cross_module_field_write_u64_has_reloc_to_current_tcb() {
     // to the external module symbol. The count must be exactly 1 — if 05f2017's orphan load
     // regressed (marked by two relocations), this test catches it.
     let input = build_emit_data("cross_module_field_write_u64.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_cross_module_field_write_u64_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_cross_module_field_write_u64_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

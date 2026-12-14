@@ -127,7 +127,7 @@ fn paideia_os_phase1_boot_files_rebuild() {
 
     for f in files {
         let src = boot_dir.join(f);
-        let out = std::env::temp_dir().join(format!("p1-rebuild-{}.o", f));
+        let out = tempfile::tempdir().unwrap().keep().join(format!("p1-rebuild-{}.o", f));
         let _ = std::fs::remove_file(&out);
         let result = Command::new(&paideia_as)
             .args(["build", "--emit", "elf64"])
@@ -216,7 +216,7 @@ fn paideia_os_phase1_pagetables_static_init_canary() {
     };
 
     // Assemble boot_stub.S using GAS
-    let out_obj = std::env::temp_dir().join("boot_stub_canary.o");
+    let out_obj = tempfile::tempdir().unwrap().keep().join("boot_stub_canary.o");
     let _ = std::fs::remove_file(&out_obj);
 
     let result = Command::new(&assembler)

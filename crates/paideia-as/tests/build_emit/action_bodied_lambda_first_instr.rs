@@ -32,10 +32,8 @@ fn build_emit_action_bodied_lambda_first_instr() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("Ab.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")

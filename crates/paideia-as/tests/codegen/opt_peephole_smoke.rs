@@ -9,8 +9,8 @@ use object::{Object, ObjectSection};
 use std::process::Command;
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -40,7 +40,7 @@ fn peephole_optimize_removes_instructions() {
 }
 "#;
 
-    let test_dir = std::env::temp_dir().join("paideia_as_opt_test");
+    let test_dir = tempfile::tempdir().unwrap().keep().join("paideia_as_opt_test");
     let _ = std::fs::create_dir_all(&test_dir);
 
     let source_file = test_dir.join("test_opt.pdx");
@@ -157,7 +157,7 @@ fn optimize_flag_defaults_to_zero() {
 }
 "#;
 
-    let test_dir = std::env::temp_dir().join("paideia_as_opt_default_test");
+    let test_dir = tempfile::tempdir().unwrap().keep().join("paideia_as_opt_default_test");
     let _ = std::fs::create_dir_all(&test_dir);
 
     let source_file = test_dir.join("test_default.pdx");

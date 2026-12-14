@@ -24,8 +24,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -39,7 +39,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn rep_stosq_smoke_builds_successfully() {
     let input = build_emit_data("rep_stosq_smoke.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_rep_stosq_test1.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_rep_stosq_test1.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -77,7 +77,7 @@ fn rep_stosq_smoke_builds_successfully() {
 #[test]
 fn rep_stosq_smoke_elf_structure_valid() {
     let input = build_emit_data("rep_stosq_smoke.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_rep_stosq_test2.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_rep_stosq_test2.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -155,7 +155,7 @@ fn rep_stosq_smoke_elf_structure_valid() {
 #[test]
 fn rep_stosq_smoke_bare_rep_stosq_sequence() {
     let input = build_emit_data("rep_stosq_smoke.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_rep_stosq_test3.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_rep_stosq_test3.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -206,7 +206,7 @@ fn rep_stosq_smoke_bare_rep_stosq_sequence() {
 #[test]
 fn rep_stosq_smoke_after_cld_sequence() {
     let input = build_emit_data("rep_stosq_smoke.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_rep_stosq_test4.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_rep_stosq_test4.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -257,7 +257,7 @@ fn rep_stosq_smoke_after_cld_sequence() {
 #[test]
 fn rep_stosq_smoke_after_label_offset() {
     let input = build_emit_data("rep_stosq_smoke.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_rep_stosq_test5.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_rep_stosq_test5.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64

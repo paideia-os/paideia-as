@@ -24,8 +24,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -33,7 +33,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn pa10_006k_ljmp_two_operand_emits() {
     let input = build_emit_data("pa10_006k_ljmp.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa10_006k_ljmp.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa10_006k_ljmp.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Build the fixture into ELF64 format

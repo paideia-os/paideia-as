@@ -14,9 +14,16 @@ fn data(name: &str) -> PathBuf {
     p
 }
 
+/// A private copy of a fixture: builds write their outputs beside the input, and tests run in parallel.
+fn fresh(name: &str) -> PathBuf {
+    let p = tempfile::tempdir().unwrap().keep().join(name);
+    std::fs::copy(data(name), &p).unwrap();
+    p
+}
+
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -37,7 +44,7 @@ fn assert_sarif_results_contain(sarif: &serde_json::Value, expected_rule: &str) 
 
 #[test]
 fn check_clean_example_exits_zero() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["check", input.to_str().unwrap()]);
 
     assert!(
@@ -72,7 +79,7 @@ fn check_lex_error_emits_e0006_and_exits_one() {
 
 #[test]
 fn check_dump_ir_prints_arena_header() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["check", "--dump-ir", input.to_str().unwrap()]);
 
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -84,7 +91,7 @@ fn check_dump_ir_prints_arena_header() {
 
 #[test]
 fn check_with_sarif_flag_writes_to_specified_path() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let sarif_path = temp_dir.path().join("output.sarif.json");
 
@@ -133,7 +140,7 @@ fn check_with_sarif_flag_writes_to_specified_path() {
 
 #[test]
 fn check_without_sarif_flag_writes_no_sidecar() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["check", input.to_str().unwrap()]);
 
     assert!(
@@ -185,7 +192,7 @@ fn check_with_sarif_flag_captures_lex_error_diagnostic() {
 
 #[test]
 fn build_with_sarif_flag_writes_to_specified_path() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let sarif_path = temp_dir.path().join("build.sarif.json");
 
@@ -223,7 +230,7 @@ fn build_with_sarif_flag_writes_to_specified_path() {
 
 #[test]
 fn build_without_sarif_flag_writes_no_sidecar() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", input.to_str().unwrap(), "--emit", "placeholder"]);
 
     assert!(
@@ -333,7 +340,7 @@ fn build_sarif_captures_walker_diagnostics_not_just_lex() {
 fn build_sarif_on_encoder_failure_still_writes_sidecar() {
     // This test would require a fixture that triggers BuildError::Encoder
     // For now, we create a minimal placeholder to show the pattern
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let sarif_path = temp_dir.path().join("encoder_test.sarif.json");
 
@@ -368,7 +375,7 @@ fn build_sarif_on_encoder_failure_still_writes_sidecar() {
 
 #[test]
 fn build_clean_example_writes_placeholder() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", input.to_str().unwrap(), "--emit", "placeholder"]);
 
     assert!(
@@ -519,7 +526,7 @@ fn build_calling_convention_example_emits_clean_elf() {
 
 #[test]
 fn build_pax_writes_file_with_magic() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pax", input.to_str().unwrap()]);
 
     assert!(
@@ -543,7 +550,7 @@ fn build_pax_writes_file_with_magic() {
 
 #[test]
 fn build_pax_writes_96_byte_header_plus_section_table() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pax", input.to_str().unwrap()]);
 
     assert!(out.status.success());
@@ -564,7 +571,7 @@ fn build_pax_writes_96_byte_header_plus_section_table() {
 
 #[test]
 fn build_pax_unknown_format_still_errors() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "garbage", input.to_str().unwrap()]);
 
     assert_eq!(
@@ -583,7 +590,7 @@ fn build_pax_unknown_format_still_errors() {
 
 #[test]
 fn build_pax_content_hash_is_nonzero_after_finalize() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pax", input.to_str().unwrap()]);
 
     assert!(out.status.success());
@@ -605,7 +612,7 @@ fn build_pax_content_hash_is_nonzero_after_finalize() {
 
 #[test]
 fn build_pe_writes_file_with_dos_magic() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pe-coff", input.to_str().unwrap()]);
 
     assert!(
@@ -629,7 +636,7 @@ fn build_pe_writes_file_with_dos_magic() {
 
 #[test]
 fn build_pe_writes_nt_signature_at_e_lfanew() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pe-coff", input.to_str().unwrap()]);
 
     assert!(
@@ -656,7 +663,7 @@ fn build_pe_writes_nt_signature_at_e_lfanew() {
 
 #[test]
 fn build_pe_unknown_format_still_errors() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "garbage", input.to_str().unwrap()]);
 
     assert_eq!(
@@ -675,7 +682,7 @@ fn build_pe_unknown_format_still_errors() {
 
 #[test]
 fn build_pe_first_256_bytes_snapshot() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["build", "--emit", "pe-coff", input.to_str().unwrap()]);
 
     assert!(
@@ -714,7 +721,7 @@ fn build_pe_first_256_bytes_snapshot() {
 
 #[test]
 fn pax_introspect_dumps_header() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let build_out = cargo_run(&["build", "--emit", "pax", input.to_str().unwrap()]);
     assert!(build_out.status.success());
 
@@ -722,12 +729,8 @@ fn pax_introspect_dumps_header() {
     pax_path.set_file_name("example.pax");
 
     // Run pax-introspect on the PAX file
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--bin")
-        .arg("pax-introspect")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_pax-introspect"));
+    cmd
         .arg(pax_path.to_str().unwrap());
     cmd.env("NO_COLOR", "1");
     let introspect_out = cmd.output().expect("failed to run pax-introspect");
@@ -754,7 +757,7 @@ fn pax_introspect_dumps_header() {
 
 #[test]
 fn stub_lint_exits_with_code_2() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["lint", input.to_str().unwrap()]);
 
     assert_eq!(
@@ -773,7 +776,7 @@ fn stub_lint_exits_with_code_2() {
 
 #[test]
 fn stub_emit_exits_with_code_2() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["emit", "elf64", input.to_str().unwrap()]);
 
     assert_eq!(
@@ -792,7 +795,7 @@ fn stub_emit_exits_with_code_2() {
 
 #[test]
 fn stub_audit_exits_with_code_2() {
-    let input = data("example.pdx");
+    let input = fresh("example.pdx");
     let out = cargo_run(&["audit", input.to_str().unwrap()]);
 
     assert_eq!(

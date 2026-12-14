@@ -23,11 +23,8 @@ fn build_emit_pa8_cross_module_call() {
 
     // Build module A
     let output_a = temp_dir.join("Pa8callee.o");
-    let mut cmd_a = Command::new(env!("CARGO"));
+    let mut cmd_a = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
     cmd_a
-        .arg("run")
-        .arg("--quiet")
-        .arg("--")
         .arg("build")
         .arg(module_a_file.to_str().unwrap())
         .arg("--emit")
@@ -78,11 +75,8 @@ fn build_emit_pa8_cross_module_call() {
 
     // Build module B
     let output_b = temp_dir.join("Pa8caller.o");
-    let mut cmd_b = Command::new(env!("CARGO"));
+    let mut cmd_b = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
     cmd_b
-        .arg("run")
-        .arg("--quiet")
-        .arg("--")
         .arg("build")
         .arg(module_b_file.to_str().unwrap())
         .arg("--emit")

@@ -20,8 +20,8 @@ const FIXTURE_SRC: &str = r#"module Pa10006yAlignDefault = structure {
 "#;
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -31,10 +31,10 @@ fn no_align_attribute_keeps_default_bss_alignment_at_8() {
     // Write the fixture to a temp path. The file stem must PascalCase-convert to
     // the module name declared in FIXTURE_SRC (`Pa10006yAlignDefault`), per the
     // M0305 file-module naming rule (§7.6).
-    let src_path = std::env::temp_dir().join("pa10_006y_align_default.pdx");
+    let src_path = tempfile::tempdir().unwrap().keep().join("pa10_006y_align_default.pdx");
     std::fs::write(&src_path, FIXTURE_SRC).expect("should write fixture source");
 
-    let obj_path = std::env::temp_dir().join("pa10_006y_align_default.o");
+    let obj_path = tempfile::tempdir().unwrap().keep().join("pa10_006y_align_default.o");
     let _ = std::fs::remove_file(&obj_path);
 
     // Build the fixture into ELF64 format.

@@ -15,8 +15,8 @@ fn data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -24,7 +24,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn build_elf64_writes_parseable_object() {
     let input = data("hello.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_e2e_elf.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_e2e_elf.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -84,7 +84,7 @@ fn build_placeholder_emit_still_works() {
     // Regression: --emit placeholder is an explicit selection and should
     // produce a placeholder file when requested.
     let input = data("hello.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_e2e_placeholder.placeholder");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_e2e_placeholder.placeholder");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

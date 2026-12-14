@@ -3,7 +3,7 @@
 //! The old-per-file pattern was:
 //! ```ignore
 //! fn cargo_run(args: &[&str]) -> Output {
-//!     Command::new(env!("CARGO")).arg("run").arg("--quiet").arg("--").args(args)
+//!     Command::new(env!("CARGO_BIN_EXE_paideia-as")).args(args)
 //!         .env("NO_COLOR", "1").output().unwrap()
 //! }
 //! ```
@@ -238,8 +238,8 @@ pub fn run_cli(args: &[&str]) -> BuildOutcome {
 /// Low-level cargo-run helper preserved for the handful of tests that
 /// need direct `Output` control (env tweaks, custom stdin, ...).
 pub fn cargo_run(args: &[&str]) -> Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }

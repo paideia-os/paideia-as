@@ -48,10 +48,8 @@ module TestPureIf = structure {
     std::fs::write(&source_file, source).expect("write source file");
 
     // Run paideia-as build on the embedded source.
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -125,10 +123,8 @@ module TestUnsafeIf = structure {
     std::fs::write(&source_file, source).expect("write source file");
 
     // Run paideia-as build on the embedded source.
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")

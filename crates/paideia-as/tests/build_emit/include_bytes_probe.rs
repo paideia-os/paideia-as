@@ -133,13 +133,7 @@ fn include_bytes_emits_exact_file_bytes_pe() {
     let out_file = PathBuf::from("/tmp/include_bytes_emits_exact_file_bytes_pe.efi");
     let _ = fs::remove_file(&out_file);
 
-    let out = Command::new("cargo")
-        .arg("run")
-        .arg("--release")
-        .arg("--quiet")
-        .arg("-p")
-        .arg("paideia-as")
-        .arg("--")
+    let out = Command::new(env!("CARGO_BIN_EXE_paideia-as"))
         .arg("build")
         .arg(fixture_path.to_str().unwrap())
         .arg("--emit")

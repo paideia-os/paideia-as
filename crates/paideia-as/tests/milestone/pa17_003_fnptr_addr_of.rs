@@ -20,8 +20,8 @@ fn data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -40,7 +40,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn fnptr_addr_of_basic() {
     let input = data("fnptr_addr_of_basic.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_basic.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_basic.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -107,7 +107,7 @@ fn fnptr_addr_of_basic() {
 #[test]
 fn fnptr_addr_of_multiple() {
     let input = data("fnptr_addr_of_multiple.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_multiple.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_multiple.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -169,7 +169,7 @@ fn fnptr_addr_of_multiple() {
 #[test]
 fn fnptr_addr_of_mutable() {
     let input = data("fnptr_addr_of_mutable.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_mutable.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_mutable.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -228,7 +228,7 @@ fn fnptr_addr_of_mutable() {
 #[test]
 fn fnptr_addr_of_reject_non_ident() {
     let input = data("fnptr_addr_of_reject_non_ident.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_reject_nonident.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_reject_nonident.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -270,7 +270,7 @@ fn fnptr_addr_of_reject_non_ident() {
 #[test]
 fn fnptr_addr_of_reject_data_symbol() {
     let input = data("fnptr_addr_of_reject_data_symbol.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_reject_data.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_reject_data.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -308,7 +308,7 @@ fn fnptr_addr_of_reject_data_symbol() {
 #[test]
 fn fnptr_addr_of_cross_file() {
     let input = data("fnptr_addr_of_cross_file_use.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_fnptr_cross_file.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_fnptr_cross_file.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

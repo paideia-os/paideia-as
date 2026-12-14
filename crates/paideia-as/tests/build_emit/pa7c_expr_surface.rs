@@ -236,8 +236,8 @@ const FIXTURES: &[Fixture] = &[
 ];
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -245,7 +245,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 /// Build a fixture to ELF64 and return the disassembled `.text` lines as
 /// rendered by the iced-x86 `IntelFormatter`.
 fn build_and_disasm(basename: &str, source: &str) -> Vec<String> {
-    let dir = std::env::temp_dir().join("paideia_as_pa7c_m4_004");
+    let dir = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_m4_004");
     std::fs::create_dir_all(&dir).expect("create temp dir");
 
     let src_path: PathBuf = dir.join(format!("{basename}.pdx"));

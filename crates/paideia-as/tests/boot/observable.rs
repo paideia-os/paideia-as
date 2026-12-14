@@ -41,8 +41,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -51,7 +51,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn boot_observable_builds_elf64_with_pvh_note() {
     let input = build_emit_data("boot_observable.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_boot_observable_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_boot_observable_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Build the boot_observable.pdx into ELF64 format
@@ -144,7 +144,7 @@ fn boot_observable_disasm_has_narrow_mov_and_bitwise() {
     use iced_x86::{Decoder, DecoderOptions};
 
     let input = build_emit_data("boot_observable.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_boot_observable_disasm.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_boot_observable_disasm.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Build the boot_observable.pdx
@@ -247,9 +247,9 @@ fn boot_observable_qemu_smoke() {
     let input = build_emit_data("boot_observable.pdx");
     let linker_script = build_emit_data("cap_smoke.link.ld");
 
-    let tmp_elf = std::env::temp_dir().join("paideia_as_boot_observable_qemu.elf");
-    let tmp_o = std::env::temp_dir().join("paideia_as_boot_observable_qemu.o");
-    let tmp_log = std::env::temp_dir().join("paideia_as_boot_observable_qemu.log");
+    let tmp_elf = tempfile::tempdir().unwrap().keep().join("paideia_as_boot_observable_qemu.elf");
+    let tmp_o = tempfile::tempdir().unwrap().keep().join("paideia_as_boot_observable_qemu.o");
+    let tmp_log = tempfile::tempdir().unwrap().keep().join("paideia_as_boot_observable_qemu.log");
 
     let _ = std::fs::remove_file(&tmp_elf);
     let _ = std::fs::remove_file(&tmp_o);

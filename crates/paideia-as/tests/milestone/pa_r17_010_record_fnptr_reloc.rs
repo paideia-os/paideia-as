@@ -36,10 +36,8 @@ fn record_single_fnptr_field_emits_reloc() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_fnptr_single.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -128,10 +126,8 @@ fn record_two_fnptr_fields_emits_two_relocs() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_fnptr_two.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -225,10 +221,8 @@ fn record_mixed_fnptr_and_literal() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_mixed.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -321,10 +315,8 @@ fn record_mutable_fnptr_emits_to_data() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_mutable_fnptr.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -411,10 +403,8 @@ fn record_non_fn_borrow_target_emits_t0536() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_data_addr.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -463,10 +453,8 @@ fn record_unresolved_fn_symbol_emits_reloc() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_unresolved_fn.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")

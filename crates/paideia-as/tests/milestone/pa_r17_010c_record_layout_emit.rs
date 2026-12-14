@@ -31,10 +31,8 @@ fn record_global_emits_to_rodata() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_rodata.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -114,10 +112,8 @@ fn record_global_mutable_emits_to_data() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_data.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")
@@ -190,10 +186,8 @@ fn record_unknown_type_diagnostic_still_fires() {
 
     // Build the source to object file using paideia-as.
     let output_obj = temp_dir.join("record_unknown.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(source_file.to_str().unwrap())
         .arg("--emit")

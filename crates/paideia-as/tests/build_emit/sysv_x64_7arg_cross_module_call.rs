@@ -35,11 +35,8 @@ fn build_emit_sysv_x64_7arg_cross_module_call() {
     std::fs::write(&module_a_file, module_a_source).expect("write module A source");
 
     let output_a = temp_dir.join("Sysv1326CalleeSeven.o");
-    let mut cmd_a = Command::new(env!("CARGO"));
+    let mut cmd_a = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
     cmd_a
-        .arg("run")
-        .arg("--quiet")
-        .arg("--")
         .arg("build")
         .arg(module_a_file.to_str().unwrap())
         .arg("--emit")
@@ -99,11 +96,8 @@ fn build_emit_sysv_x64_7arg_cross_module_call() {
     std::fs::write(&module_b_file, module_b_source).expect("write module B source");
 
     let output_b = temp_dir.join("Sysv1326CallerSeven.o");
-    let mut cmd_b = Command::new(env!("CARGO"));
+    let mut cmd_b = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
     cmd_b
-        .arg("run")
-        .arg("--quiet")
-        .arg("--")
         .arg("build")
         .arg(module_b_file.to_str().unwrap())
         .arg("--emit")

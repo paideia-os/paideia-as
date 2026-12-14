@@ -18,8 +18,8 @@ fn data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -34,7 +34,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn symtab_underscore_prefix_start_function() {
     let input = data("hello.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_m2004_test1.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_m2004_test1.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -77,7 +77,7 @@ fn symtab_underscore_prefix_start_function() {
 #[test]
 fn symtab_underscore_prefix_anchor_object() {
     let input = data("hello.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_m2004_test2.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_m2004_test2.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -119,7 +119,7 @@ fn symtab_underscore_prefix_anchor_object() {
 #[test]
 fn symtab_underscore_prefix_start_magic_name_fires() {
     let input = data("hello.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_m2004_test3.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_m2004_test3.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

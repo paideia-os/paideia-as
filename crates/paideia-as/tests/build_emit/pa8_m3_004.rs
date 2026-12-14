@@ -164,15 +164,15 @@ const TIER_A_FIXTURES: &[Fixture] = &[
 ];
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
 
 /// Build a fixture to ELF64 and return the disassembled `.text` lines.
 fn build_and_disasm(basename: &str, source: &str) -> Vec<String> {
-    let dir = std::env::temp_dir().join("paideia_as_pa8_m3_004");
+    let dir = tempfile::tempdir().unwrap().keep().join("paideia_as_pa8_m3_004");
     std::fs::create_dir_all(&dir).expect("create temp dir");
 
     let src_path: PathBuf = dir.join(format!("{basename}.pdx"));
@@ -273,7 +273,7 @@ fn tier_a_reg_reg_mov_regression() {
     let mut input = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     input.push("../../tests/build-emit/pa7c_unsafe_body/unsafe_body_mov_reg_reg.pdx");
 
-    let tmp = std::env::temp_dir().join("paideia_as_pa8_m3_004_regreg.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa8_m3_004_regreg.o");
     let _ = std::fs::remove_file(&tmp);
     let out = cargo_run(&[
         "build",

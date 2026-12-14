@@ -21,8 +21,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -36,7 +36,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn bss_relocation_entry_exists_in_elf() {
     let input = build_emit_data("cap_table_addr.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_bss_reloc_test1.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bss_reloc_test1.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -90,8 +90,8 @@ fn bss_relocation_entry_exists_in_elf() {
 #[test]
 fn bss_relocation_links_successfully() {
     let input = build_emit_data("cap_table_addr.pdx");
-    let obj_tmp = std::env::temp_dir().join("paideia_as_bss_reloc_test2.o");
-    let exe_tmp = std::env::temp_dir().join("paideia_as_bss_reloc_test2");
+    let obj_tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bss_reloc_test2.o");
+    let exe_tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bss_reloc_test2");
 
     let _ = std::fs::remove_file(&obj_tmp);
     let _ = std::fs::remove_file(&exe_tmp);
@@ -140,7 +140,7 @@ fn bss_relocation_links_successfully() {
 #[test]
 fn bss_section_is_nobits_and_correctly_sized() {
     let input = build_emit_data("cap_table_addr.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_bss_reloc_test3.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bss_reloc_test3.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64
@@ -211,7 +211,7 @@ fn bss_section_is_nobits_and_correctly_sized() {
 #[test]
 fn bss_symbol_exists_and_references_bss_section() {
     let input = build_emit_data("cap_table_addr.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_bss_reloc_test4.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_bss_reloc_test4.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Compile fixture to ELF64

@@ -36,8 +36,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -46,7 +46,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[cfg(target_os = "linux")]
 fn unsafe_body_outb_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_outb.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_outb_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_outb_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     // Build to ELF64
@@ -98,7 +98,7 @@ fn unsafe_body_outb_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_hlt_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_hlt.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_hlt_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_hlt_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -148,7 +148,7 @@ fn unsafe_body_hlt_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_cli_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_cli.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_cli_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_cli_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -198,7 +198,7 @@ fn unsafe_body_cli_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_mov_reg_reg_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_mov_reg_reg.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_mov_reg_reg_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_mov_reg_reg_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -248,7 +248,7 @@ fn unsafe_body_mov_reg_reg_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_mov_reg_imm_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_mov_reg_imm.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_mov_reg_imm_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_mov_reg_imm_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -298,7 +298,7 @@ fn unsafe_body_mov_reg_imm_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_swapgs_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_swapgs.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_swapgs_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_swapgs_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -348,7 +348,7 @@ fn unsafe_body_swapgs_iced_x86_round_trip() {
 #[cfg(target_os = "linux")]
 fn unsafe_body_sti_hlt_iced_x86_round_trip() {
     let input = build_emit_data("pa7c_unsafe_body/unsafe_body_sti_hlt.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_pa7c_sti_hlt_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_pa7c_sti_hlt_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

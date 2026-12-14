@@ -14,8 +14,8 @@ use object::{Object, ObjectSymbol};
 use std::process::Command;
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -27,8 +27,8 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 /// Expected: ELF contains exactly three STT_TEXT symbols named "a", "b", "c".
 #[test]
 fn three_function_symbols_emitted_with_real_names() {
-    let tmp_src = std::env::temp_dir().join("Three.pdx");
-    let tmp_obj = std::env::temp_dir().join("three_fn_test.o");
+    let tmp_src = tempfile::tempdir().unwrap().keep().join("Three.pdx");
+    let tmp_obj = tempfile::tempdir().unwrap().keep().join("three_fn_test.o");
     let _ = std::fs::remove_file(&tmp_src);
     let _ = std::fs::remove_file(&tmp_obj);
 
@@ -98,8 +98,8 @@ fn three_function_symbols_emitted_with_real_names() {
 /// the elaborator should emit exactly one symbol with the correct name.
 #[test]
 fn single_function_symbol_has_correct_name() {
-    let tmp_src = std::env::temp_dir().join("Single.pdx");
-    let tmp_obj = std::env::temp_dir().join("single_fn_test.o");
+    let tmp_src = tempfile::tempdir().unwrap().keep().join("Single.pdx");
+    let tmp_obj = tempfile::tempdir().unwrap().keep().join("single_fn_test.o");
     let _ = std::fs::remove_file(&tmp_src);
     let _ = std::fs::remove_file(&tmp_obj);
 

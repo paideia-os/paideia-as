@@ -21,8 +21,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -51,7 +51,7 @@ fn extract_symbol_bytes(file: &object::File<'_>, symbol_name: &str) -> Option<Ve
 
 fn build_and_assert(fixture_name: &str, symbol_name: &str, expected_bytes: &[u8]) {
     let input = build_emit_data(fixture_name);
-    let tmp = std::env::temp_dir().join(format!("paideia_as_{}_emit.o", fixture_name));
+    let tmp = tempfile::tempdir().unwrap().keep().join(format!("paideia_as_{}_emit.o", fixture_name));
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -138,7 +138,7 @@ fn indirect_call_zero_arg() {
 #[test]
 fn direct_call_two_funcs_reloc_targets_second() {
     let input = build_emit_data("direct_call_two_funcs.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_direct_call_two_funcs_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_direct_call_two_funcs_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

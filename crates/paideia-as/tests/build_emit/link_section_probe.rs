@@ -10,13 +10,7 @@ use std::fs;
 
 /// Helper: run cargo with the paideia-as command
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    std::process::Command::new("cargo")
-        .arg("run")
-        .arg("--release")
-        .arg("--quiet")
-        .arg("-p")
-        .arg("paideia-as")
-        .arg("--")
+    std::process::Command::new(env!("CARGO_BIN_EXE_paideia-as"))
         .args(args)
         .output()
         .expect("failed to run cargo")

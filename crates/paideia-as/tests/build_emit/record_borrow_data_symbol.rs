@@ -19,8 +19,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -28,7 +28,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 #[test]
 fn record_cons_borrow_data_symbol_compiles() {
     let input = build_emit_data("str_hello_const.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_record_borrow_data_test.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_record_borrow_data_test.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -52,7 +52,7 @@ fn record_cons_borrow_data_symbol_compiles() {
 #[test]
 fn record_cons_borrow_data_symbol_emits_rodata_reloc() {
     let input = build_emit_data("str_hello_const.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_record_borrow_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_record_borrow_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

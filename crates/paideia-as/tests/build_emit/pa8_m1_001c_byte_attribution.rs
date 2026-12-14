@@ -39,10 +39,8 @@ fn pa8_m1_001c_entry_lambda_app_scratch_saves_within_symbol_range() {
 
     // Build the fixture
     let output_path = temp_dir.join("two_let_with_ms_call_saves_rcx.o");
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("--")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("build")
         .arg(fixture_path.to_str().unwrap())
         .arg("--emit")

@@ -39,12 +39,8 @@ fn abi_pdx_parses_cleanly() {
     // Invoke `cargo run -p paideia-as -- check <path>`.
     // The check subcommand type-checks without emitting object files.
     // Zero exit status + empty stderr indicates successful parse and elaboration.
-    let mut cmd = std::process::Command::new(env!("CARGO"));
-    cmd.arg("run")
-        .arg("--quiet")
-        .arg("-p")
-        .arg("paideia-as")
-        .arg("--")
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd
         .arg("check")
         .arg("-q")
         .arg(&abi_pdx_path);

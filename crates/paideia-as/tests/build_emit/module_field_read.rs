@@ -29,8 +29,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -70,7 +70,7 @@ fn module_field_read_tail_emits_rip_rel_load_rax() {
     // Expected byte sequence: 48 8b 05 (mov rax, [rip+...]) with REX.W prefix + opcode + ModR/M
     // This verifies emit_module_field_read correctly emits RIP-relative load with u64 width.
     let input = build_emit_data("module_field_read_tail.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_tail_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_tail_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -129,7 +129,7 @@ fn module_field_read_tail_has_reloc_to_current_tcb() {
     // This verifies that the relocation record is correctly generated for the RIP-relative reference
     // to the external module symbol.
     let input = build_emit_data("module_field_read_tail.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_tail_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_tail_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -213,7 +213,7 @@ fn module_field_read_let_rhs_emits_load_into_rcx_and_return() {
     // Expected byte sequences: 48 8b 0d (mov rcx, [rip+...]) for the RIP-relative load,
     // then 48 89 c8 c3 (mov rax, rcx; ret) to return the value.
     let input = build_emit_data("module_field_read_let_rhs.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_let_rhs_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_let_rhs_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -271,7 +271,7 @@ fn module_field_read_let_rhs_has_reloc_to_current_tcb() {
     // Issue #1184 AC3: .rela.text contains PC32 relocation against symbol '_current_tcb'
     // This verifies that the relocation record is correctly generated for the RIP-relative reference.
     let input = build_emit_data("module_field_read_let_rhs.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_let_rhs_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_let_rhs_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -359,7 +359,7 @@ fn module_field_read_no_braces_emits_rip_rel_load_rax() {
     // This verifies that visit_lambda's restructured FieldAccess arm correctly routes
     // no-braces module field reads to emit_module_field_read.
     let input = build_emit_data("module_field_read_no_braces.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_no_braces_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_no_braces_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -400,7 +400,7 @@ fn module_field_read_no_braces_has_reloc_to_current_tcb() {
     // This verifies that the no-braces lambda correctly generates a relocation record
     // for the RIP-relative reference to the external module symbol.
     let input = build_emit_data("module_field_read_no_braces.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_module_field_read_no_braces_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_module_field_read_no_braces_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -460,7 +460,7 @@ fn module_field_read_no_braces_has_reloc_to_current_tcb() {
 #[test]
 fn module_field_write_then_read_tail_emits_write_then_load_and_ret() {
     let input = build_emit_data("module_field_write_then_read_tail.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_1187_write_then_read.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_1187_write_then_read.o");
     let _ = std::fs::remove_file(&tmp);
     let out = cargo_run(&[
         "build", input.to_str().unwrap(), "--emit", "elf64",

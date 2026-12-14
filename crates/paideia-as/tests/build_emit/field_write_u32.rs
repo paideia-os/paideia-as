@@ -23,8 +23,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -60,7 +60,7 @@ fn field_write_u32_emits_correct_bytes() {
     // Expected byte sequence: B8 (mov eax, imm32) followed by 89 05 (mov [rip+...], eax) followed by C3 (ret)
     // This verifies emit_mem_write_via_rip_sym correctly lowers FieldAccess store to RIP-relative write.
     let input = build_emit_data("field_write_u32.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_field_write_u32_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_field_write_u32_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[
@@ -140,7 +140,7 @@ fn field_write_u32_has_reloc() {
     // pa-r17-006-b AC3: .rela.text contains PC32 relocation against symbol 'r'
     // This verifies that the relocation record is correctly generated for the RIP-relative reference.
     let input = build_emit_data("field_write_u32.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_field_write_u32_reloc.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_field_write_u32_reloc.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

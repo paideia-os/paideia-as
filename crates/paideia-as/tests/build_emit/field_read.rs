@@ -32,8 +32,8 @@ fn build_emit_data(name: &str) -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -44,7 +44,7 @@ fn field_access_cap_set_rights_emits_mov_qword_rdi_plus_16_rsi() {
     // 4-byte SIB-less displacement store `48 89 77 10`
     // (mov [rdi + 16], rsi) as the sole instruction of `fn_set_rights`.
     let input = build_emit_data("cap_set_rights.pdx");
-    let tmp = std::env::temp_dir().join("paideia_as_cap_set_rights_emit.o");
+    let tmp = tempfile::tempdir().unwrap().keep().join("paideia_as_cap_set_rights_emit.o");
     let _ = std::fs::remove_file(&tmp);
 
     let out = cargo_run(&[

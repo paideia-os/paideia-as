@@ -14,8 +14,8 @@ fn examples_dir() -> PathBuf {
 }
 
 fn cargo_run(args: &[&str]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.arg("run").arg("--quiet").arg("--").args(args);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
+    cmd.args(args);
     cmd.env("NO_COLOR", "1");
     cmd.output().expect("failed to run cargo")
 }
@@ -23,7 +23,7 @@ fn cargo_run(args: &[&str]) -> std::process::Output {
 /// Asserts that `paideia-as build --emit elf64 <input> -o <output>` exits 0.
 fn build_example_succeeds(example: &str) {
     let input = examples_dir().join(example);
-    let output = std::env::temp_dir().join(format!("{}.o", example));
+    let output = tempfile::tempdir().unwrap().keep().join(format!("{}.o", example));
 
     let out = cargo_run(&[
         "build",
