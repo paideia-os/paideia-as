@@ -131,11 +131,11 @@ pub struct BuildOptions {
     pub optimize: u32,
     /// `--encoder-warn`.
     pub encoder_warn: bool,
-    /// `--strict-binding` (ELF64 only).
+    /// Private data LOCAL, `pub` GLOBAL (ELF64 only); false is `--weak-binding`.
     pub strict_binding: bool,
 }
 
-/// Run `paideia-as build <input> [--emit <format>] [-o <output>] [-O <level>] [--encoder-warn] [--strict-binding] [--sarif <PATH>]`.
+/// Run `paideia-as build <input> [--emit <format>] [-o <output>] [-O <level>] [--encoder-warn] [--weak-binding] [--sarif <PATH>]`.
 pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Option<Target>, opts: BuildOptions, sarif: Option<&Path>) -> ExitCode {
     let BuildOptions { optimize, encoder_warn, .. } = opts;
     let format = match (target, emit) {

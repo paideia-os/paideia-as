@@ -56,10 +56,11 @@ fn main() -> ExitCode {
             target,
             optimize,
             encoder_warn,
-            strict_binding,
+            strict_binding: _,
+            weak_binding,
             sarif,
         } => {
-            let opts = cmd_build::BuildOptions { optimize, encoder_warn, strict_binding };
+            let opts = cmd_build::BuildOptions { optimize, encoder_warn, strict_binding: !weak_binding };
             cmd_build::run(&input, output.as_deref(), emit.as_deref(), target, opts, sarif.as_deref())
         }
         Cmd::Check { input, dump_ir, sarif, quiet } => cmd_check::run(&input, dump_ir, sarif.as_deref(), quiet),

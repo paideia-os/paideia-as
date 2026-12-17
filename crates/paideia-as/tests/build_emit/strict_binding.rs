@@ -1,4 +1,5 @@
-//! `--strict-binding` (#1621): private data binds LOCAL, `pub` data GLOBAL; default stays WEAK.
+//! Strict binding (#1621, default since v0.43.0): private data binds LOCAL, `pub` data GLOBAL;
+//! `--weak-binding` restores all-WEAK data.
 
 use object::elf;
 use object::read::elf::{FileHeader, SectionHeader, Sym};
@@ -41,8 +42,8 @@ fn compile(dir: &Path, module: &str, src: &str, strict: bool) -> PathBuf {
     let obj = dir.join(format!("{module}.{}.o", if strict { "strict" } else { "weak" }));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_paideia-as"));
     cmd.arg("build").arg(&pdx).args(["--emit", "elf64", "-o"]).arg(&obj).env("NO_COLOR", "1");
-    if strict {
-        cmd.arg("--strict-binding");
+    if !strict {
+        cmd.arg("--weak-binding");
     }
     let out = cmd.output().expect("run paideia-as");
     assert!(out.status.success(), "build failed: {}", String::from_utf8_lossy(&out.stderr));
@@ -97,7 +98,7 @@ fn bind_of(t: &Symtab, name: &str) -> u8 {
 }
 
 #[test]
-fn default_binds_all_data_weak() {
+fn weak_binding_binds_all_data_weak() {
     let dir = TempDir::new().unwrap();
     let t = read_symtab(&compile(dir.path(), "StrictBind", MIXED, false));
     for data in ["K_PRIV", "K_PUB", "cell_priv", "cell_pub"] {
@@ -191,7 +192,19 @@ fn strict_private_cells_link_to_distinct_addresses() {
 }
 
 #[test]
-fn default_private_cells_merge_at_link() {
+fn weak_private_cells_merge_at_link() {
     let Some((a, b)) = linked_cell_targets(false) else { return };
-    assert_eq!(a, b, "WEAK definitions merge (the behaviour --strict-binding removes)");
+    assert_eq!(a, b, "WEAK definitions merge (the behaviour strict binding removes)");
+}
+
+#[test]
+fn strict_binding_flag_is_accepted_and_matches_default() {
+    let dir = TempDir::new().unwrap();
+    let default = std::fs::read(compile(dir.path(), "StrictBind", MIXED, true)).unwrap();
+    let flagged = dir.path().join("StrictBind.flagged.o");
+    let out = Command::new(env!("CARGO_BIN_EXE_paideia-as"))
+        .arg("build").arg(dir.path().join("StrictBind.pdx")).args(["--emit", "elf64", "-o"]).arg(&flagged)
+        .arg("--strict-binding").env("NO_COLOR", "1").output().unwrap();
+    assert!(out.status.success(), "build failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read(&flagged).unwrap(), default);
 }

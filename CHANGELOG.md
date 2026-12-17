@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.43.0 — 2026-12-17 — strict binding by default
+
+  * `build` binds private data `let`s STB_LOCAL and `pub` ones STB_GLOBAL by default (#1621). `--weak-binding` restores all-WEAK data; `--strict-binding` is still accepted and changes nothing.
+
 ## v0.42.0 — 2026-12-14 — strict symbol binding
 
   * `build --strict-binding` (ELF64): private data `let`s bind STB_LOCAL and `pub` ones STB_GLOBAL instead of STB_WEAK (#1621); default output unchanged.
