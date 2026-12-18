@@ -703,4 +703,40 @@ mod tests {
             outer_doc_blocks
         );
     }
+
+    /// Three nodes: root over the whole source, then siblings `a` and `b`.
+    fn two_item_arena(src: &str, a: (u32, u32), b: (u32, u32)) -> (AstArena, NodeId, NodeId, NodeId) {
+        let mut arena = AstArena::new();
+        let root = arena.alloc(NodeKind::Placeholder, Span::new(file_id(), 0, src.len() as u32));
+        let na = arena.alloc(NodeKind::Placeholder, Span::new(file_id(), a.0, a.1 - a.0));
+        let nb = arena.alloc(NodeKind::Placeholder, Span::new(file_id(), b.0, b.1 - b.0));
+        (arena, root, na, nb)
+    }
+
+    fn outer_docs(map: &TriviaAttachmentMap, id: NodeId) -> Vec<Vec<String>> {
+        map.get(id)
+            .map(|a| a.doc_blocks.iter().filter(|b| !b.is_inner).map(|b| b.lines.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn adjacent_doc_belongs_to_second_item_only() {
+        let src = "let a = 1\n/// doc b\nlet b = 2";
+        let (arena, root, a, b) = two_item_arena(src, (0, 9), (20, 29));
+        let map = run_fmt9(src, &arena, root);
+        assert_eq!(outer_docs(&map, b), vec![vec!["/// doc b".to_string()]]);
+        assert!(outer_docs(&map, a).is_empty());
+        assert!(outer_docs(&map, root).is_empty());
+    }
+
+    #[test]
+    fn blank_line_doc_before_second_item_detaches_from_it() {
+        let src = "let a = 1\n/// doc\n\nlet b = 2";
+        let (arena, root, a, b) = two_item_arena(src, (0, 9), (19, 28));
+        let map = run_fmt9(src, &arena, root);
+        assert!(outer_docs(&map, b).is_empty());
+        assert!(outer_docs(&map, a).is_empty());
+        let rehomed = &map.get(root).expect("root receives the detached doc").doc_blocks;
+        assert!(rehomed.iter().any(|d| d.is_inner && d.lines == ["/// doc"]));
+    }
 }
