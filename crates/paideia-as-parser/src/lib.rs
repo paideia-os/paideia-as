@@ -37,7 +37,10 @@ mod quote;
 mod timeline;
 
 pub use cursor::TokenCursor;
-pub use endian_attr::{Endianness, parse_endian_attr};
+pub use endian_attr::{
+    Endianness, P_ENDIAN_BYTE_ORDER, P_ENDIAN_MALFORMED, P_ENDIAN_NOT_INTEGRAL, P_FIELD_ATTR_UNKNOWN,
+    parse_endian_attr,
+};
 pub use functor::{FunctorDecl, SessionBinding, parse_functor};
 pub use gpu_context::{GpuContextBlock, parse_gpu_context};
 pub use packed_struct::parse_packed_struct;

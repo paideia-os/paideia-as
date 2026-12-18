@@ -2,7 +2,7 @@
 //!
 //! Validates that the parser correctly handles the bits inner attribute
 //! in module and structure scopes, and emits the correct diagnostics for
-//! invalid values (B0010 for 16-bit, P0301 for other invalid values).
+//! invalid values (B0010 for 16-bit, P0240 for other invalid values).
 
 use paideia_as_ast::{AttrValue, ItemAttribute, ItemData, NodeKind};
 use paideia_as_diagnostics::{Diagnostic, DiagnosticSink, Severity, VecSink};
@@ -223,7 +223,7 @@ fn bits_64_is_noop() {
 }
 
 #[test]
-fn bits_99_emits_p0301() {
+fn bits_99_emits_p0240() {
     // Test: bits=99 emits P0240 error (invalid bits value)
     let source = "#![bits = 99]";
     let (_arena, result, diags) = parse_and_check(source);

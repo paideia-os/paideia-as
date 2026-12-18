@@ -208,8 +208,8 @@ pub fn build_struct_registry(
                                     field_type_node_ids.push(*field_type_id);
                                     // Function-pointer fields are encoded as 8-byte pointers
                                     field_descriptors.push((field_name, 0x08));
-                                    // `@endian` on a fn-ptr field is a
-                                    // parser-P0301 case (non-scalar); the
+                                    // `@endian` on a fn-ptr field is
+                                    // rejected by the parser (non-scalar); the
                                     // attribute never lands here in
                                     // practice — carry None to keep vector
                                     // alignment defensively.

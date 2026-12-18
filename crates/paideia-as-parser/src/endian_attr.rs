@@ -8,18 +8,10 @@
 //!
 //! The attribute is only meaningful on integral scalar field types
 //! (`u8` / `u16` / `u32` / `u64` / `usize` / `i8` / `i16` / `i32` /
-//! `i64` / `isize`) — the elaborator will insert a byte-swap on load /
+//! `i64` / `isize`) — the elaborator inserts a byte-swap on load /
 //! store for `Be` on little-endian hosts. This module rejects non-scalar
-//! field types (records, enums, tuples, arrays, pointers, refs) with a
-//! `P0301`-range diagnostic; the byte-swap insertion itself is deferred
-//! to a later elaborator milestone.
-//!
-//! Diagnostic codes (P-category, free block above the `@atomic` P0286-P0289
-//! range from paideia-as#1296):
-//! - `P0301` — `@endian` applied to a non-integral scalar type.
-//! - `P0302` — unknown field-position attribute (not `endian`).
-//! - `P0303` — malformed `@endian(...)` syntax (missing `(` or `)`).
-//! - `P0304` — `@endian` argument is not one of `be` or `le`.
+//! field types (records, enums, tuples, arrays, pointers, refs) with
+//! [`P_ENDIAN_NOT_INTEGRAL`].
 //!
 //! Composes with `@packed_struct` (paideia-as#1373, wave-0 batch-2 issue
 //! b2-06) — the packed-struct attribute lives at struct scope, so an
@@ -35,6 +27,20 @@ use paideia_as_lexer::TokenKind;
 
 use crate::parser::{ParseError, Parser};
 
+// Category::P numbers. P0300 and up is Category::M's range, so field attributes use P0120–P0129.
+/// `@endian` on a field type that is not an integral scalar.
+pub const P_ENDIAN_NOT_INTEGRAL: u16 = 121;
+/// Field-position attribute other than `@endian`.
+pub const P_FIELD_ATTR_UNKNOWN: u16 = 122;
+/// Malformed `@endian(...)`: missing `(` or `)`.
+pub const P_ENDIAN_MALFORMED: u16 = 123;
+/// `@endian` argument other than `be` or `le`.
+pub const P_ENDIAN_BYTE_ORDER: u16 = 124;
+
+fn p_code(number: u16) -> DiagnosticCode {
+    DiagnosticCode::new(Category::P, Severity::Error, number).expect("code inside the P range")
+}
+
 /// Parse an optional `@endian(be|le)` field-attribute prefix.
 ///
 /// Called immediately before a struct-body field's name. Returns
@@ -45,7 +51,7 @@ use crate::parser::{ParseError, Parser};
 /// field boundary (`,`, `}`) via
 /// [`Parser::recover_to_one_of`](crate::parser::Parser::recover_to_one_of).
 ///
-/// The type-shape rejection (`P0301`, non-integral scalar) is delegated
+/// The type-shape rejection ([`P_ENDIAN_NOT_INTEGRAL`]) is delegated
 /// to the caller — after both the attribute AND the field type have been
 /// parsed, call [`validate_endian_field_type`] with the resolved type
 /// node. This split keeps the attribute parser one-shot and lets the
@@ -66,9 +72,7 @@ pub fn parse_endian_attr(
     let name_span = name_tok.span;
     let name_text = parser.source_text_for_span(name_span).to_string();
     if name_text != "endian" {
-        let code = DiagnosticCode::new(Category::P, Severity::Error, 302)
-            .expect("valid P0302 code");
-        let diag = Diagnostic::error(code)
+        let diag = Diagnostic::error(p_code(P_FIELD_ATTR_UNKNOWN))
             .message(format!(
                 "unknown field-position attribute '@{}' on struct field (only '@endian(be|le)' is recognised)",
                 name_text
@@ -82,9 +86,7 @@ pub fn parse_endian_attr(
     // Expect `(`.
     if !parser.eat(TokenKind::LParen) {
         let span = parser.peek().map(|t| t.span).unwrap_or(at_span);
-        let code = DiagnosticCode::new(Category::P, Severity::Error, 303)
-            .expect("valid P0303 code");
-        let diag = Diagnostic::error(code)
+        let diag = Diagnostic::error(p_code(P_ENDIAN_MALFORMED))
             .message("malformed @endian(be|le) syntax: expected '(' after 'endian'")
             .with_span(span)
             .finish();
@@ -100,9 +102,7 @@ pub fn parse_endian_attr(
         "be" => Endianness::Be,
         "le" => Endianness::Le,
         other => {
-            let code = DiagnosticCode::new(Category::P, Severity::Error, 304)
-                .expect("valid P0304 code");
-            let diag = Diagnostic::error(code)
+            let diag = Diagnostic::error(p_code(P_ENDIAN_BYTE_ORDER))
                 .message(format!(
                     "unknown byte-order '{}' in @endian(...) (expected one of: be, le)",
                     other
@@ -117,9 +117,7 @@ pub fn parse_endian_attr(
     // Expect `)`.
     if !parser.eat(TokenKind::RParen) {
         let span = parser.peek().map(|t| t.span).unwrap_or(arg_span);
-        let code = DiagnosticCode::new(Category::P, Severity::Error, 303)
-            .expect("valid P0303 code");
-        let diag = Diagnostic::error(code)
+        let diag = Diagnostic::error(p_code(P_ENDIAN_MALFORMED))
             .message("malformed @endian(be|le) syntax: expected ')' after byte-order name")
             .with_span(span)
             .finish();
@@ -131,7 +129,7 @@ pub fn parse_endian_attr(
 }
 
 /// After parsing an `@endian(...)`-attributed field's type node, validate
-/// that the type is an integral scalar. On rejection, emit `P0301`
+/// that the type is an integral scalar. On rejection, emit [`P_ENDIAN_NOT_INTEGRAL`]
 /// anchored on the type span through `emit`.
 ///
 /// Returns `true` when the type is acceptable and the caller should
@@ -181,9 +179,7 @@ pub fn validate_endian_field_type(
             if is_integral_scalar_name(name_text) {
                 return true;
             }
-            let code = DiagnosticCode::new(Category::P, Severity::Error, 301)
-                .expect("valid P0301 code");
-            let mut b = Diagnostic::error(code).message(format!(
+            let mut b = Diagnostic::error(p_code(P_ENDIAN_NOT_INTEGRAL)).message(format!(
                 "@endian(...) requires an integral scalar field type (u8/u16/u32/u64/usize/i8/i16/i32/i64/isize); \
                  found '{}'",
                 name_text
@@ -196,9 +192,7 @@ pub fn validate_endian_field_type(
         }
         _ => {
             let kind_word = describe_type_kind(ty);
-            let code = DiagnosticCode::new(Category::P, Severity::Error, 301)
-                .expect("valid P0301 code");
-            let mut b = Diagnostic::error(code).message(format!(
+            let mut b = Diagnostic::error(p_code(P_ENDIAN_NOT_INTEGRAL)).message(format!(
                 "@endian(...) requires an integral scalar field type; found {}",
                 kind_word
             ));
@@ -332,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_attribute_name_emits_p0302() {
+    fn unknown_attribute_name_is_rejected() {
         // `@packed(be)` — `packed` is not a per-field attribute.
         let source = "@packed(be)";
         let (r, diags) = run(
@@ -349,11 +343,11 @@ mod tests {
         assert!(r.is_err());
         assert!(diags
             .iter()
-            .any(|d| d.code().category().letter() == 'P' && d.code().number() == 302));
+            .any(|d| d.code() == p_code(P_FIELD_ATTR_UNKNOWN)));
     }
 
     #[test]
-    fn missing_lparen_emits_p0303() {
+    fn missing_lparen_is_malformed() {
         // `@endian be)`
         let source = "@endian be)";
         let (r, diags) = run(
@@ -369,11 +363,11 @@ mod tests {
         assert!(r.is_err());
         assert!(diags
             .iter()
-            .any(|d| d.code().category().letter() == 'P' && d.code().number() == 303));
+            .any(|d| d.code() == p_code(P_ENDIAN_MALFORMED)));
     }
 
     #[test]
-    fn unknown_byte_order_emits_p0304() {
+    fn unknown_byte_order_is_rejected() {
         // `@endian(mid)` — not `be` or `le`.
         let source = "@endian(mid)";
         let (r, diags) = run(
@@ -390,11 +384,11 @@ mod tests {
         assert!(r.is_err());
         assert!(diags
             .iter()
-            .any(|d| d.code().category().letter() == 'P' && d.code().number() == 304));
+            .any(|d| d.code() == p_code(P_ENDIAN_BYTE_ORDER)));
     }
 
     #[test]
-    fn missing_rparen_emits_p0303() {
+    fn missing_rparen_is_malformed() {
         // `@endian(be` — no closing paren.
         let source = "@endian(be";
         let (r, diags) = run(
@@ -410,6 +404,6 @@ mod tests {
         assert!(r.is_err());
         assert!(diags
             .iter()
-            .any(|d| d.code().category().letter() == 'P' && d.code().number() == 303));
+            .any(|d| d.code() == p_code(P_ENDIAN_MALFORMED)));
     }
 }

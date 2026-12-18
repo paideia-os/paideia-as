@@ -47,8 +47,7 @@
 //! # Diagnostics
 //!
 //! All three codes live in the P0292-P0295 free block above the
-//! `@abi` P0290-P0291 range, and are reserved for `@packed_struct`
-//! (b2-05 `@endian` uses its own P0301-P0304 block).
+//! `@abi` P0290-P0291 range, and are reserved for `@packed_struct`.
 //!
 //! - **P0292** — malformed `@packed_struct(align=N)` syntax: the
 //!   attribute name is not `packed_struct`, or the argument list is
@@ -137,7 +136,7 @@ pub fn parse_packed_struct(parser: &mut Parser<'_, '_, '_>) -> Result<NodeId, Pa
     }
 
     // Delegate the body parse to the regular struct-decl parser so all
-    // existing field diagnostics (P0277 malformed field, P0301 `@endian`
+    // existing field diagnostics (P0277 malformed field, `@endian`
     // on non-scalar, …) still apply inside the body. That parser also
     // runs `parse_attributes` first, but no `#[...]` sits between
     // `@packed_struct(...)` and `struct` in this grammar, so that inner

@@ -1379,6 +1379,16 @@ mod tests {
     /// Like [`fmt_expr`] but with caller-chosen [`FormatOptions`] so FMT-10
     /// alignment flags can be toggled per test.
     fn fmt_expr_opts(src: &str, opts: &FormatOptions) -> String {
+        fmt_rewritten_expr(src, opts, |_, id| id)
+    }
+
+    /// Parse `src`, let `rewrite` swap in the node to format, and render it.
+    /// Reaches AST shapes the parser rejects (empty blocks are P0157/P0156).
+    fn fmt_rewritten_expr(
+        src: &str,
+        opts: &FormatOptions,
+        rewrite: impl FnOnce(&mut AstArena, NodeId) -> NodeId,
+    ) -> String {
         let source = SourceText::from_bytes(file_id(), src.as_bytes())
             .expect("test source must be valid UTF-8");
         let mut lex_sink = VecSink::new();
@@ -1400,6 +1410,7 @@ mod tests {
             );
             p.parse_expr().expect("test expression must parse")
         };
+        let expr_id = rewrite(&mut arena, expr_id);
         let tmap: TriviaAttachmentMap = attach_trivia(&stream, &arena, expr_id);
         let ctx = FormatContext::new(&source, &stream, &arena, &tmap, opts);
         let kind = arena.get(expr_id).unwrap().kind;
@@ -1697,7 +1708,11 @@ mod tests {
 
     #[test]
     fn block_empty_is_two_braces() {
-        assert_eq!(fmt_expr("{}"), "{}");
+        let got = fmt_rewritten_expr("{ 0 }", &FormatOptions::default(), |arena, id| {
+            let span = arena.get(id).unwrap().span;
+            arena.alloc_expr(NodeKind::ExprBlock, span, ExprData::Block { stmts: vec![], tail: None })
+        });
+        assert_eq!(got, "{}");
     }
 
     #[test]
@@ -1823,19 +1838,26 @@ mod tests {
 
     #[test]
     fn unsafe_option_c_demotes_block_when_single_line_body_would_overflow() {
-        // Simulate OPTION C demote: empty block body `{}` is
-        // single-line (measure returns Some(2)). With a very tight
-        // `max_width`, the padded first-line budget BLOCK_INDENT_EST +
-        // "block:" + full_pad + " " + body_width (= 10+6+9+1+2 = 28)
-        // exceeds `max_width = 20` and demote fires.
+        // Only an empty body renders single-line (`{}`); with `max_width = 20`
+        // the padded `block:` line overflows and demote fires.
         let opts = FormatOptions {
             max_width: 20,
             align_unsafe_fields: true,
             ..FormatOptions::default()
         };
-        let got = fmt_expr_opts(
-            "unsafe {\n  effects: { },\n  capabilities: { },\n  justification: \"j\",\n  block: {}\n}",
+        let got = fmt_rewritten_expr(
+            "unsafe {\n  effects: { },\n  capabilities: { },\n  justification: \"j\",\n  block: { mov rax, rdi }\n}",
             &opts,
+            |arena, id| {
+                let span = arena.get(id).unwrap().span;
+                let Some(ExprData::Unsafe { effects, capabilities, justification, .. }) =
+                    arena.expr_data(id).cloned()
+                else {
+                    panic!("expected an unsafe expression");
+                };
+                let data = ExprData::Unsafe { effects, capabilities, justification, block: vec![] };
+                arena.alloc_expr(NodeKind::ExprUnsafe, span, data)
+            },
         );
         let block_line = got.lines().find(|l| l.contains("block:")).unwrap();
         // Demote → single space (col = idx("block:") + 7).

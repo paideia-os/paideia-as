@@ -1,0 +1,7 @@
+---
+source: crates/paideia-as-parser/tests/endian_attr_snapshots.rs
+expression: snapshot
+---
+field0.attrs = Some([Endian(Be)])
+field1.attrs = None
+field2.attrs = Some([Endian(Le)])

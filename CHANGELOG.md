@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.43.1 — 2026-12-18 — workspace tests green
+
+  * `@endian` field diagnostics are now P0121–P0124 and timeline ones P0180–P0183 (#1622). Their old numbers (P0300–P0304) lie in Category M's range, so a malformed `@endian(...)` panicked instead of reporting. Catalog entries added.
+  * Lexer: a `//` comment ends before a CRLF's `\r`, so the `\r\n` is one Newline trivium; paideia-fmt no longer keeps `\r` in comment text.
+  * paideia-fmt: a doc run inside its owner's span no longer panics while measuring the gap.
+  * Tests: insta baselines for timeline/endian reviewed and committed; fmt fixtures fixed (wrong spans, `{}` the parser rejects). `cargo test --workspace` passes. paideia-os output byte-identical.
+
 ## v0.43.0 — 2026-12-17 — strict binding by default
 
   * `build` binds private data `let`s STB_LOCAL and `pub` ones STB_GLOBAL by default (#1621). `--weak-binding` restores all-WEAK data; `--strict-binding` is still accepted and changes nothing.

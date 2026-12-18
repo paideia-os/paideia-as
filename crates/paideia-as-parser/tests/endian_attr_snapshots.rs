@@ -3,10 +3,8 @@
 //! Snapshot + diagnostic coverage for the per-field `@endian(...)` parser:
 //! - `Ok` cases: `@endian(be)` / `@endian(le)` on integral scalar fields
 //!   record on `AstArena::struct_field_attrs` under the field-name id.
-//! - `P0301`: the attribute rejects non-integral field types (record,
-//!   array, tuple, pointer, `bool`, `f64`).
-//! - `P0302`: unknown attribute names in field-prefix position.
-//! - `P0303` / `P0304`: malformed `@endian(...)` syntax.
+//! - Rejections: non-integral field types (array, `bool`, `f64`),
+//!   unknown field attributes, and malformed `@endian(...)` syntax.
 //!
 //! Follows the parse-and-check test shape used by
 //! `align_attr_errors.rs` and its siblings — a single end-to-end pass
@@ -16,7 +14,9 @@
 use paideia_as_ast::{AstArena, FieldAttr, Endianness, ItemData, NodeId};
 use paideia_as_diagnostics::{DiagnosticSink, VecSink};
 use paideia_as_lexer::{Lexer, SourceText};
-use paideia_as_parser::Parser;
+use paideia_as_parser::{
+    P_ENDIAN_BYTE_ORDER, P_ENDIAN_MALFORMED, P_ENDIAN_NOT_INTEGRAL, P_FIELD_ATTR_UNKNOWN, Parser,
+};
 use std::path::PathBuf;
 
 /// End-to-end parse: lex `source`, run the parser, hand back the arena
@@ -113,8 +113,7 @@ struct Header {
 ";
     let (arena, result, diags) = parse_and_check(source);
     assert!(result.is_ok(), "parse should succeed; diags: {:?}", diags);
-    // No P0301-range diagnostics on a well-formed u32 field.
-    for n in 301u16..=304 {
+    for n in [P_ENDIAN_NOT_INTEGRAL, P_FIELD_ATTR_UNKNOWN, P_ENDIAN_MALFORMED, P_ENDIAN_BYTE_ORDER] {
         assert_no_p_code(&diags, n);
     }
 
@@ -155,7 +154,7 @@ struct Wire {
 }
 
 #[test]
-fn endian_on_array_field_emits_p0301() {
+fn endian_on_array_field_is_rejected() {
     // Arrays are not integral scalars.
     let source = "\
 struct Bad {
@@ -163,7 +162,7 @@ struct Bad {
 }
 ";
     let (arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 301);
+    assert_has_p_code(&diags, P_ENDIAN_NOT_INTEGRAL);
     // Rejection MUST NOT record the attribute on the side-table — the
     // elaborator would then see a byte-swap request on a non-scalar type.
     let fields = field_ids_of_first_struct(&arena);
@@ -175,18 +174,18 @@ struct Bad {
 }
 
 #[test]
-fn endian_on_bool_field_emits_p0301() {
+fn endian_on_bool_field_is_rejected() {
     let source = "\
 struct Bad {
     @endian(be) flag: bool,
 }
 ";
     let (_arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 301);
+    assert_has_p_code(&diags, P_ENDIAN_NOT_INTEGRAL);
 }
 
 #[test]
-fn endian_on_f64_field_emits_p0301() {
+fn endian_on_f64_field_is_rejected() {
     // Floating-point is a scalar but not integral — reject.
     let source = "\
 struct Bad {
@@ -194,11 +193,11 @@ struct Bad {
 }
 ";
     let (_arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 301);
+    assert_has_p_code(&diags, P_ENDIAN_NOT_INTEGRAL);
 }
 
 #[test]
-fn unknown_field_attr_name_emits_p0302() {
+fn unknown_field_attr_name_is_rejected() {
     // `@foo(be)` is not a recognised per-field attribute.
     let source = "\
 struct Bad {
@@ -206,11 +205,11 @@ struct Bad {
 }
 ";
     let (_arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 302);
+    assert_has_p_code(&diags, P_FIELD_ATTR_UNKNOWN);
 }
 
 #[test]
-fn malformed_endian_missing_paren_emits_p0303() {
+fn malformed_endian_missing_paren_is_rejected() {
     // `@endian be` — no `(`.
     let source = "\
 struct Bad {
@@ -218,11 +217,11 @@ struct Bad {
 }
 ";
     let (_arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 303);
+    assert_has_p_code(&diags, P_ENDIAN_MALFORMED);
 }
 
 #[test]
-fn endian_unknown_byte_order_emits_p0304() {
+fn endian_unknown_byte_order_is_rejected() {
     // `@endian(mid)` — not `be` or `le`.
     let source = "\
 struct Bad {
@@ -230,7 +229,7 @@ struct Bad {
 }
 ";
     let (_arena, _result, diags) = parse_and_check(source);
-    assert_has_p_code(&diags, 304);
+    assert_has_p_code(&diags, P_ENDIAN_BYTE_ORDER);
 }
 
 #[test]

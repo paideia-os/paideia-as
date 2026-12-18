@@ -41,10 +41,10 @@ impl<'tok, 'ast, 'snk> Parser<'tok, 'ast, 'snk> {
         // per-field attribute may precede each field name. It is parser-
         // accepted here and stashed on the AST's `struct_field_attrs`
         // side-table (keyed by the field-name NodeId); the elaborator
-        // consumes it in a later milestone to insert byte-swaps on load
-        // and store. Only integral-scalar field types are accepted;
+        // consumes it to insert byte-swaps on load and store.
+        // Only integral-scalar field types are accepted;
         // richer types (records, enums, tuples, arrays, pointers, refs)
-        // are rejected with P0301.
+        // are rejected with `P_ENDIAN_NOT_INTEGRAL`.
         loop {
             // Check for closing brace
             if self.at(TokenKind::RBrace) {

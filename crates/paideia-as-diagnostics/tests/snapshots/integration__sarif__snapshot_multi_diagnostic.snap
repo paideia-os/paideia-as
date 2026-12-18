@@ -425,6 +425,118 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "@endian(be|le) byte-swaps integral scalar fields only (u8, u16, u32, u64, usize, i8, i16, i32, i64, isize). Floats, bool, arrays, records, tuples, pointers and other types have no field-level byte order. Remove the attribute or change the field type."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0121",
+              "id": "P0121",
+              "name": "@endian on a non-integral field type",
+              "shortDescription": {
+                "text": "@endian on a non-integral field type"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "The only attribute accepted before a struct field is @endian(be|le)."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0122",
+              "id": "P0122",
+              "name": "Unknown field-position attribute",
+              "shortDescription": {
+                "text": "unknown attribute before a struct field"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "Write @endian(be) or @endian(le): the byte order goes inside parentheses directly after `endian`."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0123",
+              "id": "P0123",
+              "name": "Malformed @endian syntax",
+              "shortDescription": {
+                "text": "malformed @endian(...) syntax"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "The @endian argument must be `be` (big-endian) or `le` (little-endian), lowercase."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0124",
+              "id": "P0124",
+              "name": "Unknown @endian byte order",
+              "shortDescription": {
+                "text": "@endian argument is not be or le"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "Write @timeline_wait(handle, value) or @timeline_signal(handle, value): the primitive name follows `@` and the arguments sit inside parentheses."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0180",
+              "id": "P0180",
+              "name": "Malformed timeline primitive",
+              "shortDescription": {
+                "text": "malformed @timeline_wait / @timeline_signal"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "@timeline_wait and @timeline_signal take exactly two arguments: a capability handle and a u64 value."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0181",
+              "id": "P0181",
+              "name": "Timeline primitive takes exactly two arguments",
+              "shortDescription": {
+                "text": "timeline primitive arity is not (handle, value)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "Timeline counters are monotonic and 0 is the reset sentinel, so the value must be a u64 integer literal greater than zero. Decreasing values across calls are checked by the elaborator."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0182",
+              "id": "P0182",
+              "name": "Timeline value is not a non-zero u64 literal",
+              "shortDescription": {
+                "text": "timeline value must be a non-zero u64 literal"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "The first argument must be a bare identifier naming a timeline capability (Cap<KIND_GPU_TIMELINE>, Cap<KIND_DISPLAY_TIMELINE> or Cap<KIND_AUDIO_CLOCK>). The elaborator checks its type."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/P0183",
+              "id": "P0183",
+              "name": "Timeline handle is not a capability identifier",
+              "shortDescription": {
+                "text": "timeline handle must be an identifier"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "A functor application expression `F(M)` is syntactically incomplete: either the opening `(` is missing after the functor name, or the argument list is not closed with `)`. Check that every module argument is wrapped in matching parentheses."
               },
               "helpUri": "https://paideia-os.org/diagnostics/P0190",

@@ -1,0 +1,15 @@
+---
+source: crates/paideia-as-parser/src/timeline.rs
+expression: s
+---
+ParseSummary {
+    outcome: Err,
+    handle_text: None,
+    value: None,
+    diags: [
+        DiagLine {
+            code: "P0181",
+            message: "@timeline_wait(handle, value) needs exactly 2 arguments; expected `,` after handle",
+        },
+    ],
+}

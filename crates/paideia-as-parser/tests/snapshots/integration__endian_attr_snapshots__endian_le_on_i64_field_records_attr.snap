@@ -1,0 +1,5 @@
+---
+source: crates/paideia-as-parser/tests/endian_attr_snapshots.rs
+expression: snapshot
+---
+field0.attrs = [Endian(Le)]

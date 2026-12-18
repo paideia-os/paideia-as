@@ -63,7 +63,7 @@ pub fn scan_comment(file: FileId, content: &str, byte_offset: u32) -> CommentSca
     }
 }
 
-/// Scan `//` or `///`. Stops at first `\n` (exclusive) or EOF.
+/// Scan `//` or `///`. Stops before the line terminator (`\n` or `\r\n`) or at EOF.
 fn scan_line_comment(content: &str, byte_offset: u32) -> CommentScan {
     let start = byte_offset as usize;
     let bytes = content.as_bytes();
@@ -73,9 +73,12 @@ fn scan_line_comment(content: &str, byte_offset: u32) -> CommentScan {
     // line comment by convention), and is part of the comment.
     let is_doc = bytes.get(start + 2) == Some(&b'/') && bytes.get(start + 3) != Some(&b'/');
 
-    // Scan until newline or EOF.
+    // The `\r` of a CRLF belongs to the Newline trivia (`scan_whitespace`), not the comment.
     let mut end = start;
-    while end < bytes.len() && bytes[end] != b'\n' {
+    while end < bytes.len()
+        && bytes[end] != b'\n'
+        && !(bytes[end] == b'\r' && bytes.get(end + 1) == Some(&b'\n'))
+    {
         end += 1;
     }
 
@@ -178,6 +181,12 @@ mod tests {
         let r = scan_comment(file(), "// foo", 0);
         assert_eq!(r.kind, TriviaKind::LineComment);
         assert_eq!(r.byte_len, 6);
+    }
+
+    #[test]
+    fn line_comment_excludes_crlf_terminator() {
+        let r = scan_comment(file(), "// foo\r\nlet x", 0);
+        assert_eq!(r.byte_len, 6); // "// foo"
     }
 
     #[test]

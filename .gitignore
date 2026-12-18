@@ -48,6 +48,5 @@ test_output.txt
 tools/ddc/out/
 *.placeholder
 
-# cargo-insta pending-snapshot artifacts from pre-existing test failures
-# (endian_attr_snapshots cluster, see debt catalog follow-up notes).
+# cargo-insta pending snapshots: review, then commit as .snap.
 **/*.snap.new

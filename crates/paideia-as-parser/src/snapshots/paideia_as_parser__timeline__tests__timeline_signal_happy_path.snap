@@ -1,17 +1,16 @@
 ---
 source: crates/paideia-as-parser/src/timeline.rs
-assertion_line: 523
 expression: s
 ---
 ParseSummary {
     outcome: Ok(
-        "wait",
+        "signal",
     ),
     handle_text: Some(
-        "gpu_cap",
+        "display_cap",
     ),
     value: Some(
-        42,
+        100,
     ),
     diags: [],
 }

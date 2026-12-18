@@ -1815,6 +1815,78 @@ description = "PE/COFF section names are limited to 8 bytes. The @link_section n
 since = "0.19.0"
 deprecated = false
 
+[diagnostic.P0121]
+severity = "error"
+category = "parser"
+title = "@endian on a non-integral field type"
+brief = "@endian on a non-integral field type"
+description = "@endian(be|le) byte-swaps integral scalar fields only (u8, u16, u32, u64, usize, i8, i16, i32, i64, isize). Floats, bool, arrays, records, tuples, pointers and other types have no field-level byte order. Remove the attribute or change the field type."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0122]
+severity = "error"
+category = "parser"
+title = "Unknown field-position attribute"
+brief = "unknown attribute before a struct field"
+description = "The only attribute accepted before a struct field is @endian(be|le)."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0123]
+severity = "error"
+category = "parser"
+title = "Malformed @endian syntax"
+brief = "malformed @endian(...) syntax"
+description = "Write @endian(be) or @endian(le): the byte order goes inside parentheses directly after `endian`."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0124]
+severity = "error"
+category = "parser"
+title = "Unknown @endian byte order"
+brief = "@endian argument is not be or le"
+description = "The @endian argument must be `be` (big-endian) or `le` (little-endian), lowercase."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0180]
+severity = "error"
+category = "parser"
+title = "Malformed timeline primitive"
+brief = "malformed @timeline_wait / @timeline_signal"
+description = "Write @timeline_wait(handle, value) or @timeline_signal(handle, value): the primitive name follows `@` and the arguments sit inside parentheses."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0181]
+severity = "error"
+category = "parser"
+title = "Timeline primitive takes exactly two arguments"
+brief = "timeline primitive arity is not (handle, value)"
+description = "@timeline_wait and @timeline_signal take exactly two arguments: a capability handle and a u64 value."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0182]
+severity = "error"
+category = "parser"
+title = "Timeline value is not a non-zero u64 literal"
+brief = "timeline value must be a non-zero u64 literal"
+description = "Timeline counters are monotonic and 0 is the reset sentinel, so the value must be a u64 integer literal greater than zero. Decreasing values across calls are checked by the elaborator."
+since = "0.43.1"
+deprecated = false
+
+[diagnostic.P0183]
+severity = "error"
+category = "parser"
+title = "Timeline handle is not a capability identifier"
+brief = "timeline handle must be an identifier"
+description = "The first argument must be a bare identifier naming a timeline capability (Cap<KIND_GPU_TIMELINE>, Cap<KIND_DISPLAY_TIMELINE> or Cap<KIND_AUDIO_CLOCK>). The elaborator checks its type."
+since = "0.43.1"
+deprecated = false
+
 [diagnostic.U1620]
 severity = "error"
 category = "unsafe"

@@ -1378,8 +1378,8 @@ mod tests {
 
         // Mirror arena with different spans — formatter re-emission may
         // move everything by whitespace changes.
-        let name_b = b.alloc(NodeKind::Ident, Span::new(file(), 6, 1));
-        let val_b = b.alloc(NodeKind::Placeholder, Span::new(file(), 10, 1));
+        let name_b = b.alloc(NodeKind::Ident, Span::new(file(), 5, 1));
+        let val_b = b.alloc(NodeKind::Placeholder, Span::new(file(), 11, 1));
         let let_b = b.alloc_item(
             NodeKind::Let,
             Span::new(file(), 0, 12),

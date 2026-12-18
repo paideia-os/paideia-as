@@ -190,17 +190,16 @@ pub fn attach_doc_blocks(
                 true
             } else {
                 let gap_end = if is_final_group {
-                    owner_span_start as usize
+                    owner_span_start
                 } else {
                     // Start of the next run's first doc trivium.
                     groups[gi + 1]
                         .trivia
                         .first()
-                        .map(|t| t.span.byte_start() as usize)
-                        .unwrap_or(owner_span_start as usize)
+                        .map_or(owner_span_start, |t| t.span.byte_start())
                 };
-                let gap_start = g.end as usize;
-                let gap_newlines = count_newlines(&content[gap_start..gap_end]);
+                // A run inside the owner's span (gap_end < g.end) is adjacent: `slice` yields "".
+                let gap_newlines = count_newlines(slice(content, g.end, gap_end));
                 gap_newlines >= 2
             };
 

@@ -26,37 +26,26 @@
 //!
 //! ## Diagnostics
 //!
-//! Slot into the `P0300+` block reserved for v0.27-M1 explicit-sync
-//! primitives. Parser diagnostics elsewhere in the crate stay in the
-//! documented `P0100-P0299` range (see `parser.rs`); this small
-//! extension keeps timeline errors clustered so future explicit-sync
-//! forms (`@fence_signal`, `@fence_wait`, …) fall in the same
-//! neighbourhood. Follow-on codes should stay contiguous with the block
-//! opened here.
-//!
-//! - **P0300** — malformed shape: `@` not followed by the expected
-//!   `timeline_wait` / `timeline_signal` identifier, or missing
-//!   `(` / `)`.
-//! - **P0301** — wrong arity: needs exactly two arguments
-//!   `(handle, value)`. Missing arguments, missing separator, or a
-//!   trailing extra comma all fail here.
-//! - **P0302** — non-monotonic literal value: timeline values must be
-//!   strictly positive. `0` is the reset sentinel and can never satisfy
-//!   a wait or signal against a monotonic timeline counter, so it is
-//!   rejected at parse time. Rejection of a *cross-call* decreasing
-//!   sequence (e.g. two `signal(5)` then `signal(3)`) is elaborator
-//!   work — that requires seeing the whole block.
-//! - **P0303** — wrong handle shape: the first argument must be a bare
-//!   capability identifier. The elaborator later checks it resolves to
-//!   one of `Cap<KIND_GPU_TIMELINE>` / `Cap<KIND_DISPLAY_TIMELINE>` /
-//!   `Cap<KIND_AUDIO_CLOCK>`; the parser only enforces the surface
-//!   shape (an `Ident` token).
+//! Codes are the `P_TIMELINE_*` constants below. The parser checks only surface
+//! shape: the handle's `Cap<KIND_*_TIMELINE>` type and cross-call monotonicity
+//! (`signal(5)` then `signal(3)`) need the elaborator.
 
 use paideia_as_ast::{NodeId, NodeKind};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity, Span};
 use paideia_as_lexer::TokenKind;
 
 use crate::parser::{ParseError, Parser};
+
+// P0180–P0189 holds explicit-sync forms (later ones such as `@fence_wait` too);
+// P0300 and up is Category::M's range.
+/// Wrong primitive name after `@`, or a missing `(` / `)`.
+const P_TIMELINE_MALFORMED: u16 = 180;
+/// Not exactly two arguments `(handle, value)`.
+const P_TIMELINE_ARITY: u16 = 181;
+/// Value is not a non-zero u64 literal; `0` is the reset sentinel and never satisfies a wait.
+const P_TIMELINE_VALUE: u16 = 182;
+/// Handle is not a bare capability identifier.
+const P_TIMELINE_HANDLE: u16 = 183;
 
 /// Discriminant for a parsed timeline primitive.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -108,7 +97,7 @@ pub struct TimelineOp {
 /// Parse `@timeline_wait(handle, value)`.
 ///
 /// The cursor must currently be positioned on the leading `@`; on
-/// success it advances past the closing `)`. On failure a `P0300..P0303`
+/// success it advances past the closing `)`. On failure a `P_TIMELINE_*`
 /// diagnostic has already been emitted through the parser's sink.
 pub fn parse_timeline_wait(p: &mut Parser<'_, '_, '_>) -> Result<TimelineOp, ParseError> {
     parse_timeline_op(p, TimelineOpKind::Wait)
@@ -117,7 +106,7 @@ pub fn parse_timeline_wait(p: &mut Parser<'_, '_, '_>) -> Result<TimelineOp, Par
 /// Parse `@timeline_signal(handle, value)`.
 ///
 /// The cursor must currently be positioned on the leading `@`; on
-/// success it advances past the closing `)`. On failure a `P0300..P0303`
+/// success it advances past the closing `)`. On failure a `P_TIMELINE_*`
 /// diagnostic has already been emitted through the parser's sink.
 pub fn parse_timeline_signal(p: &mut Parser<'_, '_, '_>) -> Result<TimelineOp, ParseError> {
     parse_timeline_op(p, TimelineOpKind::Signal)
@@ -139,7 +128,7 @@ fn parse_timeline_op(
     if name_text != keyword {
         emit(
             p,
-            300,
+            P_TIMELINE_MALFORMED,
             name_tok.span,
             format!(
                 "expected `@{}` after `@`, found `@{}`",
@@ -154,7 +143,7 @@ fn parse_timeline_op(
         let sp = current_span_or(p, name_tok.span);
         emit(
             p,
-            300,
+            P_TIMELINE_MALFORMED,
             sp,
             format!(
                 "malformed @{}(handle, value) syntax: expected `(` after `{}`",
@@ -170,7 +159,7 @@ fn parse_timeline_op(
         Some(tok) if tok.kind == TokenKind::RParen => {
             emit(
                 p,
-                301,
+                P_TIMELINE_ARITY,
                 tok.span,
                 format!(
                     "@{}(handle, value) needs exactly 2 arguments; found `)`",
@@ -183,7 +172,7 @@ fn parse_timeline_op(
             let tok_span = tok.span;
             emit(
                 p,
-                303,
+                P_TIMELINE_HANDLE,
                 tok_span,
                 format!(
                     "@{} handle position must be a capability identifier \
@@ -198,7 +187,7 @@ fn parse_timeline_op(
             let sp = current_span_or(p, name_tok.span);
             emit(
                 p,
-                301,
+                P_TIMELINE_ARITY,
                 sp,
                 format!(
                     "@{}(handle, value) needs exactly 2 arguments; found end of input",
@@ -216,7 +205,7 @@ fn parse_timeline_op(
         let sp = current_span_or(p, handle_span);
         emit(
             p,
-            301,
+            P_TIMELINE_ARITY,
             sp,
             format!(
                 "@{}(handle, value) needs exactly 2 arguments; expected `,` after handle",
@@ -239,7 +228,7 @@ fn parse_timeline_op(
                 None => {
                     emit(
                         p,
-                        302,
+                        P_TIMELINE_VALUE,
                         v_span,
                         format!(
                             "@{} value `{}` is not a valid u64 literal",
@@ -253,7 +242,7 @@ fn parse_timeline_op(
         Some(tok) if tok.kind == TokenKind::RParen => {
             emit(
                 p,
-                301,
+                P_TIMELINE_ARITY,
                 tok.span,
                 format!(
                     "@{}(handle, value) needs a `value` argument after the handle",
@@ -266,7 +255,7 @@ fn parse_timeline_op(
             let tok_span = tok.span;
             emit(
                 p,
-                302,
+                P_TIMELINE_VALUE,
                 tok_span,
                 format!(
                     "@{} value must be a u64 integer literal",
@@ -279,7 +268,7 @@ fn parse_timeline_op(
             let sp = current_span_or(p, handle_span);
             emit(
                 p,
-                301,
+                P_TIMELINE_ARITY,
                 sp,
                 format!(
                     "@{}(handle, value) needs exactly 2 arguments; found end of input",
@@ -293,7 +282,7 @@ fn parse_timeline_op(
     if value == 0 {
         emit(
             p,
-            302,
+            P_TIMELINE_VALUE,
             value_span,
             format!(
                 "@{} value must be non-zero — timeline counters are monotonic \
@@ -309,7 +298,7 @@ fn parse_timeline_op(
         let sp = current_span_or(p, value_span);
         emit(
             p,
-            301,
+            P_TIMELINE_ARITY,
             sp,
             format!(
                 "@{}(handle, value) takes exactly 2 arguments; found a trailing `,`",
@@ -328,7 +317,7 @@ fn parse_timeline_op(
         let sp = current_span_or(p, value_span);
         emit(
             p,
-            300,
+            P_TIMELINE_MALFORMED,
             sp,
             format!(
                 "malformed @{}(handle, value) syntax: expected `)` after value",
@@ -373,7 +362,7 @@ fn current_span_or(p: &Parser<'_, '_, '_>, fallback: Span) -> Span {
 
 fn emit(p: &mut Parser<'_, '_, '_>, number: u16, span: Span, msg: String) {
     let code = DiagnosticCode::new(Category::P, Severity::Error, number)
-        .expect("valid P code");
+        .expect("code inside the P range");
     let diag = Diagnostic::error(code)
         .message(msg)
         .with_span(span)
@@ -545,7 +534,7 @@ mod tests {
     fn timeline_wait_wrong_handle_shape() {
         // Integer literal in handle position — the elaborator would later
         // reject this as `Cap<KIND_*_TIMELINE>`-wrong, but the parser
-        // already knows the surface shape is bad and fires P0303.
+        // already knows the surface shape is bad.
         let s = drive("@timeline_wait(42, 5)", TimelineOpKind::Wait);
         insta::assert_debug_snapshot!("timeline_wait_wrong_handle_shape", s);
     }
