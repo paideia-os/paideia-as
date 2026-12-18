@@ -1,0 +1,10 @@
+module PayloadVariant = structure {
+  enum R { Ok(u64), Err }
+  pub let r : R = R::Ok(5u64)
+  pub let entry : () -> u64 !{} @{} = fn(_ : ()) -> {
+    match r {
+      x @ Ok(v) => v
+      Err => 0u64
+    }
+  }
+}

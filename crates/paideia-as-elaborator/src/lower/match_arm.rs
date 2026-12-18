@@ -19,6 +19,10 @@ use std::collections::HashMap;
 use super::pattern_data::lower_pattern_data;
 use super::text_extract::{build_binding_type_map, extract_source_text_for_record_cons};
 
+/// Bind-and-match over a payload-carrying variant (`x @ V(..)`) has no lowering yet.
+const T_BIND_PAYLOAD_VARIANT: DiagnosticCode =
+    DiagnosticCode::new_const(Category::T, Severity::Error, 580);
+
 /// Phase 7 m9-009 (#1081/#1082): Populate MatchArmMeta side-table for match arms.
 #[allow(clippy::too_many_arguments)] // per-node lowering inputs; no shared lowering context exists yet
 pub(super) fn populate_match_arm_meta(
@@ -134,14 +138,11 @@ pub(super) fn populate_match_arm_meta(
                     if inner_node.kind == NodeKind::PatEnumVariant
                         && let Some(paideia_as_ast::PatternData::EnumVariant { args, .. }) = ast.pattern_data(*inner)
                             && !args.is_empty() {
-                                // Emit T-code diagnostic: bind-and-match with enum payload not supported in MVP
-                                if let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 1002) {
-                                    let diag = Diagnostic::error(code)
-                                        .message("bind-and-match with enum payload not supported (MVP)".to_string())
-                                        .with_span(pattern_node.span)
-                                        .finish();
-                                    let _ = sink.emit(diag);
-                                }
+                                let diag = Diagnostic::error(T_BIND_PAYLOAD_VARIANT)
+                                    .message("bind-and-match on a variant with a payload is not supported".to_string())
+                                    .with_span(pattern_node.span)
+                                    .finish();
+                                let _ = sink.emit(diag);
                                 continue;
                             }
 

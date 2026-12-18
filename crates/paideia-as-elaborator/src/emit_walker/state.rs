@@ -59,6 +59,17 @@ impl EmitWalker {
         self.structured_diagnostics.push(diag);
     }
 
+    /// [`Self::push_typed_diag`] with a source span.
+    pub fn push_typed_diag_at(
+        &mut self,
+        code: DiagnosticCode,
+        span: paideia_as_diagnostics::Span,
+        message: impl Into<String>,
+    ) {
+        let diag = Diagnostic::error(code).message(message).with_span(span).finish();
+        self.structured_diagnostics.push(diag);
+    }
+
     /// Drain and return the typed diagnostics accumulated during the walk.
     ///
     /// Called once by `cmd_build::run` after the emit walk completes.

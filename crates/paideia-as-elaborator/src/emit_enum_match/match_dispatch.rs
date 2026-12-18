@@ -18,7 +18,9 @@ use paideia_as_ir::{abi, IrArena, IrKind, IrNodeId, SmallVec};
 use crate::emit_block_body::TailContext;
 use crate::emit_walker::EmitWalker;
 
-use super::diagnostics::{t0556_code, t0560_code, u1649_code, u1650_code, u1651_code};
+use super::diagnostics::{
+    t0556_code, t0560_code, u1649_code, u1650_code, u1651_code, T_BIND_STACK_FORM_ENUM,
+};
 
 impl EmitWalker {
     /// Phase 7 m1-004 (PA7-007): Emit match-expression lowering for enum variant dispatch.
@@ -396,14 +398,11 @@ impl EmitWalker {
             // Must be done before pattern_binding so the discriminant is still in RAX
             let should_pop_outer_binder_scope = if let Some(ref binder_name) = arm_meta.outer_binder {
                 if layout_size > 16 {
-                    // Stack form: emit T-code diagnostic (MVP forbids this)
-                    self.push_typed_diag(
-                        paideia_as_diagnostics::DiagnosticCode::new(
-                            paideia_as_diagnostics::Category::T,
-                            paideia_as_diagnostics::Severity::Error,
-                            1003,
-                        ).unwrap_or_else(|_| unreachable!()),
-                        "bind-and-match on stack-form enum not supported (MVP)".to_string(),
+                    let arm_span = arena[arm_id].span;
+                    self.push_typed_diag_at(
+                        T_BIND_STACK_FORM_ENUM,
+                        arm_span,
+                        format!("bind-and-match `{binder_name} @ ...` on an enum larger than 16 bytes is not supported"),
                     );
                     false
                 } else {

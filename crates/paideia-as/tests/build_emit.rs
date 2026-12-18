@@ -19,6 +19,7 @@ mod build_emit {
     pub mod action_bodied_lambda_first_instr;
     pub mod atomic_binding_smoke;
     pub mod back_to_back_labels;
+    pub mod bind_match_1623;
     pub mod bare_ret_before_label;
     pub mod bridge_thunk;
     pub mod bss_array_length_const;

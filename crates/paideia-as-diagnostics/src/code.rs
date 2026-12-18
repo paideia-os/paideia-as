@@ -97,7 +97,7 @@ impl Category {
 
     /// Returns the valid numeric range for diagnostic codes in this category.
     #[must_use]
-    pub fn range(self) -> RangeInclusive<u16> {
+    pub const fn range(self) -> RangeInclusive<u16> {
         match self {
             Self::E => 1..=99,
             Self::P => 100..=299,
@@ -172,8 +172,8 @@ pub enum CodeParseError {
 /// (`catalog.toml`, §3) and on the in-memory `DiagnosticCode` for
 /// convenience. `FromStr` defaults severity to `Severity::Error`.
 ///
-/// All fields are private; construct via [`DiagnosticCode::new`] or
-/// [`DiagnosticCode::from_str`].
+/// All fields are private; construct via [`DiagnosticCode::new_const`] (fixed
+/// codes), [`DiagnosticCode::new`] or [`DiagnosticCode::from_str`].
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug, Ord, PartialOrd)]
 pub struct DiagnosticCode {
     category: Category,
@@ -199,6 +199,22 @@ impl DiagnosticCode {
             severity,
             number,
         })
+    }
+
+    /// Infallible constructor for `const` items. An out-of-range `number`
+    /// fails const evaluation, so a bad code is a build error, not a runtime unwrap.
+    #[must_use]
+    pub const fn new_const(category: Category, severity: Severity, number: u16) -> Self {
+        let range = category.range();
+        assert!(
+            *range.start() <= number && number <= *range.end(),
+            "diagnostic code number outside its category's range"
+        );
+        Self {
+            category,
+            severity,
+            number,
+        }
     }
 
     /// Returns the category of this diagnostic code.
@@ -493,6 +509,18 @@ mod tests {
                 number: 5000
             }
         );
+    }
+
+    #[test]
+    fn new_const_matches_new() {
+        const T0580: DiagnosticCode = DiagnosticCode::new_const(Category::T, Severity::Error, 580);
+        assert_eq!(T0580, DiagnosticCode::new(Category::T, Severity::Error, 580).unwrap());
+    }
+
+    #[test]
+    #[should_panic(expected = "outside its category's range")]
+    fn new_const_rejects_out_of_range() {
+        let _ = DiagnosticCode::new_const(Category::T, Severity::Error, std::hint::black_box(1003));
     }
 
     /// Test 13: Category range invariants

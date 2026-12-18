@@ -1,0 +1,9 @@
+module StackFormEnum = structure {
+  struct Point { x: u64, y: u64, z: u64 }
+  enum Shape { Pt(Point), Empty }
+  pub let s : Shape = Shape::Pt(Point { x: 1u64, y: 2u64, z: 3u64 })
+  pub let entry : () -> u64 = fn () -> match s {
+    e @ Empty => { 0u64 }
+    Pt(p) => { p.x }
+  }
+}

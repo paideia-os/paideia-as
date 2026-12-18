@@ -10,6 +10,7 @@
 //! location, so `insta` snapshots continue to resolve to their existing
 //! paths under `tests/snapshots/`.
 
+mod code_ranges;
 mod m0307_retired;
 mod opt_codes_present;
 mod proptest_codes;

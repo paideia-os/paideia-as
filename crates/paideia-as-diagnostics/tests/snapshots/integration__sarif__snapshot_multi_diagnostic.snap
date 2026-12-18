@@ -2077,6 +2077,34 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "An outer binder (`x @ pattern`) may wrap a unit variant, an integer literal or an or-pattern of those. Over a variant that carries a payload it has no lowering yet. Match the variant without the binder and bind the payload fields instead."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0580",
+              "id": "T0580",
+              "name": "Bind-and-match on a variant with a payload",
+              "shortDescription": {
+                "text": "`x @ Variant(..)` is not supported"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "An outer binder (`x @ Variant`) is lowered only for register-form enums (16 bytes or less). A larger enum is matched through a pointer to its stack copy, which the binder cannot name yet. Drop the binder and refer to the scrutinee's own name, binding it with `let` first if it is an expression."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0581",
+              "id": "T0581",
+              "name": "Bind-and-match on an enum larger than 16 bytes",
+              "shortDescription": {
+                "text": "`x @ Variant` on a stack-form enum is not supported"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "A binding declared as Linear or Ordered in the substructural lattice must be used exactly once. This binding was never used. A Linear binding represents a unique resource that must be consumed; Ordered adds ordering constraints. Check that the binding is referenced exactly once in its scope."
               },
               "helpUri": "https://paideia-os.org/diagnostics/S0900",

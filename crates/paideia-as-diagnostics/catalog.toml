@@ -1743,6 +1743,24 @@ App-call arms Wave 50 established).
 since = "0.36.76"
 deprecated = false
 
+[diagnostic.T0580]
+severity = "error"
+category = "type"
+title = "Bind-and-match on a variant with a payload"
+brief = "`x @ Variant(..)` is not supported"
+description = "An outer binder (`x @ pattern`) may wrap a unit variant, an integer literal or an or-pattern of those. Over a variant that carries a payload it has no lowering yet. Match the variant without the binder and bind the payload fields instead."
+since = "0.43.3"
+deprecated = false
+
+[diagnostic.T0581]
+severity = "error"
+category = "type"
+title = "Bind-and-match on an enum larger than 16 bytes"
+brief = "`x @ Variant` on a stack-form enum is not supported"
+description = "An outer binder (`x @ Variant`) is lowered only for register-form enums (16 bytes or less). A larger enum is matched through a pointer to its stack copy, which the binder cannot name yet. Drop the binder and refer to the scrutinee's own name, binding it with `let` first if it is an expression."
+since = "0.43.3"
+deprecated = false
+
 [diagnostic.P0282]
 severity = "error"
 category = "parser"

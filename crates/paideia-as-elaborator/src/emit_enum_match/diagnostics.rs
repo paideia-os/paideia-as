@@ -11,6 +11,11 @@ pub(super) fn t0556_code() -> DiagnosticCode {
         .expect("T0556 is within valid T range")
 }
 
+/// Bind-and-match (`x @ Variant`) on an enum over 16 bytes: the binder names RAX,
+/// but a stack-form scrutinee lives behind RDI.
+pub(super) const T_BIND_STACK_FORM_ENUM: DiagnosticCode =
+    DiagnosticCode::new_const(Category::T, Severity::Error, 581);
+
 /// Helper to construct T0559 diagnostic code.
 pub(super) fn t0559_code() -> DiagnosticCode {
     DiagnosticCode::new(Category::T, Severity::Error, 559)

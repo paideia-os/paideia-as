@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.43.3 — 2026-12-18 — bind-and-match codes in range
+
+  * Bind-and-match diagnostics are now T0580 (`x @ Variant(..)` with a payload) and T0581 (`x @ Variant` on an enum over 16 bytes) (#1623). The old T1002/T1003 lie outside Category T's range: T1002 was silently dropped and T1003 panicked the compiler. Catalog entries added; tests `build_emit::bind_match_1623`.
+  * `DiagnosticCode::new_const`: a `const fn` constructor, so an out-of-range fixed code fails the build. `Category::range` is `const`.
+  * Test `code_ranges` scans the workspace for `DiagnosticCode::new` and single-category helper calls with a literal or `const` number outside the category's range.
+
 ## v0.43.2 — 2026-12-18 — rax is a real base
 
   * Unscaled `[rax + reg (+ disp)]` kept the right register as the base and dropped rax (#1624): `[rax + rdx + 168]` encoded as `[rdx + 168]` with no diagnostic. rax is now the base and the right register the index; `[base - reg]`, which has no encoding, is rejected. Regression test `build_emit::rax_base_unscaled_index_1624`.
