@@ -27,6 +27,11 @@ use super::register::{get_register_name, register_name_width};
 use super::symbol_ref::supports_symbol_ref;
 use super::walker::UnsafeWalker;
 
+/// A memory operand whose access width comes from the register beside it.
+fn is_data_mem(op: &Operand) -> bool {
+    matches!(op, Operand::MemSib { .. } | Operand::MemRipRelSym { .. } | Operand::MemRipRel { .. })
+}
+
 impl UnsafeWalker {
     /// Process a single StmtInstruction node.
     ///
@@ -300,10 +305,11 @@ impl UnsafeWalker {
         // `cmp eax, imm` (and their reg-reg / [mem],reg peers) reach the
         // dedicated narrow encoder.
         //
-        // Supported shapes (matching the encoder's cmp support):
+        // Supported shapes (memory: base/index or RIP-relative, #1628):
         //   [Reg, Imm64]  — width from operand 0
         //   [Reg, Reg]    — width from operand 0
-        //   [MemSib, Reg] — width from operand 1 (store form)
+        //   [Reg, mem]    — width from operand 0 (load form)
+        //   [mem, Reg]    — width from operand 1 (store form)
         // Peephole cmp→test rewrite (peephole.rs:265) deliberately does
         // NOT match CmpSized — the rewrite widens to REX.W Test and would
         // reintroduce the same class of miscompile; a sibling TestSized
@@ -317,16 +323,14 @@ impl UnsafeWalker {
                 parsed_operands.as_slice(),
                 [Operand::Reg(_), Operand::Reg(_)],
             );
-            let is_mem_reg = matches!(
-                parsed_operands.as_slice(),
-                [Operand::MemSib { .. }, Operand::Reg(_)],
-            );
+            let is_reg_mem = matches!(parsed_operands.as_slice(), [Operand::Reg(_), m] if is_data_mem(m));
+            let is_mem_reg = matches!(parsed_operands.as_slice(), [m, Operand::Reg(_)] if is_data_mem(m));
 
             // Width-carrying operand index: dst for reg-imm / reg-reg,
             // src for the store shape.
             let width_op_idx = if is_mem_reg { 1 } else { 0 };
 
-            if (is_reg_imm || is_reg_reg || is_mem_reg)
+            if (is_reg_imm || is_reg_reg || is_reg_mem || is_mem_reg)
                 && let Some(width) = operand_ids
                     .get(width_op_idx)
                     .and_then(|&id| get_register_name(ast, id, source_map))
@@ -499,10 +503,11 @@ impl UnsafeWalker {
         // #1251: Also retarget narrow-width store forms `[MemSib, Reg]` where the source
         // register is al/cl/dl/bl/ah/ch/dh/bh/r8b–r15b (W8), ax–di/r8w–r15w (W16),
         // or eax–edi/r8d–r15d (W32). Width is inferred from the source register name (operand 1).
+        // #1628: RIP-relative memory too; it was silently widened to 64 bits.
         let mnemonic = if matches!(mnemonic, Mnemonic::Mov) {
             let is_imm = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Imm64(_)]);
-            let is_load = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::MemSib { .. }]);
-            let is_store = matches!(parsed_operands.as_slice(), [Operand::MemSib { .. }, Operand::Reg(_)]);
+            let is_load = matches!(parsed_operands.as_slice(), [Operand::Reg(_), m] if is_data_mem(m));
+            let is_store = matches!(parsed_operands.as_slice(), [m, Operand::Reg(_)] if is_data_mem(m));
             // Reg-reg: widths already checked equal above (U1624).
             let is_reg_reg = matches!(parsed_operands.as_slice(), [Operand::Reg(_), Operand::Reg(_)]);
 

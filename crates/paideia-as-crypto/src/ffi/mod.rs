@@ -167,7 +167,9 @@ pub(super) fn aead_err_code(err: &AeadError) -> i64 {
         AeadError::InvalidKeyLen { .. } | AeadError::InvalidNonceLen { .. } => {
             PDX_CRYPTO_ERR_INVALID_LENGTH
         }
-        AeadError::CiphertextTooShort { .. } => PDX_CRYPTO_ERR_INVALID_LENGTH,
+        AeadError::CiphertextTooShort { .. } | AeadError::MessageTooLong => {
+            PDX_CRYPTO_ERR_INVALID_LENGTH
+        }
         AeadError::AuthenticationFailed => PDX_CRYPTO_ERR_AUTHENTICATION,
         AeadError::Primitive(_) => PDX_CRYPTO_ERR_PRIMITIVE,
     }

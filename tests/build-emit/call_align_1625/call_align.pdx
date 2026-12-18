@@ -1,0 +1,57 @@
+// paideia-as#1625: every compiler-emitted CALL lands with rsp % 16 == 0.
+module CallAlign = structure {
+  trait Argon2id {
+    fn derive(params_ptr: u64, out_ptr: u64, out_len: u64) -> i64 !{crypto, mem} @{paideia.crypto};
+  }
+  trait Hkdf {
+    fn sha256(params: u64, mode: u64, out_ptr: u64, out_len: u64) -> i64 !{crypto, mem} @{paideia.crypto};
+  }
+  trait ChaCha20Poly1305 {
+    fn seal(params: u64, pt: u64, pt_len: u64, out: u64, cap: u64, written: u64) -> i64 !{crypto, mem} @{paideia.crypto};
+  }
+
+  pub let c0 : () -> u64 = fn () -> 0u64
+  pub let c1 : (u64) -> u64 = fn (a: u64) -> a
+  pub let c2 : (u64, u64) -> u64 = fn (a: u64, b: u64) -> a
+  pub let c3 : (u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64) -> a
+  pub let c4 : (u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64) -> a
+  pub let c5 : (u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64) -> a
+  pub let c6 : (u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> a
+  pub let c7 : (u64, u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> a
+  pub let c8 : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> a
+
+  pub let w0 : () -> u64 = fn () -> c0()
+  pub let w1 : (u64) -> u64 = fn (a: u64) -> c1(a)
+  pub let w2 : (u64, u64) -> u64 = fn (a: u64, b: u64) -> c2(a, b)
+  pub let w3 : (u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64) -> c3(a, b, c)
+  pub let w4 : (u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64) -> c4(a, b, c, d)
+  pub let w5 : (u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64) -> c5(a, b, c, d, e)
+  pub let w6 : (u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> c6(a, b, c, d, e, f)
+  pub let w7 : (u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> c7(a, b, c, d, e, f, 7u64)
+  pub let w8 : (u64, u64, u64, u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> c8(a, b, c, d, e, f, 7u64, 8u64)
+
+  pub let nf1 : (u64) -> u64 = fn (a: u64) -> c1(a) @no_frame
+  pub let nf3 : (u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64) -> c3(a, b, c) @no_frame
+
+  pub let t3 : (u64, u64, u64) -> i64 !{crypto, mem} @{paideia.crypto} =
+    fn (a: u64, b: u64, c: u64) -> Argon2id::derive(a, b, c)
+  pub let t4 : (u64, u64, u64, u64) -> i64 !{crypto, mem} @{paideia.crypto} =
+    fn (a: u64, b: u64, c: u64, d: u64) -> Hkdf::sha256(a, b, c, d)
+  pub let t6 : (u64, u64, u64, u64, u64, u64) -> i64 !{crypto, mem} @{paideia.crypto} =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> ChaCha20Poly1305::seal(a, b, c, d, e, f)
+
+  pub let ms1 : (u64) -> u64 = fn (x: u64) -> x @abi("ms")
+  pub let sysv3 : (u64, u64, u64) -> u64 = fn (x: u64, y: u64, z: u64) -> x @abi("sysv")
+  pub let bridge_ms : (u64) -> u64 = fn (a: u64) -> ms1(a)
+  pub let bridge_ms_nf : (u64) -> u64 = fn (a: u64) -> ms1(a) @no_frame
+  pub let bridge_sysv : (u64, u64, u64) -> u64 = fn (a: u64, b: u64, c: u64) -> sysv3(a, b, c)
+
+  pub let fp : (u64) -> u64 = &c1
+  pub let indirect : () -> u64 = fn () -> (fp)(42u64)
+  pub let indirect_nf : () -> u64 = fn () -> (fp)(42u64) @no_frame
+
+  pub let closure : () -> u64 = fn () -> {
+    let f : |u64| -> u64 = fn (x: u64) -> x + 1u64
+    f(41u64)
+  }
+}

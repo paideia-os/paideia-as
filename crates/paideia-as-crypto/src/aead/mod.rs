@@ -84,6 +84,12 @@ pub enum AeadError {
     #[error("AEAD authentication failed")]
     AuthenticationFailed,
 
+    /// The message exceeds the cipher's length limit (2^38 bytes for
+    /// ChaCha20-Poly1305). Carries no payload so in-place paths stay
+    /// allocation-free (#1626).
+    #[error("AEAD message too long")]
+    MessageTooLong,
+
     /// The primitive failed internally. Kept generic because the
     /// underlying crate's error type is not stable across major
     /// versions.

@@ -28,8 +28,7 @@
 
 use core::slice;
 
-use alloc::vec;
-use alloc::vec::Vec;
+use zeroize::Zeroize;
 
 use crate::kdf::hkdf::{hkdf_expand, hkdf_extract, HkdfExpandError};
 
@@ -155,10 +154,11 @@ pub unsafe extern "C" fn paideia_crypto_hkdf_sha256(
                 Ok(s) => s,
                 Err(code) => return code,
             };
-            let prk = hkdf_extract(salt, ikm);
+            let mut prk = hkdf_extract(salt, ikm);
             // SAFETY: `out_len == HKDF_SHA256_PRK_LEN == prk.len()`;
             // `out_ptr` non-NULL (checked above since out_len > 0).
             unsafe { core::ptr::copy_nonoverlapping(prk.as_ptr(), out_ptr, prk.len()) };
+            prk.zeroize();
             PDX_CRYPTO_OK
         }
         m if m == HKDF_MODE_EXPAND => {
@@ -187,9 +187,11 @@ pub unsafe extern "C" fn paideia_crypto_hkdf_sha256(
                 Ok(s) => s,
                 Err(code) => return code,
             };
-            let prk = hkdf_extract(salt, ikm);
+            let mut prk = hkdf_extract(salt, ikm);
             // SAFETY: see the `HKDF_MODE_EXPAND` arm above.
-            unsafe { expand_into(&prk, info, out_ptr, out_len) }
+            let rc = unsafe { expand_into(&prk, info, out_ptr, out_len) };
+            prk.zeroize();
+            rc
         }
         _ => PDX_CRYPTO_ERR_INVALID_PARAM,
     }
@@ -205,18 +207,11 @@ unsafe fn expand_into(prk: &[u8], info: &[u8], out_ptr: *mut u8, out_len: usize)
     if out_len == 0 {
         return PDX_CRYPTO_OK;
     }
-    // hkdf_expand writes into a caller-shaped `&mut [u8]`; stage it in a
-    // heap buffer sized exactly to `out_len` (RFC 5869 §2.3 caps this at
-    // `255 * 32 = 8160` bytes, and TLS 1.3 traffic secrets/keys are in
-    // practice <= 64 bytes) before copying out to `out_ptr`.
-    let mut buf: Vec<u8> = vec![0; out_len];
-    match hkdf_expand(prk, info, &mut buf) {
-        Ok(()) => {
-            // SAFETY: `out_ptr` valid for `out_len` writes (caller-asserted,
-            // `out_len > 0` here); `buf.len() == out_len`.
-            unsafe { core::ptr::copy_nonoverlapping(buf.as_ptr(), out_ptr, buf.len()) };
-            PDX_CRYPTO_OK
-        }
+    // Expand straight into the caller's buffer: no heap staging (#1626).
+    // SAFETY: `out_ptr` valid for `out_len` writes (caller-asserted).
+    let out = unsafe { slice::from_raw_parts_mut(out_ptr, out_len) };
+    match hkdf_expand(prk, info, out) {
+        Ok(()) => PDX_CRYPTO_OK,
         Err(HkdfExpandError::OutputTooLong) => PDX_CRYPTO_ERR_BUFFER_TOO_SMALL,
     }
 }

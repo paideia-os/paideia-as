@@ -107,19 +107,15 @@
 //!
 //! ## Bump allocator
 //!
-//! A 4 MiB static byte pool + a monotonically-increasing offset. No
-//! free operation — allocations "leak" for the process lifetime.
-//! That is intentional and correct for the satellite tool profile:
+//! A 4 MiB static byte pool + a bump offset. `dealloc` reclaims only
+//! the topmost allocation; anything else leaks for the process
+//! lifetime. The kernel links this archive too, so every crypto thunk
+//! must leave the offset where it found it (paideia-as#1626):
 //!
-//!   * Every currently-shipping satellite (`mkfs.pdxfs`,
-//!     `mount.pdxfs`, `umount.pdxfs`) is a short-lived one-shot
-//!     process. The peak Rust-side allocation is bounded by argon2's
-//!     memory-hard buffer (parameter-limited to a few MiB at the
-//!     settings paideia-os uses) plus the ChaCha20-Poly1305 seal /
-//!     open output vectors (bounded by caller-supplied plaintext
-//!     length). 4 MiB is comfortably above the observed high-water
-//!     mark and still tiny relative to any modern /bin binary.
-//!   * A free-supporting allocator (e.g. `linked_list_allocator` at
+//!   * The AEAD, HKDF, BLAKE3, ML-KEM and Ed25519 thunks allocate
+//!     nothing. Argon2id allocates its working memory once and frees
+//!     it before returning, which the top-only free reclaims.
+//!   * A general free-list allocator (e.g. `linked_list_allocator` at
 //!     ~2 KiB of code) would add a Rust dep to this crate that no
 //!     current satellite requires. If a future satellite runs long
 //!     enough to matter, swap this bump for `linked_list_allocator`
@@ -190,10 +186,6 @@
 
 extern crate alloc;
 
-use core::alloc::{GlobalAlloc, Layout};
-use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicUsize, Ordering};
-
 // ---------------------------------------------------------------------
 // Crypto FFI surface — split into a dedicated module.
 // ---------------------------------------------------------------------
@@ -230,93 +222,10 @@ pub use crypto_shim::*;
 // this for `linked_list_allocator` behind an off-by-default feature —
 // the `#[global_allocator]` boundary does not change.
 
-/// 4 MiB — comfortably above the observed high-water mark of any
-/// currently-shipping satellite's Rust-side allocations (argon2
-/// memory-hard buffer at paideia-os settings + ChaCha20-Poly1305
-/// seal/open Vec returns bounded by caller plaintext length). Raise
-/// if a satellite is observed to hit the pool ceiling.
-const BUMP_POOL_BYTES: usize = 4 * 1024 * 1024;
-
-/// The pool itself. `UnsafeCell` because `GlobalAlloc::alloc` needs
-/// a `*mut u8` view on interior bytes even though the outer wrapper
-/// is `Sync` (via `AtomicUsize` on the offset). Aligned to 4096 so
-/// large-align allocation requests can be satisfied at the low end
-/// without wasting page-worth of prefix padding.
-#[repr(align(4096))]
-struct BumpPool(UnsafeCell<[u8; BUMP_POOL_BYTES]>);
-
-// SAFETY: interior access is mediated by `AtomicUsize`-serialized
-// offset arithmetic in `BumpAllocator::alloc`; concurrent callers
-// see distinct non-overlapping slices of the pool.
-unsafe impl Sync for BumpPool {}
-
-static POOL: BumpPool = BumpPool(UnsafeCell::new([0u8; BUMP_POOL_BYTES]));
-
-/// Zero-sized ZST — the allocator's state is entirely in the two
-/// `static`s above (`POOL` for the byte pool, `NEXT_OFFSET` for the
-/// bump cursor). Keeps the `#[global_allocator]` binding shape
-/// canonical: `static NAME: TypeName = TypeName;`.
-struct BumpAllocator;
-
-static NEXT_OFFSET: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for BumpAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let size = layout.size();
-        let align = layout.align();
-
-        // Bump cursor forward, honouring the layout's alignment. Loop
-        // on `compare_exchange_weak` so concurrent callers each end
-        // up with a distinct, non-overlapping slice.
-        let mut current = NEXT_OFFSET.load(Ordering::Relaxed);
-        loop {
-            // Round `current` up to `align`. `align` is always a
-            // power of two per the `Layout` invariant, so the
-            // `(align - 1)` mask is well-defined.
-            let aligned = current
-                .checked_add(align - 1)
-                .and_then(|v| Some(v & !(align - 1)));
-            let Some(aligned) = aligned else {
-                return core::ptr::null_mut();
-            };
-            let Some(new_offset) = aligned.checked_add(size) else {
-                return core::ptr::null_mut();
-            };
-            if new_offset > BUMP_POOL_BYTES {
-                return core::ptr::null_mut();
-            }
-            match NEXT_OFFSET.compare_exchange_weak(
-                current,
-                new_offset,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => {
-                    // SAFETY: `aligned` is < `BUMP_POOL_BYTES` per
-                    // the bounds check above, so the pointer is
-                    // inside `POOL`. `aligned + size` is also within
-                    // bounds per `new_offset <= BUMP_POOL_BYTES`.
-                    // The returned pointer is aligned to `align` per
-                    // the mask above.
-                    let base = POOL.0.get() as *mut u8;
-                    return unsafe { base.add(aligned) };
-                }
-                Err(observed) => {
-                    current = observed;
-                    // retry with the updated cursor
-                }
-            }
-        }
-    }
-
-    unsafe fn dealloc(&self, _ptr: *mut u8, _layout: Layout) {
-        // Bump allocator: allocations are leaked for the process
-        // lifetime. See rationale on `BUMP_POOL_BYTES`.
-    }
-}
+mod bump;
 
 #[global_allocator]
-static GLOBAL_ALLOCATOR: BumpAllocator = BumpAllocator;
+static GLOBAL_ALLOCATOR: bump::BumpAllocator = bump::BumpAllocator;
 
 // ---------------------------------------------------------------------
 // Panic handler — abort-shape via x86_64 `hlt`.

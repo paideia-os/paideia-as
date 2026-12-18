@@ -26,7 +26,9 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
 #[test]
 fn paideia_to_ms_call_pushes_r15_r14_before_shadow_bump() {
     // Fixture: unannotated caller with a 1-arg call to @abi("ms") callee.
-    // Expected bytecode prefix: push r15 (41 57), push r14 (41 56), sub rsp, 40 (48 83 ec 28)
+    // The framed caller's `push rbp` plus two bridge pushes leave rsp aligned,
+    // so the shadow area needs no pad (#1625).
+    // Expected bytecode prefix: push r15 (41 57), push r14 (41 56), sub rsp, 32 (48 83 ec 20)
     let tmp_file = PathBuf::from("/tmp/Test17.pdx");
     let source = r#"module Test17 = structure {
   pub let target_ms : (u64) -> u64 = fn(x : u64) -> x @abi("ms")
@@ -59,16 +61,16 @@ fn paideia_to_ms_call_pushes_r15_r14_before_shadow_bump() {
 
     // Extract the caller function bytes and check for the expected push sequence
     if let Some(caller_bytes) = elf::symbol_bytes(&bytes, "caller_paideia") {
-        // Expected: 41 57 (push r15) then 41 56 (push r14) then 48 83 ec 28 (sub rsp, 40)
+        // Expected: 41 57 (push r15) then 41 56 (push r14) then 48 83 ec 20 (sub rsp, 32)
         let has_push_sequence = caller_bytes.windows(8).any(|w| {
             w[0] == 0x41 && w[1] == 0x57 &&  // push r15
             w[2] == 0x41 && w[3] == 0x56 &&  // push r14
-            w[4] == 0x48 && w[5] == 0x83 && w[6] == 0xec && w[7] == 0x28  // sub rsp, 40
+            w[4] == 0x48 && w[5] == 0x83 && w[6] == 0xec && w[7] == 0x20  // sub rsp, 32
         });
 
         assert!(
             has_push_sequence,
-            "Expected 'push r15; push r14; sub rsp, 40' bytecode in caller_paideia. Got: {}",
+            "Expected 'push r15; push r14; sub rsp, 32' bytecode in caller_paideia. Got: {}",
             bytes_to_hex(&caller_bytes)
         );
     } else {
@@ -79,7 +81,7 @@ fn paideia_to_ms_call_pushes_r15_r14_before_shadow_bump() {
 #[test]
 fn paideia_to_ms_call_pops_r14_r15_after_shadow_restore() {
     // Fixture: unannotated caller with a 1-arg call to @abi("ms") callee.
-    // Expected bytecode suffix (around add rsp, 40): add rsp,40 (48 83 c4 28), pop r14 (41 5e), pop r15 (41 5f), ret (c3)
+    // Expected bytecode suffix (around add rsp, 32): add rsp,32 (48 83 c4 20), pop r14 (41 5e), pop r15 (41 5f), ret (c3)
     let tmp_file = PathBuf::from("/tmp/Test18.pdx");
     let source = r#"module Test18 = structure {
   pub let target_ms : (u64) -> u64 = fn(x : u64) -> x @abi("ms")
@@ -111,16 +113,16 @@ fn paideia_to_ms_call_pops_r14_r15_after_shadow_restore() {
     elf::assert_elf64_magic(&bytes);
 
     if let Some(caller_bytes) = elf::symbol_bytes(&bytes, "caller_paideia") {
-        // Expected: 48 83 c4 28 (add rsp, 40) then 41 5e (pop r14) then 41 5f (pop r15) then c3 (ret)
+        // Expected: 48 83 c4 20 (add rsp, 32) then 41 5e (pop r14) then 41 5f (pop r15) then c3 (ret)
         let has_pop_sequence = caller_bytes.windows(8).any(|w| {
-            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xc4 && w[3] == 0x28 &&  // add rsp, 40
+            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xc4 && w[3] == 0x20 &&  // add rsp, 32
             w[4] == 0x41 && w[5] == 0x5e &&  // pop r14
             w[6] == 0x41 && w[7] == 0x5f    // pop r15
         });
 
         assert!(
             has_pop_sequence,
-            "Expected 'add rsp, 40; pop r14; pop r15' bytecode in caller_paideia. Got: {}",
+            "Expected 'add rsp, 32; pop r14; pop r15' bytecode in caller_paideia. Got: {}",
             bytes_to_hex(&caller_bytes)
         );
     } else {
@@ -132,7 +134,7 @@ fn paideia_to_ms_call_pops_r14_r15_after_shadow_restore() {
 fn paideia_to_ms_call_full_sequence_byte_exact() {
     // Full end-to-end test: verify the exact sequence.
     // Caller (unannotated) → 1-arg call to @abi("ms") callee.
-    // Expected sequence: push r15; push r14; sub rsp,40; mov rcx, rdi; call target; add rsp,40; pop r14; pop r15; ret
+    // Expected sequence: push r15; push r14; sub rsp,32; mov rcx, rdi; call target; add rsp,32; pop r14; pop r15; ret
     let tmp_file = PathBuf::from("/tmp/Test19.pdx");
     let source = r#"module Test19 = structure {
   pub let target_ms : (u64) -> u64 = fn(x : u64) -> x @abi("ms")
@@ -165,8 +167,8 @@ fn paideia_to_ms_call_full_sequence_byte_exact() {
 
     if let Some(caller_bytes) = elf::symbol_bytes(&bytes, "caller_paideia") {
         // Check that the sequence contains all key elements in order:
-        // push r15 (41 57), push r14 (41 56), sub rsp,40 (48 83 ec 28),
-        // mov rcx, rdi (48 89 f9), call (e8), add rsp,40 (48 83 c4 28),
+        // push r15 (41 57), push r14 (41 56), sub rsp,32 (48 83 ec 20),
+        // mov rcx, rdi (48 89 f9), call (e8), add rsp,32 (48 83 c4 20),
         // pop r14 (41 5e), pop r15 (41 5f), ret (c3)
 
         // Look for push r15 first
@@ -180,9 +182,9 @@ fn paideia_to_ms_call_full_sequence_byte_exact() {
 
         let push_r14_idx = push_r14_idx.unwrap();
         let sub_rsp_idx = caller_bytes[push_r14_idx..].windows(4).position(|w| {
-            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xec && w[3] == 0x28
+            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xec && w[3] == 0x20
         }).map(|i| push_r14_idx + i);
-        assert!(sub_rsp_idx.is_some(), "Missing 'sub rsp, 40' after push r14");
+        assert!(sub_rsp_idx.is_some(), "Missing 'sub rsp, 32' after push r14");
 
         let sub_rsp_idx = sub_rsp_idx.unwrap();
         let call_idx = caller_bytes[sub_rsp_idx..].windows(1).position(|w| w[0] == 0xe8)
@@ -191,9 +193,9 @@ fn paideia_to_ms_call_full_sequence_byte_exact() {
 
         let call_idx = call_idx.unwrap();
         let add_rsp_idx = caller_bytes[call_idx..].windows(4).position(|w| {
-            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xc4 && w[3] == 0x28
+            w[0] == 0x48 && w[1] == 0x83 && w[2] == 0xc4 && w[3] == 0x20
         }).map(|i| call_idx + i);
-        assert!(add_rsp_idx.is_some(), "Missing 'add rsp, 40' after call");
+        assert!(add_rsp_idx.is_some(), "Missing 'add rsp, 32' after call");
 
         let add_rsp_idx = add_rsp_idx.unwrap();
         let pop_r14_idx = caller_bytes[add_rsp_idx..].windows(2).position(|w| w[0] == 0x41 && w[1] == 0x5e)
@@ -212,8 +214,8 @@ fn paideia_to_ms_call_full_sequence_byte_exact() {
 #[test]
 fn paideia_to_ms_call_alignment_preserved_at_call() {
     // Verify that the CALL instruction appears at the correct position:
-    // after all pushes (8 bytes) + sub rsp,40 (4 bytes) = offset 12.
-    // After call, should see add rsp,40, then pops, then ret.
+    // after all pushes (8 bytes) + sub rsp,32 (4 bytes) = offset 12.
+    // After call, should see add rsp,32, then pops, then ret.
     let tmp_file = PathBuf::from("/tmp/Test20.pdx");
     let source = r#"module Test20 = structure {
   pub let target_ms : (u64) -> u64 = fn(x : u64) -> x @abi("ms")

@@ -11,6 +11,7 @@ mod build_emit {
     pub mod add_sub_mem_1328;
     pub mod narrow_reg_1605;
     pub mod narrow_alu_gas;
+    pub mod rip_alu_gas_1628;
     pub mod keyword_labels;
     pub mod array_storage_arity;
     pub mod stack_abi_verify;
@@ -22,6 +23,7 @@ mod build_emit {
     pub mod bind_match_1623;
     pub mod bare_ret_before_label;
     pub mod bridge_thunk;
+    pub mod call_align_1625;
     pub mod bss_array_length_const;
     pub mod bss_reloc;
     pub mod call_sym;

@@ -90,3 +90,11 @@ ml-kem = { workspace = true, default-features = false, features = ["deterministi
 # `paideia-pq-sign/src/mldsa.rs` for the offline-tools sibling that
 # consumes the same crate at a std-linked API level.
 ml-dsa = { workspace = true, optional = true }
+# Volatile wiping of thunk scratch (#1626). Already in the graph through
+# chacha20poly1305; no default features, so no `alloc`/`std` pulled in.
+zeroize = { version = "1", default-features = false }
+
+# Shadows the satellite runtime's bump pool with its own global allocator.
+[[test]]
+name = "thunk_heap"
+harness = false

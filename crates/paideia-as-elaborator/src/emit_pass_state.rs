@@ -319,6 +319,15 @@ pub struct EmitPassState {
     /// resumes the shared counter from that base while lowering the
     /// statement's real instructions, so they land in their true position.
     pub(crate) unsafe_stmt_expr_order_base: StmtExprOrderBase,
+
+    /// True while lowering statements inside an `unsafe` block: the
+    /// surrounding hand-written asm owns rsp, so call sites cannot derive
+    /// their alignment (#1625).
+    pub(crate) rsp_author_owned: bool,
+
+    /// Bytes pushed or reserved by enclosing call sequences whose CALL is
+    /// still pending, e.g. around a nested call at argument position 0.
+    pub(crate) inflight_call_bytes: u32,
 }
 
 impl Default for EmitPassState {
@@ -363,6 +372,8 @@ impl Default for EmitPassState {
             unsafe_stmt_expr_order_base: Default::default(),
             atomic_bindings: Default::default(),
             struct_field_endian: Default::default(),
+            rsp_author_owned: false,
+            inflight_call_bytes: 0,
         }
     }
 }
@@ -570,6 +581,14 @@ impl EmitPassState {
     #[must_use]
     pub fn was_frame_prologue_emitted(&self, lambda_id: u32) -> bool {
         self.emitted_frame_prologue.contains(&lambda_id)
+    }
+
+    /// True if `push rbp` has run or will run before the next instruction
+    /// this lambda emits (the prologue is injected lazily).
+    #[must_use]
+    pub fn has_frame_push(&self, lambda_id: u32) -> bool {
+        self.emitted_frame_prologue.contains(&lambda_id)
+            || self.pending_frame_prologue.contains(&lambda_id)
     }
 
     // ── ISR entry sugar tracking (paideia-as#1278 phase 2) ───────────────

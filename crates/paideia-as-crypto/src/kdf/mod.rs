@@ -43,6 +43,11 @@ pub enum KdfError {
     #[error("invalid output length: {0} bytes")]
     InvalidOutputLen(usize),
 
+    /// The working memory the primitive needs could not be allocated.
+    /// Carries no payload: building one would allocate again (#1626).
+    #[error("KDF working memory unavailable")]
+    OutOfMemory,
+
     /// The primitive failed internally. Kept generic because the
     /// underlying crate's error type is not stable across major
     /// versions.

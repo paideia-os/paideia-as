@@ -242,13 +242,14 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "paideia-as-crypto"
-version = "0.36.54"
+version = "0.43.3"
 dependencies = [
  "argon2",
  "blake3",
  "chacha20poly1305",
  "ml-kem",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

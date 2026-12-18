@@ -158,29 +158,13 @@ pub const MS_ARG_REGS: [RegId; 4] = [RCX, RDX, R8, R9];
 /// frame and must be accounted for in stack offset calculations.
 pub const MS_SHADOW_SPACE_BYTES: u32 = 32;
 
-/// MS x64 caller-side shadow-space frame bump (in bytes).
-///
-/// The caller must decrement RSP by this amount before emitting arguments
-/// and a CALL to an MS x64 ABI function. This includes the 32-byte shadow
-/// space plus 8 bytes for the return address: (32 + 8) = 40.
-///
-/// MVP assumption: no caller-side prologue push before the shadow prelude.
-/// When caller-side prologue push support is added, revisit this constant.
-pub const MS_CALL_STACK_BUMP: u32 = 40;
-
-/// #1192: Padding added to MS shadow-space bump when the scratch-save count
-/// is odd, restoring RSP ≡ 0 mod 16 at CALL as required by MS ABI.
-/// When scratch_save_set.len() % 2 == 1, use MS_CALL_STACK_BUMP + MS_CALL_STACK_BUMP_ODD_PAD
-/// instead of MS_CALL_STACK_BUMP alone.
-pub const MS_CALL_STACK_BUMP_ODD_PAD: u32 = 8;
-
-/// #1195: pad added to paideia→SysV cross-ABI call sequence when the
-/// scratch-save count is even, restoring RSP ≡ 0 mod 16 at CALL as required
-/// by SysV ABI. bridge_saves contributes 2 pushes for cross-ABI calls;
-/// combined with entry RSP ≡ 8 mod 16, even scratch counts leave RSP = 8
-/// mod 16 at CALL (misaligned). Adding 8 shifts alignment back to 0 mod 16.
-/// N odd cases are already aligned by parity — no bump needed.
-pub const SYSV_CALL_ALIGN_PAD: u32 = 8;
+/// Bytes that bring a CALL to rsp % 16 == 0 (SysV and MS x64 alike), given
+/// the bytes below the last 16-aligned rsp: the caller's own return address,
+/// its frame, and the call sequence's pushes and reservations (#1625).
+#[must_use]
+pub const fn call_align_pad(bytes_below_aligned: u32) -> u32 {
+    (16 - bytes_below_aligned % 16) % 16
+}
 
 /// Return-value register.
 pub const RET: RegId = RAX;

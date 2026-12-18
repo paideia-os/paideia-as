@@ -9,6 +9,7 @@
 //!   * `fixture` — resolve fixture paths under `tests/build-emit/` and friends
 //!   * `elf`     — thin ELF-parsing helpers on top of the `object` crate
 //!   * `expected` — parse `*.expected_bytes.txt` sidecars
+//!   * `rsp_walk` — rsp tracking over emitted code, for call-alignment checks
 //!
 //! Each sub-module carries `#![allow(dead_code)]` because Cargo builds one
 //! copy per test binary and each binary uses only a slice of the surface.
@@ -20,3 +21,4 @@ pub mod expected;
 pub mod fixture;
 pub mod fnv1a;
 pub mod harness;
+pub mod rsp_walk;

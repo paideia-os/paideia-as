@@ -7,6 +7,10 @@ use paideia_as_ir::instruction::{IntWidth, Operand, RegId};
 
 use super::OperandError;
 
+/// `rip` as a register id: outside every GPR range, so a memory operand can
+/// tell `[rip + ...]` from a base register.
+pub(super) const RIP: RegId = RegId(0xFF);
+
 /// Parse a register operand from an Ident node or ExprPath (single-segment).
 pub(super) fn parse_register_from_ident(
     ast: &AstArena,
@@ -273,7 +277,7 @@ pub(super) fn register_name_to_regid(name: &str) -> Option<RegId> {
         // PA10-006j: Must be recognized as a register to allow fallback to parse_address_to_sib
         // when try_parse_symbol_memory doesn't match [rip + symbol] pattern.
         // Returns sentinel value 0xFF which is outside all normal register ranges.
-        "rip" => Some(RegId(0xFF)),
+        "rip" => Some(RIP),
 
         _ => None,
     }

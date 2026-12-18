@@ -27,12 +27,13 @@
 //! `rng` module (issue `v0.33-003`) will provide the secure random
 //! source used to sample fresh nonces.
 
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 
 use chacha20poly1305::{
-    ChaCha20Poly1305 as ChaChaCipher, Nonce,
-    aead::{Aead as _, KeyInit, Payload},
+    ChaCha20Poly1305 as ChaChaCipher, Key, Nonce, Tag,
+    aead::{AeadInPlace, KeyInit},
 };
+use zeroize::Zeroize;
 
 use super::{Aead, AeadError};
 
@@ -76,6 +77,39 @@ pub struct ChaCha20Poly1305Params<'a> {
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ChaCha20Poly1305;
 
+impl ChaCha20Poly1305 {
+    /// Encrypt `buf` in place and return the tag. Allocates nothing, so the
+    /// FFI thunks can run it on a caller's buffer (#1626).
+    pub fn seal_in_place(
+        params: &ChaCha20Poly1305Params<'_>,
+        buf: &mut [u8],
+    ) -> Result<[u8; TAG_LEN], AeadError> {
+        let cipher = ChaChaCipher::new(Key::from_slice(params.key));
+        cipher
+            .encrypt_in_place_detached(Nonce::from_slice(params.nonce), params.aad, buf)
+            .map(Into::into)
+            .map_err(|_| AeadError::MessageTooLong)
+    }
+
+    /// Verify `tag` over `aad || buf`, then decrypt `buf` in place. On failure
+    /// `buf` is zeroed, so no unauthenticated bytes reach the caller.
+    pub fn open_in_place(
+        params: &ChaCha20Poly1305Params<'_>,
+        buf: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> Result<(), AeadError> {
+        let cipher = ChaChaCipher::new(Key::from_slice(params.key));
+        // The crate checks the tag before decrypting and folds every
+        // failure into one opaque error: an authentication failure here.
+        cipher
+            .decrypt_in_place_detached(Nonce::from_slice(params.nonce), params.aad, buf, Tag::from_slice(tag))
+            .map_err(|_| {
+                buf.zeroize();
+                AeadError::AuthenticationFailed
+            })
+    }
+}
+
 impl Aead for ChaCha20Poly1305 {
     type Params<'a>
         = ChaCha20Poly1305Params<'a>
@@ -83,48 +117,32 @@ impl Aead for ChaCha20Poly1305 {
         Self: 'a;
 
     fn seal(params: &Self::Params<'_>, plaintext: &[u8]) -> Result<Vec<u8>, AeadError> {
-        // params.key is a fixed-size &[u8; KEY_LEN], so new_from_slice
-        // never returns InvalidLength here — but we surface it as an
-        // internal-primitive error rather than panic to keep the trait
-        // total.
-        let cipher = ChaChaCipher::new_from_slice(params.key)
-            .map_err(|e| AeadError::Primitive(format!("{e}")))?;
-        let nonce = Nonce::from_slice(params.nonce);
-        cipher
-            .encrypt(
-                nonce,
-                Payload {
-                    msg: plaintext,
-                    aad: params.aad,
-                },
-            )
-            .map_err(|e| AeadError::Primitive(format!("{e}")))
+        let mut sealed = Vec::with_capacity(plaintext.len() + TAG_LEN);
+        sealed.extend_from_slice(plaintext);
+        match Self::seal_in_place(params, &mut sealed) {
+            Ok(tag) => {
+                sealed.extend_from_slice(&tag);
+                Ok(sealed)
+            }
+            Err(e) => {
+                sealed.zeroize();
+                Err(e)
+            }
+        }
     }
 
     fn open(params: &Self::Params<'_>, sealed: &[u8]) -> Result<Vec<u8>, AeadError> {
-        if sealed.len() < TAG_LEN {
+        let Some(ct_len) = sealed.len().checked_sub(TAG_LEN) else {
             return Err(AeadError::CiphertextTooShort {
                 got: sealed.len(),
                 expected: TAG_LEN,
             });
-        }
-        let cipher = ChaChaCipher::new_from_slice(params.key)
-            .map_err(|e| AeadError::Primitive(format!("{e}")))?;
-        let nonce = Nonce::from_slice(params.nonce);
-        // The chacha20poly1305 crate flattens all decryption failures
-        // (auth-tag mismatch, invalid length, …) into a single opaque
-        // Error type. Any failure at this layer is by construction an
-        // authentication failure — the length check above already
-        // rules out CiphertextTooShort — so we surface it as such.
-        cipher
-            .decrypt(
-                nonce,
-                Payload {
-                    msg: sealed,
-                    aad: params.aad,
-                },
-            )
-            .map_err(|_| AeadError::AuthenticationFailed)
+        };
+        let (ct, tag) = sealed.split_at(ct_len);
+        let tag: &[u8; TAG_LEN] = tag.try_into().expect("split leaves TAG_LEN bytes");
+        let mut plaintext = ct.to_vec();
+        Self::open_in_place(params, &mut plaintext, tag)?;
+        Ok(plaintext)
     }
 }
 

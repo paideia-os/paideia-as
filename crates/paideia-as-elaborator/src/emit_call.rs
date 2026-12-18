@@ -449,28 +449,37 @@ impl EmitWalker {
         let ms_stack_arg_bytes: u32 = (ms_stack_arg_count as u32) * 8;
         let ms_stack_arg_pad: u32 = if ms_stack_arg_count % 2 == 1 { 8 } else { 0 };
 
-        // #1192: Compute dynamic MS shadow-space bump based on scratch-save parity.
-        // Entry RSP ≡ 8 mod 16 (return address already on stack).
-        // bridge_saves = 2 pushes (R15, R14) if paideia→MS/SysV crossing, else 0.
-        // scratch_saves = scratch_save_set.len() pushes.
-        // Total prelude bump = bridge_saves*8 + ms_bump + scratch_saves*8.
-        // Require: (bridge_saves*8 + ms_bump + scratch_saves*8 + 8) ≡ 16 mod 16
-        // ⟹ ms_bump ≡ 0 mod 16 when (bridge_saves + scratch_saves) is even
-        // ⟹ ms_bump ≡ 8 mod 16 when (bridge_saves + scratch_saves) is odd
-        // When callee_abi == Ms, both even and odd cases need ms_bump ≥ 40.
-        // If scratch_save_set.len() is odd, add 8 to restore 0-mod-16 alignment.
-        //
-        // v0.21-001 (#1277): `ms_stack_arg_bytes + ms_stack_arg_pad` reserves the
-        // stack-passed-arg slots above the 32-byte shadow area; both addends are
-        // multiples of 16 together (raw bytes + odd-count pad), so the base
-        // alignment invariant above is preserved.
+        // #1625: one pad aligns the CALL for every callee ABI. The shadow,
+        // stack-arg and sret areas are 16-byte multiples, so only the bridge
+        // and scratch pushes move the parity. A recipe that never CALLs gets
+        // no pad: its early return skips the matching release.
+        let stdlib_recipe = resolve_stdlib_trait_method(&target_name).and_then(|(trait_name, method_name)| {
+            crate::stdlib_lowering::lower_stdlib_method(
+                &trait_name,
+                &method_name,
+                self.current_mode(),
+                arg_ids,
+                arena,
+            )
+        });
+        let emits_call = !matches!(&stdlib_recipe, Some(Ok(r)) if r.extern_target.is_none());
+        let seq_pushes = 8 * (bridge_saves.len() + scratch_save_set.len()) as u32;
+        let align_pad: u32 = if !emits_call {
+            0
+        } else {
+            match self.call_align_pad(seq_pushes, arena) {
+                Some(pad) => pad,
+                // rsp is author-owned: cross-ABI calls keep the entry-parity
+                // assumption they always made; plain calls are left alone.
+                None if callee_abi == CallingConvention::Ms || !bridge_saves.is_empty() => {
+                    abi::call_align_pad(8 + seq_pushes)
+                }
+                None => 0,
+            }
+        };
+
         let ms_bump: u32 = if callee_abi == CallingConvention::Ms {
-            let base = if scratch_save_set.len() % 2 == 1 {
-                abi::MS_CALL_STACK_BUMP + abi::MS_CALL_STACK_BUMP_ODD_PAD
-            } else {
-                abi::MS_CALL_STACK_BUMP
-            };
-            base + ms_stack_arg_bytes + ms_stack_arg_pad
+            abi::MS_SHADOW_SPACE_BYTES + ms_stack_arg_bytes + ms_stack_arg_pad + align_pad
         } else {
             0
         };
@@ -493,25 +502,11 @@ impl EmitWalker {
         let sysv_stack_arg_bytes: u32 = (sysv_stack_arg_count as u32) * 8;
         let sysv_stack_arg_pad: u32 = if sysv_stack_arg_count % 2 == 1 { 8 } else { 0 };
 
-        // #1195: Compute dynamic SysV alignment pad based on scratch-save parity.
-        // Only for EXPLICIT SysV ABI calls (callee_abi_option == Some(Sysv)) with bridge saves.
-        // When paideia→SysV cross-call and scratch count is even, emit 8-byte pad before
-        // scratch saves to restore RSP ≡ 0 mod 16 at CALL.
-        let sysv_align_pad: u32 = if callee_abi_option == Some(CallingConvention::Sysv) && !bridge_saves.is_empty() {
-            if scratch_save_set.len().is_multiple_of(2) {
-                abi::SYSV_CALL_ALIGN_PAD
-            } else {
-                0
-            }
+        let sysv_bump: u32 = if callee_abi == CallingConvention::Sysv {
+            sysv_stack_arg_bytes + sysv_stack_arg_pad + align_pad
         } else {
             0
         };
-
-        // v0.22.0 (#1326 phase 2): total SysV prelude/postlude bump combines
-        // the stack-arg reservation (independently mod-16, see above) with
-        // the pre-existing #1195 bridge-parity pad. Both addends preserve
-        // RSP mod 16 on their own, so they compose additively.
-        let sysv_bump: u32 = sysv_stack_arg_bytes + sysv_stack_arg_pad + sysv_align_pad;
 
         // Emit caller-side bridge prelude (push R15, R14) if crossing paideia→MS/SysV
         // Use first_id for the first push, subsequent pushes get fresh IDs
@@ -540,6 +535,31 @@ impl EmitWalker {
             }
         }
 
+        // Scratch saves sit above the shadow space and stack arguments, so
+        // neither the callee's reads nor its home-slot writes reach them (#1627).
+        for &reg in &scratch_save_set {
+            let scratch_save_id = if first_emission {
+                first_emission = false;
+                first_id
+            } else {
+                self.alloc_synthetic_id()
+            };
+
+            let mut push_ops: SmallVec<[Operand; 3]> = SmallVec::new();
+            push_ops.push(Operand::Reg(reg));
+
+            let push_inst = Instruction {
+                mnemonic: Mnemonic::Push,
+                operands: push_ops,
+                encoding_hint: None,
+                byte_offset_in_text: None,
+                mode: self.current_mode(),
+                emission_order: 0,
+            };
+
+            self.emit_inst(scratch_save_id, push_inst);
+        }
+
         // Emit MS x64 prelude: sub rsp, ms_bump (dynamic based on scratch-save parity)
         if callee_abi == CallingConvention::Ms {
             let ms_prelude_id = if first_emission {
@@ -565,8 +585,7 @@ impl EmitWalker {
             self.emit_inst(ms_prelude_id, prelude_inst);
         }
 
-        // #1195 / v0.22.0 (#1326 phase 2): Emit combined SysV prelude bump —
-        // stack-arg reservation (idx ≥ 6) plus the #1195 bridge-parity pad.
+        // SysV prelude bump: stack-arg reservation (idx ≥ 6) plus the #1625 pad.
         if sysv_bump > 0 {
             let sysv_prelude_id = if first_emission {
                 first_emission = false;
@@ -589,27 +608,6 @@ impl EmitWalker {
             };
 
             self.emit_inst(sysv_prelude_id, prelude_inst);
-        }
-
-        // Issue #1163 (corrective): Spill live caller-save scratch bindings before arg-MOVs
-        // scratch_save_set was computed earlier (before MS prelude) for #1192 alignment calculation.
-        // Now emit the push instructions for each register in the set.
-        for &reg in &scratch_save_set {
-            let scratch_save_id = self.alloc_synthetic_id();
-
-            let mut push_ops: SmallVec<[Operand; 3]> = SmallVec::new();
-            push_ops.push(Operand::Reg(reg));
-
-            let push_inst = Instruction {
-                mnemonic: Mnemonic::Push,
-                operands: push_ops,
-                encoding_hint: None,
-                byte_offset_in_text: None,
-                mode: self.current_mode(),
-                emission_order: 0,
-            };
-
-            self.emit_inst(scratch_save_id, push_inst);
         }
 
         // PAS-DEBT-B4-002 Slice B (paideia-as#1554): caller-side sret
@@ -742,6 +740,15 @@ impl EmitWalker {
             }
         }
 
+        // Everything this sequence has pushed or reserved so far; a nested
+        // call emitted before our CALL sits below it (#1625).
+        let transient_sret: u32 = if aggregate_shape.needs_sret() && persistent_slot.is_none() {
+            aggregate_shape.sret_slot_bytes()
+        } else {
+            0
+        };
+        let seq_bytes_in_flight = seq_pushes + ms_bump + sysv_bump + transient_sret;
+
         // #1226: Classify pos-0 argument for register-pair enum handling.
         // This determines whether pos-0 should be hoisted out of the sequential loop.
         let pos_zero_pair = self.classify_pos_zero_pair(arg_ids, arena);
@@ -750,14 +757,7 @@ impl EmitWalker {
         // arg-convention awareness. Literal recipes skip arg-marshalling entirely;
         // SysVRegs recipes fall through to arg-marshalling then splice.
         let mut sysv_recipe: Option<crate::stdlib_lowering::LoweringRecipe> = None;
-        if let Some((trait_name, method_name)) = resolve_stdlib_trait_method(&target_name)
-            && let Some(recipe_result) = crate::stdlib_lowering::lower_stdlib_method(
-                &trait_name,
-                &method_name,
-                self.current_mode(),
-                arg_ids,
-                arena,
-            ) {
+        if let Some(recipe_result) = stdlib_recipe {
                 match recipe_result {
                     Ok(recipe) => match recipe.arg_convention {
                         ArgConvention::Literal => {
@@ -862,7 +862,8 @@ impl EmitWalker {
                     // the MS prelude — both fire before this loop is entered on
                     // every MS-callee call path. Nothing to hand `first_id` here;
                     // always allocate a fresh id.
-                    let stack_off: i32 = 32
+                    let stack_off: i32 = transient_sret as i32
+                        + 32
                         + 8 * (arg_idx as i32 - abi::MS_ARG_REGS.len() as i32);
                     let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                     match arg_node_kind {
@@ -986,8 +987,8 @@ impl EmitWalker {
                 // consumed by bridge_saves and/or the SysV prelude — both
                 // fire before this loop is entered on every SysV-callee
                 // call path. Always allocate a fresh id.
-                let stack_off: i32 =
-                    8 * (arg_idx as i32 - abi::ARG_REGS.len() as i32);
+                let stack_off: i32 = transient_sret as i32
+                    + 8 * (arg_idx as i32 - abi::ARG_REGS.len() as i32);
                 let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                 match arg_node_kind {
                     Some(IrKind::Literal) => {
@@ -1320,7 +1321,9 @@ impl EmitWalker {
                 }
                 PosZeroPair::NestedApp { callee, nested_args } => {
                     // Recursive call to emit nested app; return value lands in RAX + RDX
+                    self.state.inflight_call_bytes += seq_bytes_in_flight;
                     self.emit_call_expr(lambda_node_id, callee.clone(), nested_args, arena);
+                    self.state.inflight_call_bytes -= seq_bytes_in_flight;
                 }
                 PosZeroPair::LiteralCons { disc, payload } => {
                     // Emit discriminant to RAX
@@ -1511,29 +1514,7 @@ impl EmitWalker {
                 }
             }
 
-        // Issue #1163 (corrective): Restore spilled caller-save scratch bindings after CALL,
-        // BEFORE MS postlude. This ensures RSP is still pointing to the saved registers
-        // when we pop them. After we restore all scratch regs, THEN adjust RSP by MS postlude.
-        // Pop in REVERSE order (LIFO)
-        for &reg in scratch_save_set.iter().rev() {
-            let scratch_restore_id = self.alloc_synthetic_id();
-
-            let mut pop_ops: SmallVec<[Operand; 3]> = SmallVec::new();
-            pop_ops.push(Operand::Reg(reg));
-
-            let pop_inst = Instruction {
-                mnemonic: Mnemonic::Pop,
-                operands: pop_ops,
-                encoding_hint: None,
-                byte_offset_in_text: None,
-                mode: self.current_mode(),
-                emission_order: 0,
-            };
-
-            self.emit_inst(scratch_restore_id, pop_inst);
-        }
-
-        // #1195 / v0.22.0 (#1326 phase 2): Emit combined SysV postlude
+        // SysV postlude
         // (matches the combined SysV prelude above).
         if sysv_bump > 0 {
             let sysv_postlude_id = self.alloc_synthetic_id();
@@ -1572,6 +1553,25 @@ impl EmitWalker {
             };
 
             self.emit_inst(ms_postlude_id, postlude_inst);
+        }
+
+        // Restore scratch saves once the stack area is released, LIFO.
+        for &reg in scratch_save_set.iter().rev() {
+            let scratch_restore_id = self.alloc_synthetic_id();
+
+            let mut pop_ops: SmallVec<[Operand; 3]> = SmallVec::new();
+            pop_ops.push(Operand::Reg(reg));
+
+            let pop_inst = Instruction {
+                mnemonic: Mnemonic::Pop,
+                operands: pop_ops,
+                encoding_hint: None,
+                byte_offset_in_text: None,
+                mode: self.current_mode(),
+                emission_order: 0,
+            };
+
+            self.emit_inst(scratch_restore_id, pop_inst);
         }
 
         // Emit caller-side bridge postlude (pop R14, R15) if crossing paideia→MS/SysV

@@ -511,7 +511,7 @@ fn slice_b_fallback_when_no_caller_slot() {
     walker.state_mut().mark_lambda_no_frame(caller_lambda.get());
     walker.walk(&mut arena);
 
-    let insts = insts_for(&walker, caller_lambda);
+    let insts = super::without_align_pad(insts_for(&walker, caller_lambda));
 
     // Slice B transient sequence: sub rsp, 32; lea rdi, [rsp+0]; mov rsi, 11; mov rdx, 22; call; add rsp, 32; ret.
     let mnems: Vec<Mnemonic> = insts.iter().map(|i| i.mnemonic).collect();

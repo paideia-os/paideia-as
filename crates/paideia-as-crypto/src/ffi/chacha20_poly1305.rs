@@ -14,9 +14,11 @@
 // FFI shim can dereference caller-supplied raw pointers.
 #![allow(unsafe_code)]
 
-use core::slice;
+use core::{ptr, slice};
 
-use crate::aead::{Aead, ChaCha20Poly1305, TAG_LEN};
+use crate::aead::{ChaCha20Poly1305, TAG_LEN};
+
+use zeroize::Zeroize;
 
 use super::{
     PDX_CRYPTO_ERR_BUFFER_TOO_SMALL, PDX_CRYPTO_ERR_INVALID_LENGTH,
@@ -64,6 +66,9 @@ pub struct AeadParamsC {
 /// returns `PDX_CRYPTO_ERR_BUFFER_TOO_SMALL` and no bytes are
 /// written.
 ///
+/// Encrypts in place in `out_ptr` and allocates nothing (#1626);
+/// `plaintext_ptr` may equal `out_ptr`.
+///
 /// # Safety
 ///
 /// * `params` must point to a live [`AeadParamsC`] whose `key_ptr` and
@@ -73,6 +78,8 @@ pub struct AeadParamsC {
 /// * `out_ptr` must be non-NULL and valid for writes of `out_cap`
 ///   bytes.
 /// * `written` must be non-NULL and valid for a `usize` write.
+/// * `out_ptr[..out_cap]` must not overlap the key, nonce or AAD that
+///   `params` references.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn paideia_crypto_chacha20_poly1305_seal(
     params: *const AeadParamsC,
@@ -85,7 +92,9 @@ pub unsafe extern "C" fn paideia_crypto_chacha20_poly1305_seal(
     if params.is_null() || out_ptr.is_null() || written.is_null() {
         return PDX_CRYPTO_ERR_INVALID_PARAM;
     }
-    let needed = plaintext_len.saturating_add(TAG_LEN);
+    let Some(needed) = plaintext_len.checked_add(TAG_LEN) else {
+        return PDX_CRYPTO_ERR_INVALID_LENGTH;
+    };
     if out_cap < needed {
         return PDX_CRYPTO_ERR_BUFFER_TOO_SMALL;
     }
@@ -93,27 +102,27 @@ pub unsafe extern "C" fn paideia_crypto_chacha20_poly1305_seal(
         Ok(p) => p,
         Err(code) => return code,
     };
-    let plaintext = if plaintext_len == 0 {
-        &[][..]
-    } else if plaintext_ptr.is_null() {
-        return PDX_CRYPTO_ERR_INVALID_PARAM;
-    } else {
-        // SAFETY: caller-asserted precondition.
-        unsafe { slice::from_raw_parts(plaintext_ptr, plaintext_len) }
-    };
-
-    match ChaCha20Poly1305::seal(&typed_params, plaintext) {
-        Ok(sealed) => {
-            // Length is always `plaintext_len + TAG_LEN` for CC20-P1305; assert.
-            debug_assert_eq!(sealed.len(), needed);
-            // SAFETY: `out_cap >= needed` (checked above); `sealed.len() == needed`.
-            unsafe {
-                core::ptr::copy_nonoverlapping(sealed.as_ptr(), out_ptr, sealed.len());
-                *written = sealed.len();
-            }
+    if plaintext_len > 0 {
+        if plaintext_ptr.is_null() {
+            return PDX_CRYPTO_ERR_INVALID_PARAM;
+        }
+        // SAFETY: caller-asserted ranges; `ptr::copy` tolerates overlap.
+        unsafe { ptr::copy(plaintext_ptr, out_ptr, plaintext_len) };
+    }
+    // SAFETY: `out_cap >= needed` (checked above).
+    let out = unsafe { slice::from_raw_parts_mut(out_ptr, needed) };
+    let (body, tag_slot) = out.split_at_mut(plaintext_len);
+    match ChaCha20Poly1305::seal_in_place(&typed_params, body) {
+        Ok(tag) => {
+            tag_slot.copy_from_slice(&tag);
+            // SAFETY: caller-asserted valid `usize` write.
+            unsafe { *written = needed };
             PDX_CRYPTO_OK
         }
-        Err(e) => aead_err_code(&e),
+        Err(e) => {
+            body.zeroize();
+            aead_err_code(&e)
+        }
     }
 }
 
@@ -129,8 +138,10 @@ pub unsafe extern "C" fn paideia_crypto_chacha20_poly1305_seal(
 /// `PDX_CRYPTO_ERR_INVALID_LENGTH`, undersized outputs return
 /// `PDX_CRYPTO_ERR_BUFFER_TOO_SMALL`.
 ///
-/// On tag mismatch the call returns
-/// `PDX_CRYPTO_ERR_AUTHENTICATION` and does not write to `out_ptr`.
+/// Decrypts in place in `out_ptr` and allocates nothing (#1626);
+/// `sealed_ptr` may equal `out_ptr`. On tag mismatch the call returns
+/// `PDX_CRYPTO_ERR_AUTHENTICATION` and `out_ptr[..sealed_len - TAG_LEN]`
+/// is zeroed.
 ///
 /// # Safety
 ///
@@ -160,17 +171,19 @@ pub unsafe extern "C" fn paideia_crypto_chacha20_poly1305_open(
         Ok(p) => p,
         Err(code) => return code,
     };
-    // SAFETY: caller-asserted precondition; sealed_len is > 0 here.
-    let sealed = unsafe { slice::from_raw_parts(sealed_ptr, sealed_len) };
-
-    match ChaCha20Poly1305::open(&typed_params, sealed) {
-        Ok(plaintext) => {
-            debug_assert_eq!(plaintext.len(), plaintext_needed);
-            // SAFETY: `out_cap >= plaintext.len()` (checked above).
-            unsafe {
-                core::ptr::copy_nonoverlapping(plaintext.as_ptr(), out_ptr, plaintext.len());
-                *written = plaintext.len();
-            }
+    // Read the tag before `out` can overwrite it.
+    let mut tag = [0u8; TAG_LEN];
+    // SAFETY: caller-asserted ranges; `ptr::copy` tolerates overlap.
+    unsafe {
+        ptr::copy_nonoverlapping(sealed_ptr.add(plaintext_needed), tag.as_mut_ptr(), TAG_LEN);
+        ptr::copy(sealed_ptr, out_ptr, plaintext_needed);
+    }
+    // SAFETY: `out_cap >= plaintext_needed` (checked above).
+    let body = unsafe { slice::from_raw_parts_mut(out_ptr, plaintext_needed) };
+    match ChaCha20Poly1305::open_in_place(&typed_params, body, &tag) {
+        Ok(()) => {
+            // SAFETY: caller-asserted valid `usize` write.
+            unsafe { *written = plaintext_needed };
             PDX_CRYPTO_OK
         }
         Err(e) => aead_err_code(&e),

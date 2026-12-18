@@ -97,6 +97,7 @@ impl EmitWalker {
             }
         }
 
+        let align_pad = self.emit_call_align_sub(0, arena, &mut None);
         let call_id = self.alloc_synthetic_id();
         let mut call_ops: SmallVec<[Operand; 3]> = SmallVec::new();
         call_ops.push(Operand::Reg(r11));
@@ -112,6 +113,7 @@ impl EmitWalker {
 },
         );
 
+        self.emit_rsp_release(align_pad);
         let ret_id = self.alloc_synthetic_id();
         self.emit_ret(ret_id, arena);
     }
@@ -182,6 +184,7 @@ impl EmitWalker {
             }
         }
 
+        let align_pad = self.emit_call_align_sub(0, arena, &mut first_id_opt);
         let call_id = first_id_opt.take().unwrap_or_else(|| self.alloc_synthetic_id());
         let mut call_ops: SmallVec<[Operand; 3]> = SmallVec::new();
         call_ops.push(Operand::MemRipRelSym {
@@ -200,6 +203,7 @@ impl EmitWalker {
 },
         );
 
+        self.emit_rsp_release(align_pad);
         let ret_id = first_id_opt.take().unwrap_or_else(|| self.alloc_synthetic_id());
         self.emit_ret(ret_id, arena);
     }
@@ -292,6 +296,7 @@ impl EmitWalker {
         }
 
         // Step 3: Call R11
+        let align_pad = self.emit_call_align_sub(0, arena, &mut None);
         let call_id = self.alloc_synthetic_id();
         let mut call_ops: SmallVec<[Operand; 3]> = SmallVec::new();
         call_ops.push(Operand::Reg(r11));
@@ -308,6 +313,7 @@ impl EmitWalker {
         );
 
         // Step 4: Return
+        self.emit_rsp_release(align_pad);
         let ret_id = self.alloc_synthetic_id();
         self.emit_ret(ret_id, arena);
     }

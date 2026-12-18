@@ -44,22 +44,6 @@ pub(super) fn encode_cmp(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             emit_mem_base_disp(buf, d & 7, b, *disp);
             Ok(EncodeOutput::new())
         }
-        [Operand::Reg(dest), Operand::MemRipRelSym { name, addend }] => {
-            // cmp r64, [rip + sym] → REX.W 3B /r, ModRM 00 reg 101, disp32 (reloc)
-            let d = reg64_from(*dest)? as u8;
-            buf.bytes.push(rex(true, (d >> 3) != 0, false, false));
-            buf.bytes.push(0x3B);
-            buf.bytes.push(0x05 | ((d & 7) << 3));
-            buf.bytes.extend_from_slice(&[0, 0, 0, 0]);
-            let mut output = EncodeOutput::new();
-            output.add_reloc(RelocSite {
-                byte_offset: 3,
-                symbol: name.clone(),
-                kind: RelocKind::PcRel32,
-                addend: addend.wrapping_add(PC32_FIELD_BIAS),
-            });
-            Ok(output)
-        }
         [Operand::Reg(dest), Operand::Imm64(imm)] => {
             let dest_reg = reg64_from(*dest)?;
             let imm_i64 = *imm;
@@ -95,7 +79,7 @@ pub(super) fn encode_cmp(inst: &Instruction, buf: &mut CodeBuffer) -> Result<Enc
             Ok(EncodeOutput::new())
         }
         _ => Err(EncodeError::Unsupported(
-            "cmp form not supported: expected reg64,reg64, reg64,imm64, reg64,[base+disp], reg64,[rip+sym], or [base+disp],reg64",
+            "cmp form not supported: expected reg64,reg64, reg64,imm64, reg64,[base+disp], or [base+disp],reg64 ([rip + sym] forms: alu_sized)",
         )),
     }
 }
@@ -167,9 +151,7 @@ pub(super) fn encode_cmp_sized(
                 Operand::Reg(src),
             ],
         ) => encode_cmp_mem_reg32(buf, base.0, *disp, src.0),
-        _ => Err(EncodeError::OperandShape {
-            mnemonic: Mnemonic::CmpSized { width: *width },
-        }),
+        _ => encode_cmp_narrow_mem(inst, buf, *width),
     }
 }
 

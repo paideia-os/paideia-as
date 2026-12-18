@@ -42,6 +42,7 @@ use paideia_as_diagnostics::DiagnosticCode;
 pub use crate::cast_shape::{CastPlan, CastShape, cast_plan};
 pub use crate::emit_pass_state::{EmitPassState, LoopContext};
 
+mod call_align;
 mod closure_prepass;
 mod emit_core;
 mod emit_interrupt;

@@ -1,22 +1,10 @@
-//! Issue #1163 (corrective): scratch binding save/restore ordering around MS-ABI call.
-//! Issue #1192 (fix): dynamic MS shadow-space bump for odd scratch-spill count.
+//! Scratch binding save/restore around an MS-ABI call (#1163, #1192, #1625, #1627).
 //!
-//! Fixture: two consecutive calls, first returns into RCX via SysV ABI,
-//! second is MS-ABI and will clobber RCX. After fix, RCX is pushed after the MS prelude
-//! (before arg marshalling for the MS call) and popped before the MS postlude.
+//! `helper_a` leaves its result in RCX, then the MS call to `helper_ms` clobbers it. RCX is
+//! saved below the stack area (shadow space) and restored after it is released, so the
+//! callee's home slot for RCX cannot overwrite the save.
 //!
-//! With #1192 fix: N=1 (odd scratch), so MS bump is 48 (0x30) not 40 (0x28).
-//!
-//! The sequence should be:
-//! [call helper_a]
-//! [mov rax -> rcx, holding the result]
-//! [bridge saves: push R14, R15]
-//! [MS prelude: sub rsp, 0x30]  ← 48 bytes (40 + 8 for odd N)
-//! [push rcx]  ← must push before arg marshalling
-//! [arg marshalling MOVs]
-//! [call helper_ms]
-//! [pop rcx]   ← must pop before MS postlude
-//! [MS postlude: add rsp, 0x30]  ← 48 bytes (40 + 8 for odd N)
+//! [call helper_a] [push rcx] [sub rsp, 0x28] [arg MOVs] [call helper_ms] [add rsp, 0x28] [pop rcx]
 
 use crate::common::elf::text_bytes;
 use crate::common::fixture::build_emit;
@@ -88,34 +76,27 @@ fn two_let_with_ms_call_saves_rcx_assembles() {
         }
     }
 
-    // Pop must come BEFORE MS postlude (this verifies Defect B is fixed)
-    if let Some(ms_postlude_off) = ms_postlude_offset {
-        assert!(
-            pop_off < ms_postlude_off,
-            "pop rcx (offset {}) must come BEFORE MS postlude add rsp (offset {}). \
-             This verifies the fix for Defect B: pops must happen before RSP is adjusted",
-            pop_off,
-            ms_postlude_off
-        );
-    }
+    let prelude = [0x48u8, 0x83, 0xec, 0x28];
+    let prelude_off = text.windows(4).position(|w| w == prelude).expect("sub rsp, 0x28");
+    let postlude_off = ms_postlude_offset.expect("add rsp, 0x28");
+    assert!(_push_off < prelude_off, "push rcx ({_push_off}) must precede the shadow-space sub ({prelude_off})");
+    assert!(
+        postlude_off < pop_off,
+        "add rsp ({postlude_off}) must precede pop rcx ({pop_off}): the save sits below the shadow space"
+    );
 }
 
 #[test]
-fn two_let_with_ms_call_saves_rcx_prelude_is_48_for_odd_scratch() {
-    // #1192 regression fence: verify MS prelude is sub rsp, 48 (0x30) not 40 (0x28)
-    // when N=1 live scratch binding (RCX) needs saving.
-    // The prelude byte sequence must be 0x48 0x83 0xec 0x30 (not 0x28).
+fn two_let_with_ms_call_saves_rcx_ms_call_is_aligned() {
     let out = run_build(build_emit("two_let_with_ms_call_saves_rcx.pdx"));
     out.assert_ok();
-
     let bytes = out.artifact_bytes();
-    let text = text_bytes(&bytes);
-
-    // Look for MS prelude pattern: sub rsp, 48 = 0x48 0x83 0xec 0x30
-    let ms_prelude_48_pattern = [0x48u8, 0x83, 0xec, 0x30];
-    let prelude_48_found = text.windows(4).any(|w| w == ms_prelude_48_pattern);
-    assert!(
-        prelude_48_found,
-        "MS prelude must be 'sub rsp, 48' (0x48 0x83 0xec 0x30) for N=1 odd scratch"
-    );
+    let combo = crate::common::elf::symbol_bytes(&bytes, "combo").expect("combo");
+    let offsets = crate::common::rsp_walk::call_offsets(&combo);
+    assert_eq!(offsets.len(), 2, "helper_a and helper_ms calls");
+    for off in offsets {
+        assert_eq!((8 + off) % 16, 0, "CALL with {off} bytes pushed: {combo:02x?}");
+    }
+    let ms_prelude = [0x48u8, 0x83, 0xec, 0x28];
+    assert!(combo.windows(4).any(|w| w == ms_prelude), "expected `sub rsp, 40`: {combo:02x?}");
 }

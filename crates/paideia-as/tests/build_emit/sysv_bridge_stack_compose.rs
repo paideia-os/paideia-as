@@ -1,19 +1,11 @@
 //! v0.22.0 (#1326 phase 5): bridge composition -- paideia caller crossing
-//! into an explicit `@abi("sysv")` 7-arg callee. Proves
-//! `sysv_stack_arg_bytes + sysv_stack_arg_pad` (the phase 2 stack-arg
-//! reservation) composes additively with `sysv_align_pad` (the
-//! pre-existing #1195 bridge-parity pad) rather than one overriding the
-//! other:
+//! into an explicit `@abi("sysv")` 7-arg callee. The stack-arg reservation
+//! composes with the #1625 alignment pad in one bump:
 //!
 //!   sysv_stack_arg_bytes = 8   (1 stack arg * 8)
 //!   sysv_stack_arg_pad   = 8   (odd stack-arg count)
-//!   sysv_align_pad       = 8   (bridge_saves non-empty, scratch count 0 -> even)
-//!   sysv_bump            = 24
-//!
-//! Distinguishing evidence versus the no-bridge case
-//! (`sysv_x64_7arg_call.pdx`, bump=16): if the two addends did NOT
-//! compose (e.g. one silently overrode the other) this fixture would
-//! observe `sub rsp, 16` instead of `sub rsp, 24`.
+//!   align pad            = 0   (`push rbp` + two bridge pushes: already even)
+//!   sysv_bump            = 16
 
 use iced_x86::{Decoder, DecoderOptions, Mnemonic, OpKind, Register};
 
@@ -36,10 +28,9 @@ fn sysv_bridge_stack_compose_compiles_cleanly() {
 }
 
 #[test]
-fn f_emits_bridge_pushes_then_sub_rsp_24() {
-    // push r15 (41 57), push r14 (41 56), sub rsp, 24 (48 83 EC 18) --
-    // 24 = 8 (stack-arg bytes) + 8 (stack-arg odd-count pad) + 8
-    // (#1195 align pad), all three composing into one prelude bump.
+fn f_emits_bridge_pushes_then_sub_rsp_16() {
+    // push r15 (41 57), push r14 (41 56), sub rsp, 16 (48 83 EC 10) --
+    // 16 = 8 (stack-arg bytes) + 8 (stack-arg odd-count pad) + 0 (#1625 pad).
     let out = run_build(build_emit("sysv_bridge_stack_compose.pdx"));
     out.assert_ok();
 
@@ -49,11 +40,11 @@ fn f_emits_bridge_pushes_then_sub_rsp_24() {
     let expected = [
         0x41u8, 0x57, // push r15
         0x41, 0x56, // push r14
-        0x48, 0x83, 0xEC, 0x18, // sub rsp, 24
+        0x48, 0x83, 0xEC, 0x10, // sub rsp, 16
     ];
     assert!(
         f_bytes.windows(expected.len()).any(|w| w == expected),
-        "Expected `push r15; push r14; sub rsp, 24` prefix in f; got: {}",
+        "Expected `push r15; push r14; sub rsp, 16` prefix in f; got: {}",
         f_bytes.iter().map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ")
     );
 }
@@ -77,7 +68,7 @@ fn f_writes_single_stack_arg_at_off_0() {
 
 #[test]
 fn f_postlude_and_bridge_pop_match_prelude() {
-    // add rsp, 24 (48 83 C4 18), then pop r14 (41 5E), pop r15 (41 5F) --
+    // add rsp, 16 (48 83 C4 10), then pop r14 (41 5E), pop r15 (41 5F) --
     // LIFO relative to the push order in the prelude test above.
     let out = run_build(build_emit("sysv_bridge_stack_compose.pdx"));
     out.assert_ok();
@@ -86,13 +77,13 @@ fn f_postlude_and_bridge_pop_match_prelude() {
     let f_bytes = elf::symbol_bytes(&bytes, "f").expect("f symbol missing from ELF");
 
     let expected = [
-        0x48u8, 0x83, 0xC4, 0x18, // add rsp, 24
+        0x48u8, 0x83, 0xC4, 0x10, // add rsp, 16
         0x41, 0x5E, // pop r14
         0x41, 0x5F, // pop r15
     ];
     assert!(
         f_bytes.windows(expected.len()).any(|w| w == expected),
-        "Expected `add rsp, 24; pop r14; pop r15` sequence in f; got: {}",
+        "Expected `add rsp, 16; pop r14; pop r15` sequence in f; got: {}",
         f_bytes.iter().map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ")
     );
 }

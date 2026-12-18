@@ -47,3 +47,30 @@ mod sret_slice_d;
 // byte-swap insertion on scalar loads/stores.
 #[path = "emit_walker_tests/endian_byteswap.rs"]
 mod endian_byteswap;
+
+/// A frameless caller with nothing pushed enters at rsp % 16 == 8, so its
+/// CALL carries the #1625 pair `sub rsp, 8` … `add rsp, 8`. Assert the pair
+/// brackets the sequence and drop it, leaving the shape under test.
+fn without_align_pad(
+    mut insts: Vec<paideia_as_ir::instruction::Instruction>,
+) -> Vec<paideia_as_ir::instruction::Instruction> {
+    use paideia_as_ir::instruction::{Mnemonic, Operand};
+    let rsp_by_8 = |i: &paideia_as_ir::instruction::Instruction, m: Mnemonic| {
+        i.mnemonic == m
+            && matches!(i.operands.as_slice(), [Operand::Reg(r), Operand::Imm64(8)] if *r == paideia_as_ir::abi::RSP)
+    };
+    assert!(
+        insts.first().is_some_and(|i| rsp_by_8(i, Mnemonic::Sub)),
+        "expected `sub rsp, 8` first: {:?}",
+        insts.iter().map(|i| i.mnemonic).collect::<Vec<_>>()
+    );
+    let release = insts
+        .iter()
+        .rposition(|i| rsp_by_8(i, Mnemonic::Add))
+        .expect("`add rsp, 8` releasing the alignment pad");
+    let call = insts.iter().rposition(|i| i.mnemonic == Mnemonic::Call).expect("a CALL");
+    assert!(release > call, "pad released before the CALL");
+    insts.remove(release);
+    insts.remove(0);
+    insts
+}

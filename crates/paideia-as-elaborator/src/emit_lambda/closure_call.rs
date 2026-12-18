@@ -145,7 +145,8 @@ impl EmitWalker {
             },
         );
 
-        // Step 5: Call code_ptr at [R11 + 8]
+        // Step 5: Call code_ptr at [R11 + 8], aligned (#1625).
+        let align_pad = self.emit_call_align_sub(8 * scratch_save_set.len() as u32, arena, &mut None);
         let call_id = self.alloc_synthetic_id();
         let mut call_ops: SmallVec<[Operand; 3]> = SmallVec::new();
         call_ops.push(Operand::MemSib {
@@ -165,6 +166,8 @@ impl EmitWalker {
                 emission_order: 0,
             },
         );
+
+        self.emit_rsp_release(align_pad);
 
         // Step 6: Pop scratch bindings in LIFO order
         for &reg in scratch_save_set.iter().rev() {

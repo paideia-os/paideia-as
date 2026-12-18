@@ -64,6 +64,8 @@
 
 use alloc::vec::Vec;
 
+use zeroize::Zeroize;
+
 use ml_dsa::{MlDsa65 as MlDsa65Core, Signature as MlDsaSig, SigningKey, VerifyingKey};
 use ml_dsa::SignatureEncoding as _;
 
@@ -138,10 +140,11 @@ impl MlDsa65 {
     /// [`MLDSA65_SIG_LEN`]. The FFI thunk copies these bytes into a
     /// caller-owned output buffer and returns the count.
     pub fn sign(msg: &[u8], sk: &[u8]) -> Result<Vec<u8>, SigError> {
-        let seed_arr = <[u8; MLDSA65_SEED_LEN]>::try_from(sk)
+        let mut seed_arr = <[u8; MLDSA65_SEED_LEN]>::try_from(sk)
             .map_err(|_| SigError::InvalidInput)?;
 
         let signing_key = SigningKey::<MlDsa65Core>::from_seed(&seed_arr.into());
+        seed_arr.zeroize();
 
         // Deterministic variant — matches the paideia-pq-sign wrapper.
         // FIPS 204 §7.2 permits either fresh entropy or all-zero rnd;

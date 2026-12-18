@@ -9,7 +9,7 @@ use paideia_as_ir::record_layout::{RecordLayout, RecordTypeId};
 
 use super::OperandError;
 use super::immediate::extract_integer_from_span;
-use super::register::{get_register_name, parse_register_from_ident};
+use super::register::{RIP, get_register_name, parse_register_from_ident};
 use super::symbol_ref::try_parse_symbol_memory;
 
 /// Parse a dereference operand: `*expr` or `*expr.field` (Phase 6 m3-005).
@@ -192,6 +192,18 @@ pub(super) fn parse_address_to_sib(
     // Extract SIB components from the address expression.
     // Phase-1 implementation: support infix operators (+, -) and multiply (*).
     let (base, index, scale, disp) = extract_sib_components(ast, addr_node, source_map)?;
+
+    // `rip` is no GPR: as a MemSib base its id would encode as some other
+    // register (#1628). It takes a displacement only.
+    if base == RIP || index == Some(RIP) {
+        if index.is_some() {
+            let span = ast.get(addr_node).map(|n| n.span).unwrap_or_else(|| {
+                paideia_as_diagnostics::Span::new(paideia_as_diagnostics::FileId::new(1).unwrap(), 0, 1)
+            });
+            return Err(OperandError::MalformedOperand(span));
+        }
+        return Ok(Operand::MemRipRel { disp });
+    }
 
     Ok(Operand::MemSib {
         base,

@@ -135,7 +135,7 @@ pub unsafe extern "C" fn paideia_crypto_argon2id_derive(
         Ok(()) => PDX_CRYPTO_OK,
         Err(KdfError::InvalidParams(_)) => PDX_CRYPTO_ERR_INVALID_PARAM,
         Err(KdfError::InvalidOutputLen(_)) => PDX_CRYPTO_ERR_INVALID_LENGTH,
-        Err(KdfError::Primitive(_)) => PDX_CRYPTO_ERR_PRIMITIVE,
+        Err(KdfError::Primitive(_) | KdfError::OutOfMemory) => PDX_CRYPTO_ERR_PRIMITIVE,
     }
 }
 

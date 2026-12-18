@@ -1,6 +1,7 @@
 //! `Mnemonic::AluSized`: add/sub/and/or/xor, test, imul, inc/dec/not and shl/shr/sar
-//! at 8/16/32 bits. Form selection follows GNU as so the differential test
-//! (`crates/paideia-as/tests/narrow_alu_gas.rs`) can demand byte equality.
+//! at 8/16/32 bits, plus the RIP-relative forms of add/sub/and/or/xor/cmp/test/imul
+//! at every width. Form selection follows GNU as so the differential test
+//! (`crates/paideia-as/tests/build_emit/narrow_alu_gas.rs`) can demand byte equality.
 
 use super::*;
 use paideia_as_ir::AluOp;
@@ -28,6 +29,16 @@ fn gpr(id: RegId, width: IntWidth) -> Result<Gpr, EncodeError> {
 enum Rm {
     Reg(Gpr),
     Mem { base: u8, index: Option<u8>, scale: u8, disp: i32 },
+    /// `[rip + disp]`, or `[rip + sym + addend]` through a PC32 relocation.
+    Rip { sym: Option<String>, disp: i32 },
+}
+
+fn rip_of(op: &Operand) -> Option<Rm> {
+    match op {
+        Operand::MemRipRelSym { name, addend } => Some(Rm::Rip { sym: Some(name.clone()), disp: *addend }),
+        Operand::MemRipRel { disp } => Some(Rm::Rip { sym: None, disp: *disp }),
+        _ => None,
+    }
 }
 
 fn rm_of(op: &Operand, width: IntWidth) -> Result<Rm, EncodeError> {
@@ -53,22 +64,31 @@ enum RegField {
     Ext(u8),
 }
 
-/// Output sink for one narrow instruction.
+/// Output sink for one instruction.
 struct Out<'a> {
     buf: &'a mut CodeBuffer,
     width: IntWidth,
     mode: InstrMode,
+    /// Where the instruction starts: reloc offsets are instruction-local.
+    start: usize,
+    output: EncodeOutput,
 }
 
-impl Out<'_> {
+impl<'a> Out<'a> {
+    fn new(buf: &'a mut CodeBuffer, width: IntWidth, mode: InstrMode) -> Self {
+        let start = buf.bytes.len();
+        Out { buf, width, mode, start, output: EncodeOutput::new() }
+    }
+
     fn prefix_66(&mut self) {
         if self.width == IntWidth::W16 {
             self.buf.bytes.push(0x66);
         }
     }
 
-    /// `[66] [REX] opcode ModR/M [SIB] [disp] [imm]`, never REX.W.
+    /// `[66] [REX] opcode ModR/M [SIB] [disp] [imm]`; REX.W only at 64 bits.
     fn emit(&mut self, opcode: &[u8], reg: RegField, rm: &Rm, imm: &[u8]) -> Result<(), EncodeError> {
+        let w = self.width == IntWidth::W64;
         let (reg_num, reg_gpr) = match reg {
             RegField::Reg(g) => (g.num, Some(g)),
             RegField::Ext(d) => (d, None),
@@ -76,10 +96,14 @@ impl Out<'_> {
         let (x, b, rm_gpr) = match rm {
             Rm::Reg(g) => (false, g.num >= 8, Some(*g)),
             Rm::Mem { base, index, .. } => (index.is_some_and(|i| i >= 8), *base >= 8, None),
+            Rm::Rip { .. } if self.mode == InstrMode::Mode32 => {
+                return Err(EncodeError::InvalidOperand("RIP-relative addressing needs 64-bit mode"));
+            }
+            Rm::Rip { .. } => (false, false, None),
         };
         let gprs = [reg_gpr, rm_gpr];
         let r = reg_gpr.is_some() && reg_num >= 8;
-        let need_rex = r || x || b || gprs.iter().flatten().any(|g| g.needs_rex);
+        let need_rex = w || r || x || b || gprs.iter().flatten().any(|g| g.needs_rex);
         if need_rex && gprs.iter().flatten().any(|g| g.high8) {
             return Err(EncodeError::InvalidOperand(
                 "ah/ch/dh/bh cannot be encoded in an instruction that needs a REX prefix",
@@ -90,7 +114,7 @@ impl Out<'_> {
         }
         self.prefix_66();
         if need_rex {
-            self.buf.bytes.push(rex(false, r, x, b));
+            self.buf.bytes.push(rex(w, r, x, b));
         }
         self.buf.bytes.extend_from_slice(opcode);
         match rm {
@@ -98,6 +122,24 @@ impl Out<'_> {
             Rm::Mem { base, index: None, disp, .. } => emit_mem_base_disp(self.buf, reg_num, *base, *disp),
             Rm::Mem { base, index: Some(i), scale, disp } => {
                 emit_mem_sib_disp(self.buf, reg_num, *base, *i, *scale, *disp);
+            }
+            Rm::Rip { sym, disp } => {
+                self.buf.bytes.push(0x05 | ((reg_num & 7) << 3));
+                let field = match sym {
+                    None => *disp,
+                    Some(name) => {
+                        // S + A - P must land on the next instruction, which
+                        // starts after disp32 and any immediate.
+                        self.output.add_reloc(RelocSite {
+                            byte_offset: (self.buf.bytes.len() - self.start) as u32,
+                            symbol: name.clone(),
+                            kind: RelocKind::PcRel32,
+                            addend: disp.wrapping_add(PC32_FIELD_BIAS).wrapping_sub(imm.len() as i32),
+                        });
+                        0
+                    }
+                };
+                self.buf.bytes.extend_from_slice(&field.to_le_bytes());
             }
         }
         self.buf.bytes.extend_from_slice(imm);
@@ -163,7 +205,7 @@ pub(super) fn encode_alu_sized(
     }
     let shape = || EncodeError::OperandShape { mnemonic: inst.mnemonic };
     let ops = inst.operands.as_slice();
-    let mut out = Out { buf, width, mode: inst.mode };
+    let mut out = Out::new(buf, width, inst.mode);
     let byte = width == IntWidth::W8;
     match op {
         AluOp::Add | AluOp::Sub | AluOp::And | AluOp::Or | AluOp::Xor => {
@@ -266,4 +308,110 @@ pub(super) fn encode_alu_sized(
         }
     }
     Ok(EncodeOutput::new())
+}
+
+/// What a RIP-relative ALU form computes.
+#[derive(Clone, Copy)]
+enum RipAlu {
+    /// add/or/and/sub/xor/cmp: the group-1 `/digit`.
+    Group1(u8),
+    Test,
+    Imul,
+}
+
+/// `cmp` shares the group-1 rows; it has no `AluOp`.
+const CMP_DIGIT: u8 = 7;
+
+/// The op and width of a mnemonic whose RIP-relative forms this module encodes.
+fn rip_alu_op(mnemonic: &Mnemonic) -> Option<(RipAlu, IntWidth)> {
+    let of = |op: AluOp| match op {
+        AluOp::Add | AluOp::Or | AluOp::And | AluOp::Sub | AluOp::Xor => Some(RipAlu::Group1(group1_digit(op))),
+        AluOp::Test => Some(RipAlu::Test),
+        AluOp::Imul => Some(RipAlu::Imul),
+        _ => None,
+    };
+    let (op, width) = match mnemonic {
+        Mnemonic::Add => (of(AluOp::Add), IntWidth::W64),
+        Mnemonic::Sub => (of(AluOp::Sub), IntWidth::W64),
+        Mnemonic::And => (of(AluOp::And), IntWidth::W64),
+        Mnemonic::Or => (of(AluOp::Or), IntWidth::W64),
+        Mnemonic::Xor => (of(AluOp::Xor), IntWidth::W64),
+        Mnemonic::Test => (of(AluOp::Test), IntWidth::W64),
+        Mnemonic::Imul => (of(AluOp::Imul), IntWidth::W64),
+        Mnemonic::Cmp => (Some(RipAlu::Group1(CMP_DIGIT)), IntWidth::W64),
+        Mnemonic::CmpSized { width } => (Some(RipAlu::Group1(CMP_DIGIT)), *width),
+        Mnemonic::AluSized { op, width } => (of(*op), *width),
+        _ => return None,
+    };
+    op.map(|op| (op, width))
+}
+
+/// ALU forms with a `[rip + sym]` or `[rip + disp]` operand, at every width
+/// (paideia-as#1628). The per-mnemonic encoders only take base/index memory;
+/// `None` leaves the instruction to them.
+pub(super) fn encode_alu_rip(inst: &Instruction, buf: &mut CodeBuffer) -> Option<Result<EncodeOutput, EncodeError>> {
+    let ops = inst.operands.as_slice();
+    if !ops.iter().any(|o| rip_of(o).is_some()) {
+        return None;
+    }
+    let (op, width) = rip_alu_op(&inst.mnemonic)?;
+    let shape = EncodeError::OperandShape { mnemonic: inst.mnemonic };
+    let mut out = Out::new(buf, width, inst.mode);
+    let reg = |r: &RegId| gpr(*r, width).map(RegField::Reg);
+    let emitted = match (op, ops) {
+        (RipAlu::Group1(n), [Operand::Reg(dst), src]) => {
+            rip_of(src).ok_or(shape).and_then(|m| out.emit(&[sized((n << 3) | 2, width)], reg(dst)?, &m, &[]))
+        }
+        (RipAlu::Group1(n), [dst, Operand::Reg(src)]) => {
+            rip_of(dst).ok_or(shape).and_then(|m| out.emit(&[sized(n << 3, width)], reg(src)?, &m, &[]))
+        }
+        // `test` commutes; GNU as puts the memory operand in r/m.
+        (RipAlu::Test, [Operand::Reg(r), m] | [m, Operand::Reg(r)]) => {
+            rip_of(m).ok_or(shape).and_then(|m| out.emit(&[sized(0x84, width)], reg(r)?, &m, &[]))
+        }
+        (RipAlu::Imul, [Operand::Reg(_), _] | [Operand::Reg(_), _, Operand::Imm64(_)]) if width == IntWidth::W8 => {
+            Err(EncodeError::Unsupported("imul has no 8-bit two-operand form"))
+        }
+        (RipAlu::Imul, [Operand::Reg(dst), src]) => {
+            rip_of(src).ok_or(shape).and_then(|m| out.emit(&[0x0F, 0xAF], reg(dst)?, &m, &[]))
+        }
+        (RipAlu::Imul, [Operand::Reg(dst), src, Operand::Imm64(imm)]) => rip_of(src).ok_or(shape).and_then(|m| {
+            let v = narrow_imm(*imm, width)?;
+            if !fits_i32(v) {
+                return Err(EncodeError::InvalidOperand("imul immediate must fit in 32 bits"));
+            }
+            match fits_i8(v) {
+                true => out.emit(&[0x6B], reg(dst)?, &m, &[v as u8]),
+                false => out.emit(&[0x69], reg(dst)?, &m, &imm_bytes(v, width)),
+            }
+        }),
+        _ => Err(shape),
+    };
+    Some(emitted.map(|()| out.output))
+}
+
+fn fits_i32(v: i64) -> bool {
+    i32::try_from(v).is_ok()
+}
+
+/// Narrow `cmp` with a base/index memory operand on either side, beyond the
+/// `[base + disp], reg` store form the dedicated cmp encoders cover (#1628).
+pub(super) fn encode_cmp_narrow_mem(
+    inst: &Instruction,
+    buf: &mut CodeBuffer,
+    width: IntWidth,
+) -> Result<EncodeOutput, EncodeError> {
+    let mut out = Out::new(buf, width, inst.mode);
+    match inst.operands.as_slice() {
+        [Operand::Reg(dst), src @ Operand::MemSib { .. }] => {
+            let dst = RegField::Reg(gpr(*dst, width)?);
+            out.emit(&[sized((CMP_DIGIT << 3) | 2, width)], dst, &rm_of(src, width)?, &[])?;
+        }
+        [dst @ Operand::MemSib { .. }, Operand::Reg(src)] => {
+            let src = RegField::Reg(gpr(*src, width)?);
+            out.emit(&[sized(CMP_DIGIT << 3, width)], src, &rm_of(dst, width)?, &[])?;
+        }
+        _ => return Err(EncodeError::OperandShape { mnemonic: inst.mnemonic }),
+    }
+    Ok(out.output)
 }

@@ -190,7 +190,8 @@ fn insts_for(walker: &EmitWalker, lambda_id: IrNodeId) -> Vec<Instruction> {
 #[test]
 fn sysv_memory_24b_emits_sret_sub_lea_arg_shift_add() {
     // Caller: `callee(11, 22)` where callee returns a 24 B record.
-    // Expected caller-side sequence (bare, no frame):
+    // Expected caller-side sequence (bare, no frame; the #1625 pad pair
+    // around it is checked and stripped by `without_align_pad`):
     //   sub rsp, 32          ; sret slot (24 padded to 16-multiple = 32)
     //   lea rdi, [rsp]       ; sret pointer
     //   mov rsi, 11          ; real arg 0 shifted to RSI
@@ -200,7 +201,7 @@ fn sysv_memory_24b_emits_sret_sub_lea_arg_shift_add() {
     //   ret
     let (walker, caller_id) = build_caller_callee(Some(memory_24b_layout()), None);
 
-    let insts = insts_for(&walker, caller_id);
+    let insts = super::without_align_pad(insts_for(&walker, caller_id));
     // Slice B baseline for this shape: sub, lea, mov, mov, call, add, ret = 7 insts.
     assert_eq!(
         insts.len(),
@@ -297,9 +298,8 @@ fn ms_memory_16b_emits_sret_via_rcx_arg_shift_to_rdx_r8() {
         insts.iter().map(|i| i.mnemonic).collect::<Vec<_>>()
     );
 
-    // [0] sub rsp, <ms_bump> — MS shadow-space; value comes from
-    // `abi::MS_CALL_STACK_BUMP` (+ potential pad based on scratch
-    // parity). Zero-scratch case → base MS_CALL_STACK_BUMP.
+    // [0] sub rsp, <ms_bump> — `abi::MS_SHADOW_SPACE_BYTES` plus the
+    // #1625 alignment pad.
     assert_eq!(insts[0].mnemonic, Mnemonic::Sub);
     match (&insts[0].operands[0], &insts[0].operands[1]) {
         (Operand::Reg(r), Operand::Imm64(_)) => {
@@ -386,7 +386,7 @@ fn sysv_intpair_16b_leaves_call_emission_byte_identical_to_scalar() {
     // pair-unpack when the caller has a destination buffer.
     let (walker, caller_id) = build_caller_callee(Some(int_pair_16b_layout()), None);
 
-    let insts = insts_for(&walker, caller_id);
+    let insts = super::without_align_pad(insts_for(&walker, caller_id));
     // Expect the scalar-shape sequence: mov rdi, 11; mov rsi, 22; call callee; ret.
     assert_eq!(
         insts.len(),
@@ -445,7 +445,7 @@ fn scalar_return_regression_no_sret_wiring_when_layout_absent() {
     // pre-Slice-B scalar path: mov rdi, 11; mov rsi, 22; call; ret.
     let (walker, caller_id) = build_caller_callee(None, None);
 
-    let insts = insts_for(&walker, caller_id);
+    let insts = super::without_align_pad(insts_for(&walker, caller_id));
     assert_eq!(
         insts.len(),
         4,

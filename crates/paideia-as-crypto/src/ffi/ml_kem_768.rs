@@ -37,6 +37,8 @@ use crate::kem::{
     SEED_LEN as KEM_SEED_LEN, SS_LEN as KEM_SS_LEN,
 };
 
+use zeroize::Zeroize;
+
 use super::{PDX_CRYPTO_ERR_INVALID_PARAM, PDX_CRYPTO_OK, kem_err_code};
 
 /// KEM shared-secret length: kept as a stable FFI-visible name so
@@ -95,13 +97,14 @@ pub unsafe extern "C" fn paideia_crypto_ml_kem_768_keygen(
     let seed_z: &[u8; KEM_SEED_LEN] = unsafe { &*(seed_z_ptr as *const [u8; KEM_SEED_LEN]) };
 
     match MlKem768::keygen(seed_d, seed_z) {
-        Ok((ek, dk)) => {
+        Ok((ek, mut dk)) => {
             // SAFETY: caller-asserted precondition — the two output
             // buffers are valid for writes of their declared lengths.
             unsafe {
                 core::ptr::copy_nonoverlapping(ek.as_ptr(), ek_out_ptr, KEM_EK_LEN);
                 core::ptr::copy_nonoverlapping(dk.as_ptr(), dk_out_ptr, KEM_DK_LEN);
             }
+            dk.zeroize();
             PDX_CRYPTO_OK
         }
         Err(e) => kem_err_code(&e),
@@ -142,12 +145,13 @@ pub unsafe extern "C" fn paideia_crypto_ml_kem_768_encaps(
     let seed_m: &[u8; KEM_SEED_LEN] = unsafe { &*(seed_m_ptr as *const [u8; KEM_SEED_LEN]) };
 
     match MlKem768::encaps(ek, seed_m) {
-        Ok((ct, ss)) => {
+        Ok((ct, mut ss)) => {
             // SAFETY: caller-asserted precondition.
             unsafe {
                 core::ptr::copy_nonoverlapping(ct.as_ptr(), ct_out_ptr, KEM_CT_LEN);
                 core::ptr::copy_nonoverlapping(ss.as_ptr(), ss_out_ptr, KEM_SS_LEN);
             }
+            ss.zeroize();
             PDX_CRYPTO_OK
         }
         Err(e) => kem_err_code(&e),
@@ -191,11 +195,12 @@ pub unsafe extern "C" fn paideia_crypto_ml_kem_768_decaps(
     let ct: &[u8; KEM_CT_LEN] = unsafe { &*(ct_ptr as *const [u8; KEM_CT_LEN]) };
 
     match MlKem768::decaps(dk, ct) {
-        Ok(ss) => {
+        Ok(mut ss) => {
             // SAFETY: caller-asserted precondition.
             unsafe {
                 core::ptr::copy_nonoverlapping(ss.as_ptr(), ss_out_ptr, KEM_SS_LEN);
             }
+            ss.zeroize();
             PDX_CRYPTO_OK
         }
         Err(e) => kem_err_code(&e),

@@ -1,42 +1,38 @@
-//! Issue #1195: paideia→SysV cross-ABI callees need RSP alignment padding when
-//! scratch_save_set count is even.
+//! #1195 / #1625: a paideia→SysV bridge call lands aligned for any count of
+//! live scratch saves. `f` is framed, so `push rbp` plus the two bridge pushes
+//! are already even: only an odd scratch count needs `sub rsp, 8`.
 
+use crate::common::elf::symbol_bytes;
 use crate::common::fixture::build_emit;
 use crate::common::harness::run_build;
+use crate::common::rsp_walk::call_offsets;
 
-#[test]
-fn n0_case_emits_sub_rsp_8() {
-    let out = run_build(build_emit("sysv_bridge_bump_zero.pdx"));
+const SUB_RSP_8: [u8; 4] = [0x48, 0x83, 0xEC, 0x08];
+
+/// `f`'s code, after asserting every CALL in it is aligned.
+fn aligned_f(fixture: &str) -> Vec<u8> {
+    let out = run_build(build_emit(fixture));
     out.assert_ok();
-    let bytes = out.artifact_bytes();
-    // sub rsp, 8 = 48 83 EC 08
-    let seq = [0x48u8, 0x83, 0xEC, 0x08];
-    assert!(bytes.windows(4).any(|w| w == seq),
-        "expected `sub rsp, 8` (48 83 EC 08) in .text for N=0 paideia→SysV");
+    let f = symbol_bytes(&out.artifact_bytes(), "f").expect("symbol 'f'");
+    for off in call_offsets(&f) {
+        assert_eq!((8 + off) % 16, 0, "{fixture}: CALL with {off} bytes pushed: {f:02x?}");
+    }
+    f
 }
 
 #[test]
-fn n2_case_emits_sub_rsp_8() {
-    let out = run_build(build_emit("sysv_bridge_bump_two.pdx"));
-    out.assert_ok();
-    let bytes = out.artifact_bytes();
-    let seq = [0x48u8, 0x83, 0xEC, 0x08];
-    assert!(bytes.windows(4).any(|w| w == seq),
-        "expected `sub rsp, 8` (48 83 EC 08) in .text for N=2 paideia→SysV");
+fn n0_case_needs_no_pad() {
+    let f = aligned_f("sysv_bridge_bump_zero.pdx");
+    assert!(!f.windows(4).any(|w| w == SUB_RSP_8), "N=0: no pad expected: {f:02x?}");
 }
 
 #[test]
-fn n1_case_no_sub_rsp_8() {
-    let out = run_build(build_emit("sysv_bridge_bump_one.pdx"));
-    out.assert_ok();
-    let bytes = out.artifact_bytes();
-    // For N=1, no sysv_bump should be added around the sysv_callee call.
-    // The bytes 48 83 EC 08 could appear elsewhere in the module though (e.g.,
-    // in other helpers). Instead: extract f's symbol bytes and check there's
-    // no sub rsp, 8 within f.
-    let f_bytes = crate::common::elf::symbol_bytes(&bytes, "f")
-        .expect("symbol 'f' should exist in .text");
-    let seq = [0x48u8, 0x83, 0xEC, 0x08];
-    assert!(!f_bytes.windows(4).any(|w| w == seq),
-        "did NOT expect `sub rsp, 8` in f for N=1 paideia→SysV (already aligned by parity)");
+fn n1_case_pads_by_8() {
+    let f = aligned_f("sysv_bridge_bump_one.pdx");
+    assert!(f.windows(4).any(|w| w == SUB_RSP_8), "N=1: `sub rsp, 8` expected: {f:02x?}");
+}
+
+#[test]
+fn n2_case_is_aligned() {
+    aligned_f("sysv_bridge_bump_two.pdx");
 }

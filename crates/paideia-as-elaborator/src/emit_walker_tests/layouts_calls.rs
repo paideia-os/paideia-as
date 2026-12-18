@@ -1384,8 +1384,9 @@ fn emit_walker_pa7_002_zero_arg_function_call() {
     // With issue #1101 optimization (C7 imm32 form for i32-range values):
     // lambda_a (literal): 7 bytes for mov (C7 form) + 1 byte for ret = 8 bytes
     // lambda_b (call): 5 bytes for call + 1 byte for ret = 6 bytes
-    // Total: 14 bytes
-    assert_eq!(walker.state().estimated_offset, 14);
+    // #1625: lambda_b is @no_frame with nothing pushed, so the call is
+    // padded by sub/add rsp, 8 (4 bytes each). Total: 22 bytes
+    assert_eq!(walker.state().estimated_offset, 22);
 }
 
 #[test]
@@ -1845,8 +1846,8 @@ fn emit_walker_function_call_3_args() {
         insts.len()
     );
 
-    // Verify offset: 3*7 (movs) + 5 (call) + 1 (ret) = 27 bytes
-    assert_eq!(walker.state().estimated_offset, 27);
+    // Verify offset: 3*7 (movs) + 5 (call) + 1 (ret) + 8 (#1625 sub/add rsp, 8) = 35 bytes
+    assert_eq!(walker.state().estimated_offset, 35);
 }
 
 #[test]
@@ -1893,8 +1894,8 @@ fn emit_walker_function_call_4_args() {
     walker.state_mut().mark_lambda_no_frame(lambda_id.get());
     walker.walk(&mut arena);
 
-    // Verify offset: 4*7 (movs) + 5 (call) + 1 (ret) = 34 bytes
-    assert_eq!(walker.state().estimated_offset, 34);
+    // Verify offset: 4*7 (movs) + 5 (call) + 1 (ret) + 8 (#1625 pad) = 42 bytes
+    assert_eq!(walker.state().estimated_offset, 42);
 }
 
 #[test]
@@ -1943,8 +1944,8 @@ fn emit_walker_function_call_5_args() {
     walker.state_mut().mark_lambda_no_frame(lambda_id.get());
     walker.walk(&mut arena);
 
-    // Verify offset: 5*7 (movs) + 5 (call) + 1 (ret) = 41 bytes
-    assert_eq!(walker.state().estimated_offset, 41);
+    // Verify offset: 5*7 (movs) + 5 (call) + 1 (ret) + 8 (#1625 pad) = 49 bytes
+    assert_eq!(walker.state().estimated_offset, 49);
 }
 
 #[test]
@@ -1997,8 +1998,8 @@ fn emit_walker_function_call_6_args() {
     walker.state_mut().mark_lambda_no_frame(lambda_id.get());
     walker.walk(&mut arena);
 
-    // Verify offset: 6*7 (movs) + 5 (call) + 1 (ret) = 48 bytes
-    assert_eq!(walker.state().estimated_offset, 48);
+    // Verify offset: 6*7 (movs) + 5 (call) + 1 (ret) + 8 (#1625 pad) = 56 bytes
+    assert_eq!(walker.state().estimated_offset, 56);
 }
 
 #[test]
@@ -2819,7 +2820,8 @@ fn emit_walker_absent_abi_call_matches_sysv() {
 
 #[test]
 fn emit_walker_ms_shadow_bump_is_forty_bytes() {
-    // Pin Imm64(40) on prelude/postlude (regression fence for MS_CALL_STACK_BUMP).
+    // Pin Imm64(40) on prelude/postlude: 32-byte shadow + 8-byte pad in an
+    // author-owned (unsafe) body, which keeps the entry-parity assumption.
     use paideia_as_ir::let_meta::{LetInfo, CallingConvention};
 
     let mut arena = IrArena::new();
@@ -3271,73 +3273,20 @@ fn emit_walker_t0540_var_assign_non_var_rhs() {
 }
 
 // ============================================================================
-// #1192: Dynamic MS shadow-space bump for odd scratch-save alignment
+// #1625: one alignment pad for every callee ABI
 // ============================================================================
 
 #[test]
-fn emit_walker_ms_shadow_bump_is_forty_eight_when_scratch_odd() {
-    // #1192: MS prelude is dynamically 48 bytes (not 40) when scratch-save count is odd.
-    // This is verified via the integration test two_let_with_ms_call_saves_rcx.pdx.
-    // This unit test verifies the logic: when ms_bump_odd_pad is defined, the constant exists.
-    assert_eq!(paideia_as_ir::abi::MS_CALL_STACK_BUMP, 40);
-    assert_eq!(paideia_as_ir::abi::MS_CALL_STACK_BUMP_ODD_PAD, 8);
-    assert_eq!(
-        paideia_as_ir::abi::MS_CALL_STACK_BUMP + paideia_as_ir::abi::MS_CALL_STACK_BUMP_ODD_PAD,
-        48
-    );
-}
-
-#[test]
-fn emit_walker_ms_shadow_bump_remains_forty_when_scratch_even() {
-    // MS-ABI callee with zero live scratch bindings (N=0 = even).
-    // When scratch_save_set is empty, ms_bump should be 40 (the base value).
-    // Verify the existing test emit_walker_ms_shadow_bump_is_forty_bytes still passes.
-    // (It was not modified by #1192, since N=0 case already uses 40.)
-    // This test just verifies that 40 is still the base MS bump constant.
-    assert_eq!(paideia_as_ir::abi::MS_CALL_STACK_BUMP, 40);
-}
-
-#[test]
-fn emit_walker_ms_shadow_bump_stays_forty_when_scratch_even_nonzero() {
-    // #1192: When scratch-save count is even (N=2), ms_bump remains 40.
-    // The existing test emit_walker_ms_shadow_bump_is_forty_bytes verifies N=0 uses 40.
-    // This verifies the logic: (MS_CALL_STACK_BUMP + pad) when odd, else MS_CALL_STACK_BUMP.
-    // For N even, the formula should produce the base value 40.
-    let n_even = 2;
-    let expected_bump = if n_even % 2 == 1 {
-        paideia_as_ir::abi::MS_CALL_STACK_BUMP + paideia_as_ir::abi::MS_CALL_STACK_BUMP_ODD_PAD
-    } else {
-        paideia_as_ir::abi::MS_CALL_STACK_BUMP
-    };
-    assert_eq!(expected_bump, 40);
-}
-
-#[test]
-fn emit_walker_ms_rsp_zero_mod_16_at_call_all_scratch_parities() {
-    // #1192: Verify RSP alignment is preserved at CALL for all scratch-save parities.
-    // Entry RSP ≡ 8 mod 16 (return address already on stack).
-    // After prelude/scratches, RSP must ≡ 0 mod 16 for MS ABI.
-    // Total: bridge_saves*8 + ms_bump + scratch_saves*8 + retaddr(8) ≡ 0 mod 16
-    // When bridge_saves=0 (no paideia→MS crossing), this becomes:
-    //   ms_bump + N*8 + 8 ≡ 0 mod 16
-    // For N even: ms_bump=40 → 40 + N*8 + 8 ≡ 0 mod 16 ✓ (48 + N*8 ≡ 0 mod 16 for even N)
-    // For N odd:  ms_bump=48 → 48 + N*8 + 8 ≡ 0 mod 16 ✓ (56 + N*8 ≡ 0 mod 16 for odd N)
-
-    for n_scratches in 0..=4 {
-        let ms_bump = if n_scratches % 2 == 1 {
-            paideia_as_ir::abi::MS_CALL_STACK_BUMP + paideia_as_ir::abi::MS_CALL_STACK_BUMP_ODD_PAD
-        } else {
-            paideia_as_ir::abi::MS_CALL_STACK_BUMP
-        };
-
-        // Compute total RSP adjustment (including return address)
-        let total_adjustment = ms_bump as u64 + (n_scratches as u64) * 8 + 8;
-
-        // Verify alignment: total should be divisible by 16
-        assert_eq!(
-            total_adjustment % 16, 0,
-            "RSP alignment violation for N={}: ms_bump={}, total_adjustment={}",
-            n_scratches, ms_bump, total_adjustment
-        );
+fn call_align_pad_restores_parity_for_every_push_count() {
+    use paideia_as_ir::abi::{MS_SHADOW_SPACE_BYTES, call_align_pad};
+    for pushes in 0..=6u32 {
+        // Return address, an optional `push rbp`, then the sequence's pushes.
+        for frame in [0, 8] {
+            let below = 8 + frame + 8 * pushes;
+            let pad = call_align_pad(below);
+            assert!(pad < 16, "pad {pad} is not minimal");
+            assert_eq!((below + pad) % 16, 0, "pushes={pushes} frame={frame}");
+            assert_eq!((below + pad + MS_SHADOW_SPACE_BYTES) % 16, 0, "MS shadow breaks parity");
+        }
     }
 }

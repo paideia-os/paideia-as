@@ -203,6 +203,9 @@ fn encode_instruction_impl(
     stats: &mut EncodeStats,
 ) -> Result<EncodeOutput, EncodeError> {
     stats.record_instruction();
+    if let Some(rip_form) = encode_alu_rip(inst, buf) {
+        return rip_form;
+    }
     match &inst.mnemonic {
         Mnemonic::Mov => encode_mov(inst, buf),
         Mnemonic::Add => encode_add(inst, buf, stats),

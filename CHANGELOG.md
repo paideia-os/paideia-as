@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.43.4 — 2026-12-18 — aligned calls, heap-free crypto, RIP-relative ALU
+
+  * Every compiler-emitted CALL lands at rsp % 16 == 0 (#1625). The frame push, sret bump, closure frame and enclosing call sequences are counted. Before, 3- and 5-arg calls in framed functions, framed MS/SysV bridges and `@no_frame` callers were 8 off. Unsafe bodies are unchanged. `abi::call_align_pad` replaces `MS_CALL_STACK_BUMP{,_ODD_PAD}` and `SYSV_CALL_ALIGN_PAD`. Test `build_emit::call_align_1625`. paideia-os changes: 5 kernel modules and `pdxb_crypto` (`pdxb_kek_derive` must drop its compensating misalignment).
+  * Scratch saves of a structured call sit below the shadow space and stack arguments, and are restored after they are released (#1627). Before, a 7th SysV argument overwrote the newest save and an MS callee's home slot overlapped it. Tests `call_align_1625::stack_args_do_not_overwrite_scratch_saves`, `two_let_with_ms_call_saves_rcx`.
+  * Crypto FFI thunks allocate nothing and wipe their secrets (#1626).
+    * ChaCha20-Poly1305 seals and opens in place in `out_ptr`, which may alias the input. HKDF expands into `out_ptr`.
+    * HMAC, HKDF, ML-KEM and BLAKE3 scratch is zeroized, and `Sha256Ctx` wipes itself on drop.
+    * Argon2id allocates its blocks fallibly (an oversized `m_cost` returns an error instead of aborting) and wipes them.
+    * The satellite runtime's bump allocator reclaims the topmost block (`paideia-satellite-runtime/tests/bump.rs`).
+    * A failed open now zeroes `out_ptr[..sealed_len-16]`. Symbols and signatures are unchanged. Test `paideia-as-crypto/tests/thunk_heap.rs`.
+  * `[rip + sym]` and `[rip + disp]` operands encode for add/sub/and/or/xor/cmp/test/imul at every width, in both directions, and for imul with an immediate (#1628). Fixed silent miscompiles:
+    * narrow `mov` with `[rip + sym]`, and narrow `cmp` with any memory operand, were 64-bit; they now keep their width;
+    * `[rip + disp]` was parsed as a base register (`cmp [rip], r9w` encoded `[r15]`); it is now RIP-relative.
+
+    `mov r64`/`lea` with `[rip + disp]` is still refused. Test `build_emit::rip_alu_gas_1628`, a GNU as differential over bytes and relocations.
+
+Closes #1625. Closes #1626. Closes #1627. Closes #1628.
+
 ## v0.43.3 — 2026-12-18 — bind-and-match codes in range
 
   * Bind-and-match diagnostics are now T0580 (`x @ Variant(..)` with a payload) and T0581 (`x @ Variant` on an enum over 16 bytes) (#1623). The old T1002/T1003 lie outside Category T's range: T1002 was silently dropped and T1003 panicked the compiler. Catalog entries added; tests `build_emit::bind_match_1623`.

@@ -25,6 +25,8 @@
 //! form used by the HMAC-SHA256 / HKDF composition in `crate::kdf::hkdf`.
 //! Both share the same compression core.
 
+use zeroize::Zeroize;
+
 /// SHA-256 initial hash value H(0) (FIPS 180-4 §5.3.3).
 ///
 /// First 32 bits of the fractional parts of the square roots of the first
@@ -157,6 +159,15 @@ impl Sha256Ctx {
             out[i * 4..(i + 1) * 4].copy_from_slice(&word.to_be_bytes());
         }
         out
+    }
+}
+
+/// An HMAC context's state after absorbing `K' ⊕ ipad` is as good as the key,
+/// so every context wipes itself when it goes out of scope (#1626).
+impl Drop for Sha256Ctx {
+    fn drop(&mut self) {
+        self.state.zeroize();
+        self.buf.zeroize();
     }
 }
 

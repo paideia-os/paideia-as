@@ -461,7 +461,7 @@ fn intpair_no_frame_caller_falls_back_to_slice_b_byte_identity() {
     walker.state_mut().mark_lambda_no_frame(caller_lambda.get());
     walker.walk(&mut arena);
 
-    let insts = insts_for(&walker, caller_lambda);
+    let insts = super::without_align_pad(insts_for(&walker, caller_lambda));
 
     // Byte-identity with Slice B / scalar path: 4 insts total (mov
     // rdi, 11; mov rsi, 22; call; ret) — no rsp sub/add, no LEA,

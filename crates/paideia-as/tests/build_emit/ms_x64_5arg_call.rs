@@ -13,11 +13,11 @@
 //!
 //! The tests below assert on the caller symbol `caller_5arg`:
 //!
-//!   1. `sub rsp, 56` prelude (0x30 == 40 was the ≤4-arg baseline; the
-//!      new prelude adds 8 for arg[4] + 8 for odd-count alignment pad).
+//!   1. `sub rsp, 48` prelude: 32 shadow + 8 for arg[4] + 8 odd-count pad.
+//!      The framed caller's `push rbp` and two bridge pushes need no #1625 pad.
 //!   2. `mov qword ptr [rsp + 32], 5` — arg[4] materialised at caller's
 //!      [rsp+32], which the callee sees at [rsp+40] after the CALL push.
-//!   3. `add rsp, 56` — postlude matches the prelude.
+//!   3. `add rsp, 48` — postlude matches the prelude.
 //!
 //! Note: the caller is paideia-default, so paideia→MS bridge saves
 //! (push r15; push r14) run BEFORE the sub prelude — the byte scan below
@@ -48,11 +48,8 @@ fn ms_x64_5arg_call_compiles_cleanly() {
 }
 
 #[test]
-fn ms_x64_5arg_call_prelude_is_56_bytes() {
-    // sub rsp, 56 encodes as `48 83 EC 38` (5 args = 1 odd stack arg →
-    //   40 baseline + 8 stack-arg-bytes + 8 odd-alignment pad = 56 = 0x38).
-    // Regression fence: if the alignment math drifts, this pattern flips
-    // to 0x30 (48) or 0x40 (64) and the test catches it before UEFI does.
+fn ms_x64_5arg_call_prelude_is_48_bytes() {
+    // sub rsp, 48 = `48 83 EC 30`; the CALL must still land aligned.
     let out = run_build(build_emit("ms_x64_5arg_call.pdx"));
     out.assert_ok();
 
@@ -60,13 +57,14 @@ fn ms_x64_5arg_call_prelude_is_56_bytes() {
     let caller = elf::symbol_bytes(&bytes, "caller_5arg")
         .expect("caller_5arg symbol missing from ELF");
 
-    let sub_rsp_56 = [0x48u8, 0x83, 0xEC, 0x38];
-    let has_prelude = caller.windows(4).any(|w| w == sub_rsp_56);
+    let sub_rsp_48 = [0x48u8, 0x83, 0xEC, 0x30];
     assert!(
-        has_prelude,
-        "Expected `sub rsp, 56` (48 83 EC 38) prelude in caller_5arg; got: {}",
-        caller.iter().take(64).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ")
+        caller.windows(4).any(|w| w == sub_rsp_48),
+        "Expected `sub rsp, 48` (48 83 EC 30) prelude in caller_5arg; got: {caller:02x?}"
     );
+    for off in crate::common::rsp_walk::call_offsets(&caller) {
+        assert_eq!((8 + off) % 16, 0, "CALL with {off} bytes pushed");
+    }
 }
 
 #[test]
@@ -93,8 +91,8 @@ fn ms_x64_5arg_call_writes_stack_arg_at_rsp_plus_32() {
 
 #[test]
 fn ms_x64_5arg_call_postlude_matches_prelude() {
-    // add rsp, 56 encodes as `48 83 C4 38`. The postlude MUST match the
-    // prelude bump exactly (0x38 both sides); a drift here is the canary
+    // add rsp, 48 encodes as `48 83 C4 30`. The postlude MUST match the
+    // prelude bump exactly (0x30 both sides); a drift here is the canary
     // for a stack corruption bug in the caller-restore path.
     let out = run_build(build_emit("ms_x64_5arg_call.pdx"));
     out.assert_ok();
@@ -103,11 +101,11 @@ fn ms_x64_5arg_call_postlude_matches_prelude() {
     let caller = elf::symbol_bytes(&bytes, "caller_5arg")
         .expect("caller_5arg symbol missing from ELF");
 
-    let add_rsp_56 = [0x48u8, 0x83, 0xC4, 0x38];
-    let has_postlude = caller.windows(4).any(|w| w == add_rsp_56);
+    let add_rsp_48 = [0x48u8, 0x83, 0xC4, 0x30];
+    let has_postlude = caller.windows(4).any(|w| w == add_rsp_48);
     assert!(
         has_postlude,
-        "Expected `add rsp, 56` (48 83 C4 38) postlude in caller_5arg; got: {}",
+        "Expected `add rsp, 48` (48 83 C4 30) postlude in caller_5arg; got: {}",
         caller.iter().map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" ")
     );
 }

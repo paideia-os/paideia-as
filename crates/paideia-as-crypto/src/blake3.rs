@@ -202,6 +202,8 @@ mod ffi {
 
     use core::slice;
 
+    use zeroize::Zeroize;
+
     use super::{Blake3, KEY_LEN, OUT_LEN};
 
     /// FFI success return code — mirrors [`crate::ffi::PDX_CRYPTO_OK`]
@@ -314,11 +316,12 @@ mod ffi {
             unsafe { slice::from_raw_parts(data_ptr, data_len) }
         };
 
-        let mac = Blake3::hash_keyed(key, data);
+        let mut mac = Blake3::hash_keyed(key, data);
         // SAFETY: caller-asserted `out_ptr` valid for `OUT_LEN` bytes.
         unsafe {
             core::ptr::copy_nonoverlapping(mac.as_ptr(), out_ptr, OUT_LEN);
         }
+        mac.zeroize();
         PDX_CRYPTO_OK
     }
 
@@ -379,11 +382,12 @@ mod ffi {
             unsafe { slice::from_raw_parts(key_material_ptr, key_material_len) }
         };
 
-        let subkey = Blake3::derive_key(context, key_material);
+        let mut subkey = Blake3::derive_key(context, key_material);
         // SAFETY: caller-asserted `out_ptr` valid for `OUT_LEN` bytes.
         unsafe {
             core::ptr::copy_nonoverlapping(subkey.as_ptr(), out_ptr, OUT_LEN);
         }
+        subkey.zeroize();
         PDX_CRYPTO_OK
     }
 }

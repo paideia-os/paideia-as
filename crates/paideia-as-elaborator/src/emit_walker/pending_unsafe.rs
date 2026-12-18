@@ -21,6 +21,8 @@ impl EmitWalker {
         arena: &mut IrArena,
         typer: Option<&paideia_as_types::TypeInterner>,
     ) {
+        // Hand-written asm around these statements owns rsp (#1625).
+        let outer_owned = core::mem::replace(&mut self.state.rsp_author_owned, true);
         for id_u32 in pending {
             let Some(unsafe_id) = IrNodeId::new(id_u32) else { continue };
 
@@ -107,6 +109,7 @@ impl EmitWalker {
         // inside an unsafe block — is silently dropped: never reaches
         // `resolve_var_operands` or the encoder, and .text simply omits it
         // with no diagnostic.
+        self.state.rsp_author_owned = outer_owned;
         self.sync_state_instructions_to_arena(arena);
     }
 

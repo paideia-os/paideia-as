@@ -14,6 +14,8 @@
 //! §7.1) — `libpdx-net` M3 depends on `hkdf_extract` / `hkdf_expand`
 //! for `HKDF-Expand-Label` and its derived-secret ladder.
 
+use zeroize::Zeroize;
+
 use crate::hash::sha256::Sha256Ctx;
 
 /// SHA-256 block size (bytes). HMAC-SHA256 pads or hashes the key down
@@ -33,36 +35,48 @@ const SHA256_OUT_LEN: usize = 32;
 /// `ipad = 0x36…36` (64 bytes), `opad = 0x5c…5c` (64 bytes).
 #[must_use]
 pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; SHA256_OUT_LEN] {
-    // Derive K' per RFC 2104 §2 / FIPS 198-1 §5.
+    let mut k_prime = hmac_key_block(key);
+    let mac = hmac_with_key_block(&k_prime, &[msg]);
+    k_prime.zeroize();
+    mac
+}
+
+/// `K'` per RFC 2104 §2 / FIPS 198-1 §5: the key right-padded with zeros to
+/// the block size, or hashed down first when longer than a block.
+fn hmac_key_block(key: &[u8]) -> [u8; SHA256_BLOCK_LEN] {
     let mut k_prime = [0u8; SHA256_BLOCK_LEN];
     if key.len() > SHA256_BLOCK_LEN {
-        // Hash the over-long key down first.
-        let hashed = crate::hash::sha256(key);
+        let mut hashed = crate::hash::sha256(key);
         k_prime[..SHA256_OUT_LEN].copy_from_slice(&hashed);
-        // Remaining bytes stay zero — that's the right-pad.
+        hashed.zeroize();
     } else {
         k_prime[..key.len()].copy_from_slice(key);
-        // Remaining bytes are already zero.
     }
+    k_prime
+}
 
-    // Inner: H((K' ⊕ ipad) ‖ m)
-    let mut ipad_key = [0u8; SHA256_BLOCK_LEN];
-    for i in 0..SHA256_BLOCK_LEN {
-        ipad_key[i] = k_prime[i] ^ 0x36;
+/// `H((K' ⊕ opad) ‖ H((K' ⊕ ipad) ‖ m))` with `m` given as parts, so callers
+/// never concatenate into a buffer. Wipes its key-derived scratch (#1626).
+fn hmac_with_key_block(k_prime: &[u8; SHA256_BLOCK_LEN], msg_parts: &[&[u8]]) -> [u8; SHA256_OUT_LEN] {
+    let mut pad = [0u8; SHA256_BLOCK_LEN];
+    for (p, k) in pad.iter_mut().zip(k_prime) {
+        *p = k ^ 0x36;
     }
     let mut inner = Sha256Ctx::new();
-    inner.update(&ipad_key);
-    inner.update(msg);
-    let inner_digest = inner.finalize();
+    inner.update(&pad);
+    for part in msg_parts {
+        inner.update(part);
+    }
+    let mut inner_digest = inner.finalize();
 
-    // Outer: H((K' ⊕ opad) ‖ inner_digest)
-    let mut opad_key = [0u8; SHA256_BLOCK_LEN];
-    for i in 0..SHA256_BLOCK_LEN {
-        opad_key[i] = k_prime[i] ^ 0x5c;
+    for (p, k) in pad.iter_mut().zip(k_prime) {
+        *p = k ^ 0x5c;
     }
     let mut outer = Sha256Ctx::new();
-    outer.update(&opad_key);
+    outer.update(&pad);
     outer.update(&inner_digest);
+    pad.zeroize();
+    inner_digest.zeroize();
     outer.finalize()
 }
 
@@ -116,55 +130,25 @@ pub fn hkdf_expand(
         return Err(HkdfExpandError::OutputTooLong);
     }
 
-    let mut previous: [u8; SHA256_OUT_LEN] = [0u8; SHA256_OUT_LEN];
+    // PRK is read only here, before any byte of `out` is written.
+    let mut k_prime = hmac_key_block(prk);
+    let mut previous = [0u8; SHA256_OUT_LEN];
     let mut previous_len = 0usize; // 0 for T(0), HashLen thereafter.
     let mut written = 0usize;
     let mut counter: u8 = 1;
 
     while written < out.len() {
         // T(i) = HMAC(PRK, T(i-1) ‖ info ‖ [i])
-        let mut ctx = Sha256Ctx::new();
-        // Reuse hmac_sha256's two-pass structure inline so we don't have
-        // to concatenate T(i-1) ‖ info ‖ [i] into a fresh buffer.
-        let mut k_prime = [0u8; SHA256_BLOCK_LEN];
-        if prk.len() > SHA256_BLOCK_LEN {
-            let hashed = crate::hash::sha256(prk);
-            k_prime[..SHA256_OUT_LEN].copy_from_slice(&hashed);
-        } else {
-            k_prime[..prk.len()].copy_from_slice(prk);
-        }
-
-        let mut ipad_key = [0u8; SHA256_BLOCK_LEN];
-        for i in 0..SHA256_BLOCK_LEN {
-            ipad_key[i] = k_prime[i] ^ 0x36;
-        }
-        ctx.update(&ipad_key);
-        if previous_len > 0 {
-            ctx.update(&previous[..previous_len]);
-        }
-        ctx.update(info);
-        ctx.update(&[counter]);
-        let inner = ctx.finalize();
-
-        let mut opad_key = [0u8; SHA256_BLOCK_LEN];
-        for i in 0..SHA256_BLOCK_LEN {
-            opad_key[i] = k_prime[i] ^ 0x5c;
-        }
-        let mut outer = Sha256Ctx::new();
-        outer.update(&opad_key);
-        outer.update(&inner);
-        let t_i = outer.finalize();
-
-        // Copy the leading bytes of T(i) into out.
-        let take = (out.len() - written).min(SHA256_OUT_LEN);
-        out[written..written + take].copy_from_slice(&t_i[..take]);
-        written += take;
-
-        previous = t_i;
+        previous = hmac_with_key_block(&k_prime, &[&previous[..previous_len], info, &[counter]]);
         previous_len = SHA256_OUT_LEN;
+        let take = (out.len() - written).min(SHA256_OUT_LEN);
+        out[written..written + take].copy_from_slice(&previous[..take]);
+        written += take;
         counter = counter.wrapping_add(1);
     }
 
+    k_prime.zeroize();
+    previous.zeroize();
     Ok(())
 }
 

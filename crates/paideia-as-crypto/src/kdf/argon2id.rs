@@ -38,9 +38,10 @@
 
 use super::{Kdf, KdfError};
 
-use alloc::format;
+use alloc::vec::Vec;
 
-use argon2::{Algorithm, Argon2, AssociatedData, ParamsBuilder, Version};
+use argon2::{Algorithm, Argon2, AssociatedData, Block, ParamsBuilder, Version};
+use zeroize::Zeroize;
 
 /// Argon2id KDF marker type. All operations are provided by the trait
 /// impl below; the struct exists so downstream code can name the
@@ -203,26 +204,35 @@ impl Kdf for Argon2id {
             .p_cost(params.p_cost)
             .output_len(output.len());
 
+        // Every error below is a parameter error and none allocates, so a
+        // failing call costs a never-freeing pool nothing (#1626).
+        let reject = |e| KdfError::InvalidParams(rfc9106_reason(e));
         if let Some(ad) = params.associated_data {
-            let ad = AssociatedData::new(ad)
-                .map_err(|e| KdfError::Primitive(format!("associated_data: {e}")))?;
-            builder.data(ad);
+            builder.data(AssociatedData::new(ad).map_err(reject)?);
         }
 
-        let algo_params = builder
-            .build()
-            .map_err(|e| KdfError::InvalidParams(rfc9106_reason(e)))?;
+        let algo_params = builder.build().map_err(reject)?;
+        let block_count = algo_params.block_count();
 
         let ctx = match params.secret {
             Some(k) => Argon2::new_with_secret(k, Algorithm::Argon2id, Version::V0x13, algo_params)
-                .map_err(|e| KdfError::Primitive(format!("secret: {e}")))?,
+                .map_err(reject)?,
             None => Argon2::new(Algorithm::Argon2id, Version::V0x13, algo_params),
         };
 
-        ctx.hash_password_into(params.password, params.salt, output)
-            .map_err(|e| KdfError::Primitive(format!("hash_password_into: {e}")))?;
-
-        Ok(())
+        // `hash_password_into` allocates infallibly and never wipes. Fallible
+        // allocation turns an oversized `m_cost` into an error, not an abort.
+        let mut blocks: Vec<Block> = Vec::new();
+        blocks
+            .try_reserve_exact(block_count)
+            .map_err(|_| KdfError::OutOfMemory)?;
+        blocks.resize(block_count, Block::new());
+        let result = ctx.hash_password_into_with_memory(params.password, params.salt, output, &mut blocks);
+        // The blocks are password-derived.
+        for block in &mut blocks {
+            block.as_mut().zeroize();
+        }
+        result.map_err(reject)
     }
 }
 
