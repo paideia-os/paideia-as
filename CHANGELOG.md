@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.43.2 — 2026-12-18 — rax is a real base
+
+  * Unscaled `[rax + reg (+ disp)]` kept the right register as the base and dropped rax (#1624): `[rax + rdx + 168]` encoded as `[rdx + 168]` with no diagnostic. rax is now the base and the right register the index; `[base - reg]`, which has no encoding, is rejected. Regression test `build_emit::rax_base_unscaled_index_1624`.
+
 ## v0.43.1 — 2026-12-18 — workspace tests green
 
   * `@endian` field diagnostics are now P0121–P0124 and timeline ones P0180–P0183 (#1622). Their old numbers (P0300–P0304) lie in Category M's range, so a malformed `@endian(...)` panicked instead of reporting. Catalog entries added.

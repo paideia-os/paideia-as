@@ -1,0 +1,12 @@
+module RaxBaseUnscaledIndex = structure {
+  let fn_rax_base : () -> () !{mem} @{} = fn(_: ()) -> unsafe {
+    effects: {mem},
+    capabilities: {},
+    justification: "#1624 fixture: rax is a real base in an unscaled two-register operand",
+    block: {
+      mov r8, [rax + rdx + 168]
+      mov r8, [rax + rdx]
+      mov r8, [rdx + rax]
+    }
+  }
+}

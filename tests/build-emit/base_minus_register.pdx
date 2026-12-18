@@ -1,0 +1,10 @@
+module BaseMinusRegister = structure {
+  let fn_base_minus : () -> () !{mem} @{} = fn(_: ()) -> unsafe {
+    effects: {mem},
+    capabilities: {},
+    justification: "#1624 fixture: base - register has no encoding",
+    block: {
+      mov r8, [rbx - rcx]
+    }
+  }
+}

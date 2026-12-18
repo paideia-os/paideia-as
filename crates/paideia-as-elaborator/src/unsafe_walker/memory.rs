@@ -297,23 +297,12 @@ fn combine_additive_terms(
         Some(NodeKind::Ident) | Some(NodeKind::ExprPath) => {
             match parse_register_from_ident(ast, right, source_map)? {
                 Operand::Reg(reg) => {
-                    // Merge: if left has base, right is index; otherwise right is base
-                    if left_base == paideia_as_ir::abi::RAX && left_index.is_none() {
-                        Ok((
-                            reg,
-                            None,
-                            Scale::X1,
-                            if is_sub { -left_disp } else { left_disp },
-                        ))
-                    } else if left_index.is_none() {
-                        Ok((
-                            left_base,
-                            Some(reg),
-                            left_scale,
-                            if is_sub { -left_disp } else { left_disp },
-                        ))
-                    } else {
+                    // The left side always carries a base, so a bare right register is the index.
+                    // RAX is a real base, not a "no base yet" sentinel; `base - reg` has no encoding.
+                    if is_sub || left_index.is_some() {
                         Err(OperandError::MalformedOperand(span))
+                    } else {
+                        Ok((left_base, Some(reg), left_scale, left_disp))
                     }
                 }
                 _ => Err(OperandError::MalformedOperand(span)),
