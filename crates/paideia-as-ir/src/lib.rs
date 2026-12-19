@@ -41,6 +41,7 @@ pub mod monomorphisation;
 mod node;
 pub mod operators;
 pub mod opt;
+pub mod parallel_move;
 pub mod pretty;
 pub mod record_layout;
 pub mod return_record_layout;

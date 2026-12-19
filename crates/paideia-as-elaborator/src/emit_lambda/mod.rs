@@ -6,7 +6,7 @@
 //!
 //! All functions are `impl EmitWalker` methods and share the walker's
 //! internal state (`emit_inst`, `record_lambda_entry`, `current_mode`,
-//! `state.local_bindings`, `emit_mov_literal_to_reg`) via `pub(crate)`
+//! `state.local_bindings`, `emit_sysv_reg_args`) via `pub(crate)`
 //! visibility set on `EmitWalker`.
 //!
 //! # File layout

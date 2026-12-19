@@ -67,6 +67,7 @@ use paideia_as_ir::symbol::SymbolKind;
 use paideia_as_diagnostics::{DiagnosticCode, Category, Severity};
 use std::collections::HashSet;
 
+use crate::emit_arg_moves::{ArgDst, ArgMove, ArgSrc};
 use crate::emit_walker::EmitWalker;
 use crate::stdlib_lowering::ArgConvention;
 
@@ -130,7 +131,7 @@ fn resolve_stdlib_trait_method(target: &str) -> Option<(String, String)> {
 }
 
 /// Helper to construct T0521 diagnostic code.
-fn t0521_code() -> DiagnosticCode {
+pub(crate) fn t0521_code() -> DiagnosticCode {
     DiagnosticCode::new(Category::T, Severity::Error, 521)
         .expect("T0521 is within valid T range")
 }
@@ -610,12 +611,15 @@ impl EmitWalker {
             self.emit_inst(sysv_prelude_id, prelude_inst);
         }
 
+        // Argument setup, sret pointer included, is one parallel move (#1629).
+        let mut moves: Vec<ArgMove> = Vec::new();
+
         // PAS-DEBT-B4-002 Slice B (paideia-as#1554): caller-side sret
         // prelude for a Memory-classified aggregate-returning callee.
         //
         // Emitted here — after every RSP-adjusting prelude (bridge
         // pushes, MS shadow-space bump, SysV stack-arg bump, scratch
-        // pushes) and BEFORE arg-marshalling — so the LEA can name
+        // pushes) — so the LEA, one of the argument moves, can name
         // `[rsp]` with a zero displacement. The reserved slot sits at
         // the top of the caller's stack until the matching `add rsp`
         // fires after the CALL (see the postlude block near the CALL
@@ -671,29 +675,13 @@ impl EmitWalker {
                 // `[rbp + slot.rbp_disp]` (rbp_disp is negative).
                 // No `sub rsp` here — the caller's frame prologue
                 // reserved the slot; no `add rsp` after CALL either.
-                let lea_id = if first_emission {
-                    first_emission = false;
-                    first_id
-                } else {
-                    self.alloc_synthetic_id()
-                };
-                let mut lea_ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                lea_ops.push(Operand::Reg(sret_reg));
-                lea_ops.push(Operand::MemSib {
+                let slot_mem = Operand::MemSib {
                     base: abi::RBP,
                     index: None,
                     scale: Scale::X1,
                     disp: slot.rbp_disp,
-                });
-                let lea_inst = Instruction {
-                    mnemonic: Mnemonic::Lea,
-                    operands: lea_ops,
-                    encoding_hint: None,
-                    byte_offset_in_text: None,
-                    mode: self.current_mode(),
-                    emission_order: 0,
                 };
-                self.emit_inst(lea_id, lea_inst);
+                moves.push(ArgMove::new(ArgDst::Reg(sret_reg), ArgSrc::Lea(slot_mem)));
             } else {
                 let padded_slot = aggregate_shape.sret_slot_bytes();
 
@@ -719,24 +707,13 @@ impl EmitWalker {
                 self.emit_inst(sret_sub_id, sub_inst);
 
                 // lea <sret_reg>, [rsp + 0]
-                let lea_id = self.alloc_synthetic_id();
-                let mut lea_ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                lea_ops.push(Operand::Reg(sret_reg));
-                lea_ops.push(Operand::MemSib {
+                let slot_mem = Operand::MemSib {
                     base: abi::RSP,
                     index: None,
                     scale: Scale::X1,
                     disp: 0,
-                });
-                let lea_inst = Instruction {
-                    mnemonic: Mnemonic::Lea,
-                    operands: lea_ops,
-                    encoding_hint: None,
-                    byte_offset_in_text: None,
-                    mode: self.current_mode(),
-                    emission_order: 0,
                 };
-                self.emit_inst(lea_id, lea_inst);
+                moves.push(ArgMove::new(ArgDst::Reg(sret_reg), ArgSrc::Lea(slot_mem)));
             }
         }
 
@@ -865,12 +842,12 @@ impl EmitWalker {
                     let stack_off: i32 = transient_sret as i32
                         + 32
                         + 8 * (arg_idx as i32 - abi::MS_ARG_REGS.len() as i32);
+                    let slot = ArgDst::Stack(stack_off);
                     let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                     match arg_node_kind {
                         Some(IrKind::Literal) => {
                             if let Some(value) = arena.literal_values().get(arg_id) {
-                                let store_id = self.alloc_synthetic_id();
-                                self.emit_mov_stack_slot_imm(store_id, stack_off, value);
+                                moves.push(ArgMove::new(slot, ArgSrc::Imm(value)));
                             } else {
                                 self.push_typed_diag(
                                     t0521_code(),
@@ -887,10 +864,7 @@ impl EmitWalker {
                                 .get(arg_id)
                                 .and_then(|name| self.state.local_bindings.get(name));
                             match src_reg {
-                                Some(src) => {
-                                    let store_id = self.alloc_synthetic_id();
-                                    self.emit_mov_stack_slot_reg(store_id, stack_off, src);
-                                }
+                                Some(src) => moves.push(ArgMove::new(slot, ArgSrc::Reg(src))),
                                 None => {
                                     // Module-level Object constant path: materialise
                                     // via a RIP-relative load into R10, then store.
@@ -907,14 +881,7 @@ impl EmitWalker {
                                                 .map(|_| name.to_string())
                                         });
                                     if let Some(name) = module_const {
-                                        let load_id = self.alloc_synthetic_id();
-                                        self.emit_mem_read_via_rip_sym(
-                                            load_id, abi::R10, name, 0, 8, false,
-                                        );
-                                        let store_id = self.alloc_synthetic_id();
-                                        self.emit_mov_stack_slot_reg(
-                                            store_id, stack_off, abi::R10,
-                                        );
+                                        moves.push(ArgMove::new(slot, ArgSrc::RipSym(name)));
                                     } else {
                                         self.push_typed_diag(
                                             t0521_code(),
@@ -932,12 +899,7 @@ impl EmitWalker {
                         Some(IrKind::EnumCons) => {
                             if let Some(info) = arena.enum_cons_info().get(arg_id) {
                                 if arena.children(arg_id).is_empty() {
-                                    let store_id = self.alloc_synthetic_id();
-                                    self.emit_mov_stack_slot_imm(
-                                        store_id,
-                                        stack_off,
-                                        info.variant_index as i64,
-                                    );
+                                    moves.push(ArgMove::new(slot, ArgSrc::Imm(info.variant_index as i64)));
                                     self.state.mark_enum_cons_handled(arg_id.get());
                                 } else {
                                     self.push_typed_diag(
@@ -989,12 +951,12 @@ impl EmitWalker {
                 // call path. Always allocate a fresh id.
                 let stack_off: i32 = transient_sret as i32
                     + 8 * (arg_idx as i32 - abi::ARG_REGS.len() as i32);
+                let slot = ArgDst::Stack(stack_off);
                 let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                 match arg_node_kind {
                     Some(IrKind::Literal) => {
                         if let Some(value) = arena.literal_values().get(arg_id) {
-                            let store_id = self.alloc_synthetic_id();
-                            self.emit_mov_stack_slot_imm(store_id, stack_off, value);
+                            moves.push(ArgMove::new(slot, ArgSrc::Imm(value)));
                         } else {
                             self.push_typed_diag(
                                 t0521_code(),
@@ -1011,10 +973,7 @@ impl EmitWalker {
                             .get(arg_id)
                             .and_then(|name| self.state.local_bindings.get(name));
                         match src_reg {
-                            Some(src) => {
-                                let store_id = self.alloc_synthetic_id();
-                                self.emit_mov_stack_slot_reg(store_id, stack_off, src);
-                            }
+                            Some(src) => moves.push(ArgMove::new(slot, ArgSrc::Reg(src))),
                             None => {
                                 // Module-level Object constant path: materialise
                                 // via a RIP-relative load into R10, then store.
@@ -1031,14 +990,7 @@ impl EmitWalker {
                                             .map(|_| name.to_string())
                                     });
                                 if let Some(name) = module_const {
-                                    let load_id = self.alloc_synthetic_id();
-                                    self.emit_mem_read_via_rip_sym(
-                                        load_id, abi::R10, name, 0, 8, false,
-                                    );
-                                    let store_id = self.alloc_synthetic_id();
-                                    self.emit_mov_stack_slot_reg(
-                                        store_id, stack_off, abi::R10,
-                                    );
+                                    moves.push(ArgMove::new(slot, ArgSrc::RipSym(name)));
                                 } else {
                                     self.push_typed_diag(
                                         t0521_code(),
@@ -1056,12 +1008,7 @@ impl EmitWalker {
                     Some(IrKind::EnumCons) => {
                         if let Some(info) = arena.enum_cons_info().get(arg_id) {
                             if arena.children(arg_id).is_empty() {
-                                let store_id = self.alloc_synthetic_id();
-                                self.emit_mov_stack_slot_imm(
-                                    store_id,
-                                    stack_off,
-                                    info.variant_index as i64,
-                                );
+                                moves.push(ArgMove::new(slot, ArgSrc::Imm(info.variant_index as i64)));
                                 self.state.mark_enum_cons_handled(arg_id.get());
                             } else {
                                 self.push_typed_diag(
@@ -1115,16 +1062,8 @@ impl EmitWalker {
             // Handle various argument sources
             match arg_node.kind {
                 IrKind::Literal => {
-                    // Load literal into the register
                     if let Some(value) = arena.literal_values().get(arg_id) {
-                        // Allocate a fresh ID for this MOV; mark first if still needed
-                        let mov_id = if first_emission {
-                            first_emission = false;
-                            first_id
-                        } else {
-                            self.alloc_synthetic_id()
-                        };
-                        self.emit_mov_literal_to_reg_with_id(mov_id, dest_reg, value);
+                        moves.push(ArgMove::new(ArgDst::Reg(dest_reg), ArgSrc::Imm(value)));
                     } else {
                         self.push_typed_diag(
                             t0521_code(),
@@ -1144,27 +1083,13 @@ impl EmitWalker {
                                 continue;
                             }
 
-                    // Resolve the Var's source register: look up its binding name in
-                    // local_bindings (the caller's parameter/let scratch table). If the
-                    // source differs from dest_reg, emit `mov dest, src`; equal-reg is
-                    // a no-op.
+                    // The caller's parameter/let scratch table names the source register.
                     let src_reg = arena
                         .binding_names()
                         .get(arg_id)
                         .and_then(|name| self.state.local_bindings.get(name));
                     match src_reg {
-                        Some(src) if src == dest_reg => {
-                            // No-op: caller's binding already lives in the target arg reg.
-                        }
-                        Some(src) => {
-                            let mov_id = if first_emission {
-                                first_emission = false;
-                                first_id
-                            } else {
-                                self.alloc_synthetic_id()
-                            };
-                            self.emit_mov_reg_to_reg_with_id(mov_id, src, dest_reg);
-                        }
+                        Some(src) => moves.push(ArgMove::new(ArgDst::Reg(dest_reg), ArgSrc::Reg(src))),
                         None => {
                             // Issue #1176: Check for module-level Object constant.
                             // If the Var references a module-level let CONST : u64 = LIT,
@@ -1180,26 +1105,13 @@ impl EmitWalker {
                             ;
 
                             if let Some((name, _sym)) = module_const {
-                                // Emit RIP-relative load: mov dest_reg, [rip+name]
-                                let mov_id = if first_emission {
-                                    first_emission = false;
-                                    first_id
-                                } else {
-                                    self.alloc_synthetic_id()
-                                };
-                                self.emit_mem_read_via_rip_sym(mov_id, dest_reg, name, 0, 8, false);
+                                moves.push(ArgMove::new(ArgDst::Reg(dest_reg), ArgSrc::RipSym(name)));
                             } else {
                                 // Legacy fallback for arg 0: if the binding table is not
                                 // populated (older test IR shapes) and dest_reg != RDI, assume
                                 // the caller's first param is in RDI.
                                 if arg_idx == 0 && dest_reg != abi::RDI {
-                                    let mov_id = if first_emission {
-                                        first_emission = false;
-                                        first_id
-                                    } else {
-                                        self.alloc_synthetic_id()
-                                    };
-                                    self.emit_mov_reg_to_reg_with_id(mov_id, abi::RDI, dest_reg);
+                                    moves.push(ArgMove::new(ArgDst::Reg(dest_reg), ArgSrc::Reg(abi::RDI)));
                                 } else {
                                     self.push_typed_diag(
                                         t0521_code(),
@@ -1242,13 +1154,7 @@ impl EmitWalker {
                         );
                         continue;
                     }
-                    let mov_id = if first_emission {
-                        first_emission = false;
-                        first_id
-                    } else {
-                        self.alloc_synthetic_id()
-                    };
-                    self.emit_mov_literal_to_reg_with_id(mov_id, dest_reg, info.variant_index as i64);
+                    moves.push(ArgMove::new(ArgDst::Reg(dest_reg), ArgSrc::Imm(info.variant_index as i64)));
                     self.state.mark_enum_cons_handled(arg_id.get());
                 }
                 _ => {
@@ -1303,51 +1209,42 @@ impl EmitWalker {
                 }
             }
 
-        // Emit the pair if no conflicts
+        // The pair joins the parallel move; a nested pair-returning call runs after it.
         if pair_emission_ok {
             match &pos_zero_pair {
-                PosZeroPair::None => {}
+                PosZeroPair::None | PosZeroPair::NestedApp { .. } => {}
                 PosZeroPair::VarPair { disc, payload } => {
-                    // Emit discriminant to RAX if not already there
-                    if *disc != abi::RAX {
-                        let mov_id = self.alloc_synthetic_id();
-                        self.emit_mov_reg_to_reg_with_id(mov_id, *disc, abi::RAX);
-                    }
-                    // Emit payload to RDX if not already there
-                    if *payload != abi::RDX {
-                        let mov_id = self.alloc_synthetic_id();
-                        self.emit_mov_reg_to_reg_with_id(mov_id, *payload, abi::RDX);
-                    }
-                }
-                PosZeroPair::NestedApp { callee, nested_args } => {
-                    // Recursive call to emit nested app; return value lands in RAX + RDX
-                    self.state.inflight_call_bytes += seq_bytes_in_flight;
-                    self.emit_call_expr(lambda_node_id, callee.clone(), nested_args, arena);
-                    self.state.inflight_call_bytes -= seq_bytes_in_flight;
+                    moves.push(ArgMove::new(ArgDst::Reg(abi::RAX), ArgSrc::Reg(*disc)));
+                    moves.push(ArgMove::new(ArgDst::Reg(abi::RDX), ArgSrc::Reg(*payload)));
                 }
                 PosZeroPair::LiteralCons { disc, payload } => {
-                    // Emit discriminant to RAX
-                    let mov_id = self.alloc_synthetic_id();
-                    self.emit_mov_literal_to_reg_with_id(mov_id, abi::RAX, *disc);
-                    // Emit payload to RDX
-                    match payload {
-                        PayloadSrc::Imm(v) => {
-                            let mov_id = self.alloc_synthetic_id();
-                            self.emit_mov_literal_to_reg_with_id(mov_id, abi::RDX, *v);
-                        }
-                        PayloadSrc::Reg(r) if *r != abi::RDX => {
-                            let mov_id = self.alloc_synthetic_id();
-                            self.emit_mov_reg_to_reg_with_id(mov_id, *r, abi::RDX);
-                        }
-                        PayloadSrc::Reg(_) => {
-                            // Already in RDX, no-op
-                        }
-                    }
+                    moves.push(ArgMove::new(ArgDst::Reg(abi::RAX), ArgSrc::Imm(*disc)));
+                    let payload = match payload {
+                        PayloadSrc::Imm(v) => ArgSrc::Imm(*v),
+                        PayloadSrc::Reg(r) => ArgSrc::Reg(*r),
+                    };
+                    moves.push(ArgMove::new(ArgDst::Reg(abi::RDX), payload));
                     if let Some(arg_id) = arg_ids.first() {
                         self.state.mark_enum_cons_handled(arg_id.get());
                     }
                 }
             }
+        }
+        let mut first = first_emission.then_some(first_id);
+        if let Err(dup) = self.emit_arg_moves(&moves, &mut first) {
+            self.push_typed_diag(
+                u1672_code(),
+                format!("pair-form arg at position 0 conflicts with another argument in register id {}", dup.0.0),
+            );
+        }
+        first_emission = first.is_some();
+        if pair_emission_ok
+            && let PosZeroPair::NestedApp { callee, nested_args } = &pos_zero_pair
+        {
+            // Recursive call to emit nested app; return value lands in RAX + RDX
+            self.state.inflight_call_bytes += seq_bytes_in_flight;
+            self.emit_call_expr(lambda_node_id, callee.clone(), nested_args, arena);
+            self.state.inflight_call_bytes -= seq_bytes_in_flight;
         }
 
         // If we have a stashed SysVRegs recipe, splice it now.
@@ -1576,62 +1473,6 @@ impl EmitWalker {
 
         // Emit caller-side bridge postlude (pop R14, R15) if crossing paideia→MS/SysV
         self.emit_bridge_postlude(bridge_saves);
-    }
-
-    /// v0.21-001 (#1277): Emit `mov qword ptr [rsp + disp], src_reg` for an
-    /// MS-x64 stack-passed argument. The 64-bit generic Mov form encodes as
-    /// `48 89 <ModRM> <SIB> [disp8|disp32]` (5 or 8 bytes depending on disp).
-    ///
-    /// `disp` is the byte offset from RSP at the moment of the store — i.e.
-    /// AFTER the `sub rsp, ms_bump` prelude and any scratch pushes have run.
-    /// See the caller's stack-layout calculation for how `disp` is chosen so
-    /// the callee will see the value at `[rsp + 40 + 8*(idx-4)]` after CALL.
-    fn emit_mov_stack_slot_reg(&mut self, inst_id: IrNodeId, disp: i32, src_reg: RegId) {
-        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-        ops.push(Operand::MemSib {
-            base: abi::RSP,
-            index: None,
-            scale: Scale::X1,
-            disp,
-        });
-        ops.push(Operand::Reg(src_reg));
-
-        let inst = Instruction {
-            mnemonic: Mnemonic::Mov,
-            operands: ops,
-            encoding_hint: None,
-            byte_offset_in_text: None,
-            mode: self.current_mode(),
-            emission_order: 0,
-        };
-        self.emit_inst(inst_id, inst);
-    }
-
-    /// v0.21-001 (#1277): Emit `mov qword ptr [rsp + disp], imm` for an MS-x64
-    /// stack-passed literal argument. The encoder narrows to `48 C7` (rm64,
-    /// imm32-sign-extended, 8 bytes) when the value fits; a value outside the
-    /// i32 sign-extended range would trip the encoder's Unsupported error
-    /// (see encode_instruction.rs — the generic-Mov MemSib+Imm64 arm), which
-    /// surfaces as a build failure rather than a silent miscompile.
-    fn emit_mov_stack_slot_imm(&mut self, inst_id: IrNodeId, disp: i32, value: i64) {
-        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-        ops.push(Operand::MemSib {
-            base: abi::RSP,
-            index: None,
-            scale: Scale::X1,
-            disp,
-        });
-        ops.push(Operand::Imm64(value));
-
-        let inst = Instruction {
-            mnemonic: Mnemonic::Mov,
-            operands: ops,
-            encoding_hint: None,
-            byte_offset_in_text: None,
-            mode: self.current_mode(),
-            emission_order: 0,
-        };
-        self.emit_inst(inst_id, inst);
     }
 
     /// Emit RET instruction after a call (or standalone for statement-position calls).

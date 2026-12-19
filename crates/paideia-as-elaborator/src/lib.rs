@@ -40,6 +40,7 @@ pub mod enum_registry;
 pub mod enum_variant_payload_populator;
 pub mod emit_arith_lambda;
 pub mod emit_block_body;
+mod emit_arg_moves;
 pub mod emit_call;
 pub mod emit_control_flow;
 pub mod emit_enum_match;

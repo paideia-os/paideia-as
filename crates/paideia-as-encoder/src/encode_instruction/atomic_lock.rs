@@ -6,12 +6,15 @@
 
 use super::*;
 
-/// Phase R13 PA-R13-003: Encode xchg [base + disp], src instruction.
-/// Expects [MemSib with base and disp, Reg]. Emits via `xchg_mem_base_disp_reg64`.
+/// Phase R13 PA-R13-003: Encode `xchg [base + disp], src`, or `xchg dst, src` between 64-bit registers.
 pub(super) fn encode_xchg_inst(inst: &Instruction, buf: &mut CodeBuffer) -> Result<EncodeOutput, EncodeError> {
     match inst.operands.as_slice() {
         [Operand::MemSib { base, index: None, scale: Scale::X1, disp }, Operand::Reg(src)] => {
             xchg_mem_base_disp_reg64(buf, reg64_from(*base)?, *disp, reg64_from(*src)?);
+            Ok(EncodeOutput::new())
+        }
+        [Operand::Reg(dst), Operand::Reg(src)] => {
+            xchg_reg_reg64(buf, reg64_from(*dst)?, reg64_from(*src)?);
             Ok(EncodeOutput::new())
         }
         _ => Err(EncodeError::OperandShape { mnemonic: Mnemonic::Xchg }),

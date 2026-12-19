@@ -13,7 +13,7 @@
 //! - [`EmitWalker::emit_indirect_call_via_mem_base_disp`] — load through record field
 
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId};
-use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi};
+use paideia_as_ir::{IrArena, IrNodeId, SmallVec, abi};
 
 use crate::emit_walker::EmitWalker;
 
@@ -44,8 +44,6 @@ impl EmitWalker {
         self.record_lambda_entry(lambda_node_id, first_id);
 
         let r11 = abi::R11;
-        let arg_regs = [abi::RDI, abi::RSI, abi::RDX, abi::RCX, abi::R8, abi::R9];
-
         let save_id = first_id;
         let mut save_ops: SmallVec<[Operand; 3]> = SmallVec::new();
         save_ops.push(Operand::Reg(r11));
@@ -62,40 +60,7 @@ impl EmitWalker {
 },
         );
 
-        for (i, &arg_id) in arg_ids.iter().enumerate() {
-            let dst = arg_regs[i];
-            let arg_node = match arena.get(arg_id) {
-                Some(n) => n,
-                None => continue,
-            };
-            match arg_node.kind {
-                IrKind::Literal => {
-                    if let Some(v) = arena.literal_values().get(arg_id) {
-                        self.emit_mov_literal_to_reg(dst, v);
-                    }
-                }
-                IrKind::Var => {
-                    if let Some(name) = arena.binding_names().get(arg_id) {
-                        let iid = self.alloc_synthetic_id();
-                        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                        ops.push(Operand::Reg(dst));
-                        ops.push(Operand::Var { name: name.to_string() });
-                        self.emit_inst(
-                            iid,
-                            Instruction {
-                                mnemonic: Mnemonic::Mov,
-                                operands: ops,
-                                encoding_hint: None,
-                                byte_offset_in_text: None,
-                                mode: self.current_mode(),
-                                emission_order: 0,
-},
-                        );
-                    }
-                }
-                _ => { /* Not handled in #982 */ }
-            }
-        }
+        self.emit_sysv_reg_args(arg_ids, arena, &mut None);
 
         let align_pad = self.emit_call_align_sub(0, arena, &mut None);
         let call_id = self.alloc_synthetic_id();
@@ -146,43 +111,7 @@ impl EmitWalker {
         self.record_lambda_entry(lambda_node_id, first_id);
         let mut first_id_opt = Some(first_id);
 
-        let arg_regs = [abi::RDI, abi::RSI, abi::RDX, abi::RCX, abi::R8, abi::R9];
-
-        for (i, &arg_id) in arg_ids.iter().enumerate() {
-            let dst = arg_regs[i];
-            let arg_node = match arena.get(arg_id) {
-                Some(n) => n,
-                None => continue,
-            };
-            match arg_node.kind {
-                IrKind::Literal => {
-                    if let Some(v) = arena.literal_values().get(arg_id) {
-                        let iid = first_id_opt.take().unwrap_or_else(|| self.alloc_synthetic_id());
-                        self.emit_mov_literal_to_reg_with_id(iid, dst, v);
-                    }
-                }
-                IrKind::Var => {
-                    if let Some(name) = arena.binding_names().get(arg_id) {
-                        let iid = first_id_opt.take().unwrap_or_else(|| self.alloc_synthetic_id());
-                        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                        ops.push(Operand::Reg(dst));
-                        ops.push(Operand::Var { name: name.to_string() });
-                        self.emit_inst(
-                            iid,
-                            Instruction {
-                                mnemonic: Mnemonic::Mov,
-                                operands: ops,
-                                encoding_hint: None,
-                                byte_offset_in_text: None,
-                                mode: self.current_mode(),
-                                emission_order: 0,
-},
-                        );
-                    }
-                }
-                _ => { /* Not handled in #982 */ }
-            }
-        }
+        self.emit_sysv_reg_args(arg_ids, arena, &mut first_id_opt);
 
         let align_pad = self.emit_call_align_sub(0, arena, &mut first_id_opt);
         let call_id = first_id_opt.take().unwrap_or_else(|| self.alloc_synthetic_id());
@@ -235,8 +164,6 @@ impl EmitWalker {
         self.record_lambda_entry(lambda_node_id, first_id);
 
         let r11 = abi::R11;
-        let arg_regs = [abi::RDI, abi::RSI, abi::RDX, abi::RCX, abi::R8, abi::R9];
-
         // Step 1: Load fnptr from [base_reg + field_offset] into R11
         let load_id = first_id;
         let mut load_ops: SmallVec<[Operand; 3]> = SmallVec::new();
@@ -259,41 +186,8 @@ impl EmitWalker {
 },
         );
 
-        // Step 2: Marshal arguments into arg_regs
-        for (i, &arg_id) in arg_ids.iter().enumerate() {
-            let dst = arg_regs[i];
-            let arg_node = match arena.get(arg_id) {
-                Some(n) => n,
-                None => continue,
-            };
-            match arg_node.kind {
-                IrKind::Literal => {
-                    if let Some(v) = arena.literal_values().get(arg_id) {
-                        self.emit_mov_literal_to_reg(dst, v);
-                    }
-                }
-                IrKind::Var => {
-                    if let Some(name) = arena.binding_names().get(arg_id) {
-                        let iid = self.alloc_synthetic_id();
-                        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                        ops.push(Operand::Reg(dst));
-                        ops.push(Operand::Var { name: name.to_string() });
-                        self.emit_inst(
-                            iid,
-                            Instruction {
-                                mnemonic: Mnemonic::Mov,
-                                operands: ops,
-                                encoding_hint: None,
-                                byte_offset_in_text: None,
-                                mode: self.current_mode(),
-                                emission_order: 0,
-},
-                        );
-                    }
-                }
-                _ => { /* Not handled yet */ }
-            }
-        }
+        // Step 2: Marshal arguments into the SysV argument registers.
+        self.emit_sysv_reg_args(arg_ids, arena, &mut None);
 
         // Step 3: Call R11
         let align_pad = self.emit_call_align_sub(0, arena, &mut None);

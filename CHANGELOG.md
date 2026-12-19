@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.43.5 — 2026-12-18 — parallel-move argument setup
+
+  * Call arguments are set up as one parallel move (#1629). Moves were emitted in argument order, so one could read a register an earlier one had overwritten: `m5(a, b, c, d, 99)` to an MS callee from a SysV function passed `c = b, d = a`, and every register cycle (`f(b, a)`) passed one value twice. `paideia_as_ir::parallel_move::sequence` orders each call's register moves, stack stores, sret pointer and pos-0 pair, and breaks cycles with `xchg`; an order that is already safe is kept. Direct, bridge, intrinsic, indirect and closure calls all use it. Tests: `parallel_move` unit and property tests, `build_emit::parallel_move_1629`, runtime `parallel_move_call_args_value`. paideia-os objects are byte-identical.
+  * `xchg r64, r64` encodes.
+  * An indirect or closure call with more than six arguments is T0521; it panicked or dropped arguments. Two arguments in one register (a pos-0 pair and an MS argument in RDX) is U1672.
+
+Closes #1629.
+
 ## v0.43.4 — 2026-12-18 — aligned calls, heap-free crypto, RIP-relative ALU
 
   * Every compiler-emitted CALL lands at rsp % 16 == 0 (#1625). The frame push, sret bump, closure frame and enclosing call sequences are counted. Before, 3- and 5-arg calls in framed functions, framed MS/SysV bridges and `@no_frame` callers were 8 off. Unsafe bodies are unchanged. `abi::call_align_pad` replaces `MS_CALL_STACK_BUMP{,_ODD_PAD}` and `SYSV_CALL_ALIGN_PAD`. Test `build_emit::call_align_1625`. paideia-os changes: 5 kernel modules and `pdxb_crypto` (`pdxb_kek_derive` must drop its compensating misalignment).

@@ -1,0 +1,34 @@
+// #1629: argument setup is a parallel move. Each wrapper passes its own parameters on
+// in an order that chains or cycles the argument registers; each entry returns the
+// argument its callee selects, so a clobbered source shows up as a wrong exit code.
+module ParallelMoveCallArgs = structure {
+  let pick_c : (u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64) -> c @abi("ms")
+  let pick_d : (u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64) -> d @abi("ms")
+  let second : (u64, u64) -> u64 = fn(x : u64, y : u64) -> y
+  let first3 : (u64, u64, u64) -> u64 = fn(x : u64, y : u64, z : u64) -> x
+  let third3 : (u64, u64, u64) -> u64 = fn(x : u64, y : u64, z : u64) -> z
+  let seventh : (u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64) -> g
+  pub let ms_c : (u64, u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64, d : u64) -> pick_c(a, b, c, d, 99)
+  pub let ms_d : (u64, u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64, d : u64) -> pick_d(a, b, c, d, 99)
+  pub let swap2 : (u64, u64) -> u64 = fn(a : u64, b : u64) -> second(b, a)
+  pub let rot3_x : (u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64) -> first3(b, c, a)
+  pub let rot3_z : (u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64) -> third3(b, c, a)
+  pub let stack7 : (u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64) -> seventh(f, a, b, c, d, e, a)
+  pub let clo_swap : (u64, u64) -> u64 = fn(a : u64, b : u64) -> {
+    let f : |u64, u64| -> u64 = fn (x: u64, y: u64) -> y
+    f(b, a)
+  }
+  pub let ind_swap : (u64, u64, (u64, u64) -> u64) -> u64 =
+    fn(a : u64, b : u64, f : (u64, u64) -> u64) -> (f)(b, a)
+  pub let entry_ms_c : () -> u64 = fn () -> ms_c(1, 2, 3, 4)
+  pub let entry_ms_d : () -> u64 = fn () -> ms_d(1, 2, 3, 4)
+  pub let entry_swap2 : () -> u64 = fn () -> swap2(1, 2)
+  pub let entry_rot3_x : () -> u64 = fn () -> rot3_x(1, 2, 3)
+  pub let entry_rot3_z : () -> u64 = fn () -> rot3_z(1, 2, 3)
+  pub let entry_stack7 : () -> u64 = fn () -> stack7(1, 2, 3, 4, 5, 6)
+  pub let entry_clo_swap : () -> u64 = fn () -> clo_swap(1, 2)
+}

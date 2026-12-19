@@ -255,6 +255,14 @@ pub fn xchg_mem_base_disp_reg64(buf: &mut CodeBuffer, base: Reg64, disp: i32, sr
     emit_mem_base_disp(buf, src_id & 7, base_id, disp);
 }
 
+/// Encode `xchg dst, src` between 64-bit registers: REX.W 87 /r, no implicit lock (#1629).
+pub fn xchg_reg_reg64(buf: &mut CodeBuffer, dst: Reg64, src: Reg64) {
+    let (dst_id, src_id) = (dst as u8, src as u8);
+    buf.bytes.push(rex(true, (src_id >> 3) != 0, false, (dst_id >> 3) != 0));
+    buf.bytes.push(0x87);
+    buf.bytes.push(0xC0 | ((src_id & 7) << 3) | (dst_id & 7));
+}
+
 /// Encode `lock cmpxchg [base + disp], src` — PA-R13-004 (issue #917).
 ///
 /// Instruction: F0 REX.W 0F B1 /r

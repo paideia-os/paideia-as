@@ -24,6 +24,7 @@ mod build_emit {
     pub mod bare_ret_before_label;
     pub mod bridge_thunk;
     pub mod call_align_1625;
+    pub mod parallel_move_1629;
     pub mod bss_array_length_const;
     pub mod bss_reloc;
     pub mod call_sym;

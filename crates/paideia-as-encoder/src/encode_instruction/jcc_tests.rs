@@ -2871,24 +2871,29 @@
     }
 
     // Error-shape tests for new instructions
+    /// #1629: the parallel-move sequencer breaks argument cycles with `xchg r64, r64`.
     #[test]
-    fn encode_xchg_reg_reg_rejects() {
-        let mut buf = CodeBuffer::new();
-        let inst = Instruction {
-            mnemonic: Mnemonic::Xchg,
-            operands: smallvec::smallvec![
-                Operand::Reg(RegId(7)),
-                Operand::Reg(RegId(0)),
-            ],
-            encoding_hint: None,
-            byte_offset_in_text: None,
-            mode: InstrMode::default(),
-        
-        emission_order: 0,
-        };
-        let mut stats = EncodeStats::new();
-        let err = encode_instruction(&inst, &mut buf, &mut stats).unwrap_err();
-        assert!(matches!(err, EncodeError::OperandShape { mnemonic: Mnemonic::Xchg }));
+    fn encode_xchg_reg_reg() {
+        use iced_x86::Register as R;
+        for (dst, src, bytes, want) in [
+            (7u8, 0u8, [0x48, 0x87, 0xC7], (R::RDI, R::RAX)),
+            (8, 1, [0x49, 0x87, 0xC8], (R::R8, R::RCX)),
+            (2, 9, [0x4C, 0x87, 0xCA], (R::RDX, R::R9)),
+        ] {
+            let inst = Instruction {
+                mnemonic: Mnemonic::Xchg,
+                operands: smallvec::smallvec![Operand::Reg(RegId(dst)), Operand::Reg(RegId(src))],
+                encoding_hint: None,
+                byte_offset_in_text: None,
+                mode: InstrMode::default(),
+                emission_order: 0,
+            };
+            let mut buf = CodeBuffer::new();
+            encode_instruction(&inst, &mut buf, &mut EncodeStats::new()).expect("xchg r64, r64 encodes");
+            assert_eq!(buf.as_slice(), &bytes);
+            let decoded = Decoder::new(64, buf.as_slice(), DecoderOptions::NONE).decode();
+            assert_eq!((decoded.mnemonic(), decoded.op0_register(), decoded.op1_register()), (IcedMnem::Xchg, want.0, want.1));
+        }
     }
 
     #[test]

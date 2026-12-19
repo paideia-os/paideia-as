@@ -6,7 +6,7 @@
 //! live scratch bindings (RCX / RDX / R8 / R9) around the call.
 
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId};
-use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi};
+use paideia_as_ir::{IrArena, IrNodeId, SmallVec, abi};
 
 use crate::emit_walker::EmitWalker;
 
@@ -37,7 +37,6 @@ impl EmitWalker {
 
         let r11 = abi::R11;
         let r14 = abi::R14;
-        let arg_regs = [abi::RDI, abi::RSI, abi::RDX, abi::RCX, abi::R8, abi::R9];
 
         // Step 1: Snapshot fat-pair address to R11 (BEFORE scratch-save, in case closure_reg aliases a scratch)
         let snapshot_id = first_id;
@@ -83,45 +82,7 @@ impl EmitWalker {
         }
 
         // Step 3: Marshal arguments into RDI-R9
-        for (i, &arg_id) in arg_ids.iter().enumerate() {
-            if i >= arg_regs.len() {
-                // Too many arguments — silently skip for now (encoder will error)
-                break;
-            }
-
-            let dst = arg_regs[i];
-            let arg_node = match arena.get(arg_id) {
-                Some(n) => n,
-                None => continue,
-            };
-            match arg_node.kind {
-                IrKind::Literal => {
-                    if let Some(v) = arena.literal_values().get(arg_id) {
-                        self.emit_mov_literal_to_reg(dst, v);
-                    }
-                }
-                IrKind::Var => {
-                    if let Some(name) = arena.binding_names().get(arg_id) {
-                        let iid = self.alloc_synthetic_id();
-                        let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
-                        ops.push(Operand::Reg(dst));
-                        ops.push(Operand::Var { name: name.to_string() });
-                        self.emit_inst(
-                            iid,
-                            Instruction {
-                                mnemonic: Mnemonic::Mov,
-                                operands: ops,
-                                encoding_hint: None,
-                                byte_offset_in_text: None,
-                                mode: self.current_mode(),
-                                emission_order: 0,
-                            },
-                        );
-                    }
-                }
-                _ => { /* Not handled yet */ }
-            }
-        }
+        self.emit_sysv_reg_args(arg_ids, arena, &mut None);
 
         // Step 4: Load env_ptr from [R11 + 0] into R14
         let env_load_id = self.alloc_synthetic_id();

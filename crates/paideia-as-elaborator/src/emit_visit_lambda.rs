@@ -10,7 +10,7 @@
 //! - `visit_lambda`                   — pattern-matches lambda shapes and
 //!   dispatches to the appropriate
 //!   shape-specific emitter
-//! - `emit_mov_literal_to_reg`        — imm→reg mov helper
+//! - `emit_mov_literal_to_reg_with_id` — imm→reg mov helper
 
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId};
 use paideia_as_ir::let_meta::CallingConvention;
@@ -1433,8 +1433,7 @@ impl EmitWalker {
     ///
     /// #1128: use this when the caller needs the emitted MOV to sort at a specific
     /// position (e.g., match-arm bodies whose IDs must sort between dispatch and
-    /// end anchor). `emit_mov_literal_to_reg` self-allocates via `alloc_synthetic_id()`;
-    /// if a specific sort position is needed, use `_with_id` variant instead.
+    /// end anchor).
     pub(crate) fn emit_mov_literal_to_reg_with_id(&mut self, inst_id: IrNodeId, dest_reg: RegId, value: i64) {
         let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
         operands.push(Operand::Reg(dest_reg));
@@ -1448,40 +1447,6 @@ impl EmitWalker {
             mode: self.current_mode(),
                     emission_order: 0,
         };
-        self.emit_inst(inst_id, inst);
-    }
-
-    /// Emit MOV of a literal value into a register.
-    pub(crate) fn emit_mov_literal_to_reg(&mut self, dest_reg: RegId, value: i64) {
-        // PA8-m3-001 (width not available — generic Mov retained): the operand
-        // shape here IS `(Reg, Imm64)`, so this site is MovSized-encodable in
-        // principle. But its sole caller is emit_function_call_with_app lowering a call
-        // *argument*: the relevant width is the callee parameter's declared type,
-        // which the current IR does not resolve at the call site (no callee
-        // signature table is threaded into emit_function_call_with_app). Until that
-        // call-site type resolution exists, the conservative 64-bit move is
-        // correct (zero-extends the literal into the full arg register). Once a
-        // callee-signature lookup lands, thread the per-arg IntWidth in here and
-        // mirror the visit_let_literal width-routing.
-        let inst_id = self.alloc_synthetic_id();
-
-        let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
-        operands.push(Operand::Reg(dest_reg));
-        operands.push(Operand::Imm64(value));
-
-        let inst = Instruction {
-            mnemonic: Mnemonic::Mov,
-            operands,
-            encoding_hint: None,
-            byte_offset_in_text: None,
-            mode: self.current_mode(),
-                    emission_order: 0,
-        };
-
-        // Use emit_inst which automatically calls paideia_as_encoder::estimated_bytes
-        // to get the correct encoded size. The encoder now emits 7-byte C7 imm32 form
-        // for i32-range values instead of 10-byte B8 movabs, so the size is automatically
-        // computed correctly.
         self.emit_inst(inst_id, inst);
     }
 
