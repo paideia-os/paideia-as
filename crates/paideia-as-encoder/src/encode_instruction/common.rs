@@ -119,29 +119,6 @@ pub(super) fn sib_scale_bits(scale: Scale) -> u8 {
     }
 }
 
-/// Resolve an 8-bit register ID to (masked_id, needs_rex) for use in setcc.
-///
-/// Returns:
-/// - (id, false) for al-bl and r8b-r15b (standard low-byte registers)
-/// - (id, true) for spl/bpl/sil/dil (high-byte regs requiring REX prefix)
-/// - (id, false) for r8b-r15b (extended regs, REX.B handled by setcc_reg8)
-pub(super) fn resolve_reg8(reg_id: RegId) -> (u8, bool) {
-    match reg_id.0 {
-        // Standard low-byte registers: al, cl, dl, bl (0-3)
-        0..=3 => (reg_id.0, false),
-        // spl/bpl/sil/dil (33-36) — mapped to 4-7 with needs_rex = true
-        33 => (4, true),
-        34 => (5, true),
-        35 => (6, true),
-        36 => (7, true),
-        // Extended low-byte registers: r8b-r15b (8-15)
-        8..=15 => (reg_id.0, false),
-        // Anything else is invalid
-        _ => (reg_id.0, false),
-    }
-}
-
-
 // Helper to emit a REX prefix byte (copied from encode.rs for use in encode_lea).
 pub(super) fn rex(w: bool, r: bool, x: bool, b: bool) -> u8 {
     0x40 | (u8::from(w) << 3) | (u8::from(r) << 2) | (u8::from(x) << 1) | u8::from(b)

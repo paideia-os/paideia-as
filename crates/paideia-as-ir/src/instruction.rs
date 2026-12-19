@@ -4,7 +4,7 @@
 //! here because impl_named_side_table! is an ir-crate macro.
 
 pub use paideia_as_runtime::instruction::{
-    AluOp, Cond, CpuFeature, EncodingHint, InstrMode, Instruction, IntWidth,
+    AluOp, ByteReg, Cond, CpuFeature, EncodingHint, InstrMode, Instruction, IntWidth,
     Mnemonic, Operand, RegId, Scale, SegPrefix, SegReg,
 };
 

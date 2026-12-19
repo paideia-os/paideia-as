@@ -21,6 +21,13 @@ enum AluOp
     Test
     Xor
 
+enum ByteReg
+  attrs:
+    # [derive (Clone , Copy , Debug , Eq , PartialEq , Hash)]
+  variants:
+    High(u8)
+    Low(u8)
+
 enum Cond
   attrs:
     # [derive (Clone , Copy , Debug , Eq , PartialEq , Hash)]
@@ -330,7 +337,7 @@ pub use mnemonic :: Mnemonic ;
 
 pub use node_id :: IrNodeId ;
 
-pub use operand :: { Operand , RegId , Scale , SegPrefix , SegReg } ;
+pub use operand :: { ByteReg , Operand , RegId , Scale , SegPrefix , SegReg } ;
 
 pub use resolve :: { resolve_symbols , ResolveError , ResolvePolicy } ;
 

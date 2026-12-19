@@ -52,10 +52,7 @@ pub(super) fn encode_jcc(
     }
 }
 
-/// Encode `setcc r8` — set byte on condition.
-///
-/// Expects `[Operand::Reg(dst)]` where dst is an 8-bit register.
-/// Emits via `setcc_reg8` with REX handling for extended registers.
+/// Encode `setcc r8` — set byte on condition: `[REX] 0F 90+cc /0`.
 pub(super) fn encode_setcc(
     ir_cond: IrCond,
     inst: &Instruction,
@@ -63,10 +60,10 @@ pub(super) fn encode_setcc(
 ) -> Result<EncodeOutput, EncodeError> {
     match inst.operands.as_slice() {
         [Operand::Reg(dst)] => {
-            let cond = cond_from(ir_cond)?;
-            let (reg_id, needs_rex) = resolve_reg8(*dst);
-            setcc_reg8(buf, cond, reg_id, needs_rex);
-            Ok(EncodeOutput::new())
+            let cc = cond_from(ir_cond)? as u8 & 0x0F;
+            let mut out = Out::new(buf, IntWidth::W8, inst.mode);
+            out.emit(&[0x0F, 0x90 | cc], RegField::Ext(0), &Rm::Reg(gpr(*dst, IntWidth::W8)?), &[])?;
+            Ok(out.output)
         }
         _ => Err(EncodeError::OperandShape {
             mnemonic: Mnemonic::Setcc(ir_cond),

@@ -38,21 +38,16 @@ pub fn mov_reg64_mem_reg64_disp(buf: &mut CodeBuffer, dst: Reg64, base: Reg64, d
 ///
 /// Instruction: [REX?] 8A /r
 /// Operand-size: 8-bit (register is r8, memory is r/m8)
-/// REX.B: required only for r8–r15 destination
-/// No REX.W (8-bit operand size)
+/// REX: R/B for r8–r15; an empty one for a spl..dil destination. No REX.W.
 ///
 /// Examples:
 /// - `mov al, [rdi]`: `8A 07`
-/// - `mov r8b, [rdi]`: `41 8A 07`
-/// - `mov bl, [rdi + 8]`: `8A 47 08`
+/// - `mov r8b, [rdi]`: `44 8A 07`
+/// - `mov sil, [rdx]`: `40 8A 32`
 pub fn mov_reg8_mem_base_disp(buf: &mut CodeBuffer, dst: Reg64, base: Reg64, disp: i32) {
     let dst_id = dst as u8;
     let base_id = base as u8;
-    let rex_byte = rex(false, (dst_id >> 3) != 0, false, (base_id >> 3) != 0);
-
-    if (dst_id >> 3) != 0 || (base_id >> 3) != 0 {
-        buf.bytes.push(rex_byte);
-    }
+    buf.bytes.extend(byte_form_rex((dst_id >> 3) != 0, false, (base_id >> 3) != 0, &[dst_id]));
     buf.bytes.push(0x8A); // mov r8, r/m8
     emit_mem_base_disp(buf, dst_id & 7, base_id, disp);
 }
@@ -176,10 +171,8 @@ pub fn mov_reg_mem_sib_disp_sized(
 
     match width {
         IntWidth::W8 => {
-            let rex_byte = rex(false, (dst_id >> 3) != 0, (index_id >> 3) != 0, (base_id >> 3) != 0);
-            if (dst_id >> 3) != 0 || (base_id >> 3) != 0 || (index_id >> 3) != 0 {
-                buf.bytes.push(rex_byte);
-            }
+            let (r, x, b) = ((dst_id >> 3) != 0, (index_id >> 3) != 0, (base_id >> 3) != 0);
+            buf.bytes.extend(byte_form_rex(r, x, b, &[dst_id]));
             buf.bytes.push(0x8A); // mov r8, r/m8
         }
         IntWidth::W16 => {
@@ -243,20 +236,9 @@ pub fn mov_mem_reg64_disp_reg64(buf: &mut CodeBuffer, base: Reg64, disp: i32, sr
 pub fn mov_mem_base_disp_reg8(buf: &mut CodeBuffer, base: Reg64, disp: i32, src: Reg64) {
     let base_id = base as u8;
     let src_id = src as u8;
-    let src_low = src_id & 7;
-
-    // Check if src is one of {rsp, rbp, rsi, rdi} (low 3 bits: 4-7)
-    // These require REX to select byte registers SPL/BPL/SIL/DIL
-    let requires_rex_for_byte_reg = (4..=7).contains(&src_low);
-
-    let rex_byte = rex(false, (src_id >> 3) != 0, false, (base_id >> 3) != 0);
-
-    // Emit REX if needed (high bits set OR low bits in 4-7 range)
-    if (src_id >> 3) != 0 || (base_id >> 3) != 0 || requires_rex_for_byte_reg {
-        buf.bytes.push(rex_byte);
-    }
+    buf.bytes.extend(byte_form_rex((src_id >> 3) != 0, false, (base_id >> 3) != 0, &[src_id]));
     buf.bytes.push(0x88); // mov r/m8, r8
-    emit_mem_base_disp(buf, src_low, base_id, disp);
+    emit_mem_base_disp(buf, src_id & 7, base_id, disp);
 }
 
 /// Encode `mov [base + disp], r16` — pa-r17-006 (#984): 16-bit register-source store.
@@ -328,23 +310,10 @@ pub fn mov_mem_sib_disp_reg8(
     let base_id = base as u8;
     let index_id = index as u8;
     let src_id = src as u8;
-    let src_low = src_id & 7;
-    let requires_rex_for_byte_reg = (4..=7).contains(&src_low);
-    let rex_byte = rex(
-        false,
-        (src_id >> 3) != 0,
-        (index_id >> 3) != 0,
-        (base_id >> 3) != 0,
-    );
-    if (src_id >> 3) != 0
-        || (index_id >> 3) != 0
-        || (base_id >> 3) != 0
-        || requires_rex_for_byte_reg
-    {
-        buf.bytes.push(rex_byte);
-    }
+    let (r, x, b) = ((src_id >> 3) != 0, (index_id >> 3) != 0, (base_id >> 3) != 0);
+    buf.bytes.extend(byte_form_rex(r, x, b, &[src_id]));
     buf.bytes.push(0x88); // mov r/m8, r8
-    emit_mem_sib_disp(buf, src_low, base_id, index_id, scale_bits, disp);
+    emit_mem_sib_disp(buf, src_id & 7, base_id, index_id, scale_bits, disp);
 }
 
 /// Encode `mov [base + index*scale + disp], r16` — issue #1269: SIB-indexed narrow (16-bit) store.

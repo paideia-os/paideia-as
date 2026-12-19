@@ -129,11 +129,8 @@ pub fn mov_reg_mem_abs_disp32(
     // Handle width-specific prefixes and REX
     match width {
         IntWidth::W8 => {
-            // 8A (mov r8, r/m8)
-            // No REX.W, but emit REX for high registers (r8-r15)
-            if (dst_id >> 3) != 0 {
-                buf.bytes.push(rex(false, (dst_id >> 3) != 0, false, false));
-            }
+            // 8A (mov r8, r/m8); REX for r8b-r15b and spl..dil
+            buf.bytes.extend(byte_form_rex((dst_id >> 3) != 0, false, false, &[dst_id]));
             disp_offset = buf.bytes.len();
             buf.bytes.push(0x8A);
         }
@@ -186,11 +183,8 @@ pub fn mov_mem_abs_disp32_reg(
     // Handle width-specific prefixes and REX
     match width {
         IntWidth::W8 => {
-            // 88 (mov r/m8, r8)
-            // No REX.W, but emit REX for high registers (r8-r15)
-            if (src_id >> 3) != 0 {
-                buf.bytes.push(rex(false, (src_id >> 3) != 0, false, false));
-            }
+            // 88 (mov r/m8, r8); REX for r8b-r15b and spl..dil
+            buf.bytes.extend(byte_form_rex((src_id >> 3) != 0, false, false, &[src_id]));
             disp_offset = buf.bytes.len();
             buf.bytes.push(0x88);
         }

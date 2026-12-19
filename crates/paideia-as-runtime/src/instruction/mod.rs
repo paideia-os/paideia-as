@@ -21,7 +21,7 @@ mod types;
 
 pub use cpu_feature::CpuFeature;
 pub use mnemonic::Mnemonic;
-pub use operand::{Operand, RegId, Scale, SegPrefix, SegReg};
+pub use operand::{ByteReg, Operand, RegId, Scale, SegPrefix, SegReg};
 pub use types::{AluOp, Cond, InstrMode, IntWidth};
 
 /// Encoding hint that the encoder may consult.

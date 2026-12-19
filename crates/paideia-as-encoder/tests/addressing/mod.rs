@@ -3,6 +3,7 @@
 //! reloc-offset regression suite. Grouped as "everything about how
 //! operands compute or reference an effective address".
 
+mod byte_reg_rex_1633;
 mod gs_relative;
 mod lea_mode32;
 mod reloc_offset_4_sites;

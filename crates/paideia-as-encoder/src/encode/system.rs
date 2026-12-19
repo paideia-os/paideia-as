@@ -658,14 +658,16 @@ pub fn call_mem_sib_disp(buf: &mut CodeBuffer, base: Reg64, index: Reg64, sc: u8
 /// - W64: `REX.W 8B /r 05 <rel32>` (existing path, but this handles it)
 ///
 /// ModR/M: `0x05 | (dst << 3)` (mod=00, rm=101 = RIP-relative)
-/// REX: REX.R for dst ∈ r8–r15; REX.W only for W64.
+/// REX: REX.R for dst ∈ r8–r15; REX.W only for W64; empty for a spl..dil W8 dst.
 pub fn mov_reg_mem_rip_rel_sized(buf: &mut CodeBuffer, width: IntWidth, dst_id: u8, disp: i32) {
     if matches!(width, IntWidth::W16) {
         buf.bytes.push(0x66);
     }
     let rex_w = matches!(width, IntWidth::W64);
     let rex_r = (dst_id >> 3) != 0;
-    if rex_w || rex_r {
+    if width == IntWidth::W8 {
+        buf.bytes.extend(byte_form_rex(rex_r, false, false, &[dst_id]));
+    } else if rex_w || rex_r {
         buf.bytes.push(rex(rex_w, rex_r, false, false));
     }
     let opcode = if matches!(width, IntWidth::W8) { 0x8A } else { 0x8B };

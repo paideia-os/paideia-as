@@ -176,6 +176,12 @@ pub(crate) fn rex(w: bool, r: bool, x: bool, b: bool) -> u8 {
     0x40 | (u8::from(w) << 3) | (u8::from(r) << 2) | (u8::from(x) << 1) | u8::from(b)
 }
 
+/// The REX of a byte-width instruction (no REX.W): an extension bit, or a byte
+/// operand among `byte_regs` (Reg64 ids) in 4..=7, which reads as ah..bh without one.
+pub(crate) fn byte_form_rex(r: bool, x: bool, b: bool, byte_regs: &[u8]) -> Option<u8> {
+    (r || x || b || byte_regs.iter().any(|id| (4..=7).contains(id))).then(|| rex(false, r, x, b))
+}
+
 // REX prefix for 64-bit operand (W=1, R=0, X=0, B=0).
 pub(crate) fn rex_w() -> u8 {
     rex(true, false, false, false)

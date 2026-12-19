@@ -278,13 +278,8 @@ pub fn emit_indexed_load(
 
     match width {
         1 => {
-            // mov r8, [base + index]
-            // Opcode 8A
-            // W8 with high registers must always have REX prefix to select SPL/BPL/SIL/DIL over AH/CH/DH/BH
-            let rex_byte = 0x40 | rex_r_bit | rex_x_bit | rex_b_bit;
-            if rex_byte != 0x40 {
-                buf.bytes.push(rex_byte);
-            }
+            // mov r8, [base + index]: 8A, REX also for a spl..dil dest
+            buf.bytes.extend(byte_form_rex(rex_r_bit != 0, rex_x_bit != 0, rex_b_bit != 0, &[dest_id]));
             buf.bytes.push(0x8A);
             emit_mem_sib_disp(buf, dest_id & 7, base_id, index_id, 0, 0);
         }
@@ -359,13 +354,8 @@ pub fn emit_indexed_store(
 
     match width {
         1 => {
-            // mov [base + index], r8
-            // Opcode 88
-            // W8 with high registers must always have REX prefix to select SPL/BPL/SIL/DIL over AH/CH/DH/BH
-            let rex_byte = 0x40 | rex_r_bit | rex_x_bit | rex_b_bit;
-            if rex_byte != 0x40 {
-                buf.bytes.push(rex_byte);
-            }
+            // mov [base + index], r8: 88, REX also for a spl..dil source
+            buf.bytes.extend(byte_form_rex(rex_r_bit != 0, rex_x_bit != 0, rex_b_bit != 0, &[src_id]));
             buf.bytes.push(0x88);
             emit_mem_sib_disp(buf, src_id & 7, base_id, index_id, 0, 0);
         }

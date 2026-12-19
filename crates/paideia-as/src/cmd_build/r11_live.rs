@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
 use paideia_as_encoder::stages_imm_via_r11;
-use paideia_as_ir::instruction::{AluOp, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{AluOp, ByteReg, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
 
 use super::unsafe_cfg::{fn_streams, successors};
@@ -194,20 +194,21 @@ fn mnemonic_name(m: &Mnemonic) -> String {
     debug.chars().take_while(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
 }
 
-/// Source spelling of a register at an explicit width (W8 ids 4..=7 are ah..bh, 33..=36 spl..dil).
+/// Source spelling of a register at an explicit width.
 fn sized_gpr_name(r: RegId, width: IntWidth) -> String {
     const W32: [&str; 8] = ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"];
     const W16: [&str; 8] = ["ax", "cx", "dx", "bx", "sp", "bp", "si", "di"];
-    const W8: [&str; 8] = ["al", "cl", "dl", "bl", "ah", "ch", "dh", "bh"];
+    const W8: [&str; 8] = ["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"];
+    const HIGH: [&str; 4] = ["ah", "ch", "dh", "bh"];
     let i = usize::from(r.0);
-    match (width, i) {
-        (IntWidth::W32, 0..=7) => W32[i].to_string(),
-        (IntWidth::W32, 8..=15) => format!("r{i}d"),
-        (IntWidth::W16, 0..=7) => W16[i].to_string(),
-        (IntWidth::W16, 8..=15) => format!("r{i}w"),
-        (IntWidth::W8, 0..=7) => W8[i].to_string(),
-        (IntWidth::W8, 8..=15) => format!("r{i}b"),
-        (IntWidth::W8, 33..=36) => ["spl", "bpl", "sil", "dil"][i - 33].to_string(),
+    match (width, i, r.byte_reg()) {
+        (IntWidth::W32, 0..=7, _) => W32[i].to_string(),
+        (IntWidth::W32, 8..=15, _) => format!("r{i}d"),
+        (IntWidth::W16, 0..=7, _) => W16[i].to_string(),
+        (IntWidth::W16, 8..=15, _) => format!("r{i}w"),
+        (IntWidth::W8, _, Some(ByteReg::Low(n @ 0..=7))) => W8[usize::from(n)].to_string(),
+        (IntWidth::W8, _, Some(ByteReg::Low(n))) => format!("r{n}b"),
+        (IntWidth::W8, _, Some(ByteReg::High(n))) => HIGH[usize::from(n)].to_string(),
         _ => gpr_name(r),
     }
 }

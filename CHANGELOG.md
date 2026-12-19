@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.43.7 — 2026-12-18 — REX for sil/dil/spl/bpl
+
+  * `mov_b rsi, [rdx]` encoded `8a 32`, which is `mov dh, [rdx]`: rsi kept its value and bits 8–15 of rdx were overwritten (#1633). At 8 bits, ids 4–7 now always mean spl/bpl/sil/dil and get an empty REX (`40 8a 32`). ah/ch/dh/bh have their own ids, `RegId::AH`..`RegId::BH` (69–72), and `RegId::byte_reg` reads any id at 8 bits.
+  * Fixed the same way: `mov_b` loads and immediates into rsp/rbp/rsi/rdi, `mov [mem], dh` (it stored sil), `movzx`/`movsx r64, dh` (they read sil), `cmp sil, …` (it encoded r11b), and the byte paths of `emit_indexed_load`, the RIP and absolute `mov` helpers and `mov_reg8_imm8`.
+  * `MovSized` forms with a register operand, 8-bit `cmp` and `setcc` go through one emitter (`sized_form`). It refuses ah..bh in an instruction that needs a REX (B1705). New forms: `mov` reg, reg at 8/16/64 bits, `mov sil, …`, `movzx`/`movsx` from spl..dil, and `cmp r8, 128..255`.
+  * Tests: `build_emit::byte_reg_gas_1633` checks 2440 lines against GNU as: mov, cmp, setcc and movzx/movsx over all 20 byte registers, `mov_b`/`mov_w`/`mov_d`/`mov_q` over every GPR spelling, plus the B1705 refusals. Encoder `byte_reg_rex_1633` decodes every byte form and id with iced. Runtime `movb_low_byte_1633_value`.
+  * paideia-os has 59 `mov_b r{sp,bp,si,di}, …` sites. Their bytes change.
+
+Closes #1633.
+
 ## v0.43.6 — 2026-12-18 — Argon2id into a caller arena
 
   * `paideia_crypto_argon2id_derive_arena(params, out_ptr, out_len, arena_ptr, arena_len)` derives with its blocks in a caller arena, such as a demand-zero memory grant, and allocates nothing (#1632). A short or misaligned arena is the new `PDX_CRYPTO_ERR_ARENA` (-7), checked after every parameter; other statuses match `paideia_crypto_argon2id_derive`. The used blocks are zeroed on every exit.

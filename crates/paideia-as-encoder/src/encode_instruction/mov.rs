@@ -8,93 +8,28 @@
 
 use super::*;
 
-/// Encode a width-threaded immediate-to-register move — Phase 7 m4-003.
-///
-/// Expects `[Operand::Reg(dst), Operand::Imm64(imm)]`. The `width` selects the
-/// encoded form:
-/// - W64 → delegates to the generic `encode_mov` path (`48 C7`/`48 B8`),
-///   preserving the existing 64-bit behaviour.
-/// - W32 → `B8+rd imm32` (5 bytes, no REX.W; implicit zero-extend to r64).
-/// - W16 → `66 B8+rd imm16` (4 bytes).
-/// - W8  → `B0+rb imm8` (2 bytes; 3 with REX.B for r8–r15).
-///
-/// The immediate is truncated to the operand width before encoding, matching
-/// the semantics of a typed integer-literal binding.
+/// `Mnemonic::MovSized`: a move at an explicit width. Forms with a register
+/// operand go through `sized_form` (which owns the byte-register REX rules);
+/// `[mem], imm` forms through the per-width helpers.
 pub(super) fn encode_mov_sized(
     inst: &Instruction,
     buf: &mut CodeBuffer,
     width: IntWidth,
 ) -> Result<EncodeOutput, EncodeError> {
     match inst.operands.as_slice() {
-        [Operand::Reg(dst), Operand::Imm64(imm)] => {
-            let dst_reg = reg64_from(*dst)?;
-            let imm = *imm as u64;
-            match width {
-                // W64 reuses the established 64-bit move path verbatim.
-                IntWidth::W64 => {
-                    // Phase 15 m3-001: reject 64-bit destination in 32-bit mode
-                    if inst.mode == InstrMode::Mode32 {
-                        return Err(EncodeError::Unsupported(
-                            "E0019: 64-bit destination in 32-bit mode",
-                        ));
-                    }
-                    mov_reg64_imm64(buf, dst_reg, imm)
-                }
-                IntWidth::W32 => mov_reg32_imm32(buf, dst_reg, imm as u32),
-                IntWidth::W16 => mov_reg16_imm16(buf, dst_reg, imm as u16),
-                IntWidth::W8 => mov_reg8_imm8(buf, dst_reg, imm as u8),
+        operands if operands.iter().any(|op| matches!(op, Operand::Var { .. })) => {
+            unreachable!("Operand::Var reached encoder — resolve_var_operands pass was skipped")
+        }
+        // `48 C7` imm32 or `48 B8` imm64, as the generic 64-bit move picks.
+        [Operand::Reg(dst), Operand::Imm64(imm)] if width == IntWidth::W64 => {
+            // Phase 15 m3-001: reject 64-bit destination in 32-bit mode
+            if inst.mode == InstrMode::Mode32 {
+                return Err(EncodeError::Unsupported("E0019: 64-bit destination in 32-bit mode"));
             }
+            mov_reg64_imm64(buf, reg64_from(*dst)?, *imm as u64);
             Ok(EncodeOutput::new())
         }
-        // `mov r32, r32`. Only W32 has a register-register form here; an 8/16-bit
-        // pair falls through to the OperandShape error rather than widening.
-        [Operand::Reg(dst), Operand::Reg(src)] if width == IntWidth::W32 => {
-            mov_reg32_reg32(buf, reg64_from(*dst)?, reg64_from(*src)?);
-            Ok(EncodeOutput::new())
-        }
-        // PA13-001 (#930): narrow-width load from memory [base + disp] (no index)
-        [Operand::Reg(dst), Operand::MemSib { base, index: None, .. }] => {
-            let dst_reg = reg64_from(*dst)?;
-            let base_reg = reg64_from(*base)?;
-            // MemSib carries the displacement in the disp field (always present in MemSib)
-            let disp = inst
-                .operands
-                .get(1)
-                .and_then(|op| {
-                    if let Operand::MemSib { disp, .. } = op {
-                        Some(*disp)
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(0);
-
-            match width {
-                IntWidth::W64 => mov_reg64_mem_reg64_disp(buf, dst_reg, base_reg, disp),
-                IntWidth::W32 => mov_reg32_mem_base_disp(buf, dst_reg, base_reg, disp),
-                IntWidth::W16 => mov_reg16_mem_base_disp(buf, dst_reg, base_reg, disp),
-                IntWidth::W8 => mov_reg8_mem_base_disp(buf, dst_reg, base_reg, disp),
-            }
-            Ok(EncodeOutput::new())
-        }
-        // PA13-001 (#930): narrow-width load from memory [base + index*scale + disp]
-        [Operand::Reg(dst), Operand::MemSib { base, index: Some(index), scale, disp }] => {
-            let dst_reg = reg64_from(*dst)?;
-            let base_reg = reg64_from(*base)?;
-            let index_reg = reg64_from(*index)?;
-            let scale_bits = match scale {
-                Scale::X1 => 0,
-                Scale::X2 => 1,
-                Scale::X4 => 2,
-                Scale::X8 => 3,
-            };
-
-            match width {
-                IntWidth::W64 => mov_reg64_mem_sib_disp(buf, dst_reg, base_reg, index_reg, scale_bits, *disp),
-                _ => mov_reg_mem_sib_disp_sized(buf, width, dst_reg, base_reg, index_reg, scale_bits, *disp),
-            }
-            Ok(EncodeOutput::new())
-        }
+        [Operand::Reg(_), _] | [_, Operand::Reg(_)] => encode_mov_sized_reg(inst, buf, width),
         // PA-R14-001 (#944): narrow-width store to memory [base + disp], imm
         [Operand::MemSib { base, index: None, disp, .. }, Operand::Imm64(imm)] => {
             let base_reg = reg64_from(*base)?;
@@ -114,50 +49,11 @@ pub(super) fn encode_mov_sized(
             }
             Ok(EncodeOutput::new())
         }
-        // pa-r17-006 (#984): narrow-width register-source STORE, [base + disp], reg
-        [Operand::MemSib { base, index: None, scale: Scale::X1, disp, .. }, Operand::Reg(src)] => {
-            let base_reg = reg64_from(*base)?;
-            let src_reg = reg64_from(*src)?;
-            match width {
-                IntWidth::W8 => mov_mem_base_disp_reg8(buf, base_reg, *disp, src_reg),
-                IntWidth::W16 => mov_mem_base_disp_reg16(buf, base_reg, *disp, src_reg),
-                IntWidth::W32 => mov_mem_base_disp_reg32(buf, base_reg, *disp, src_reg),
-                IntWidth::W64 => mov_mem_reg64_disp_reg64(buf, base_reg, *disp, src_reg),
-            }
-            Ok(EncodeOutput::new())
-        }
-        // #1269: narrow-width register-source STORE, [base + index*scale + disp], reg
-        // Complements the SIB-indexed IMMEDIATE-store arm below; without this the
-        // 3-operand SIB store `mov_d [rax+rcx*4], edi` fell through to the generic
-        // OperandShape handler and silently widened to REX.W (64-bit) form.
-        [Operand::MemSib { base, index: Some(idx), scale, disp }, Operand::Reg(src)] => {
-            let base_reg = reg64_from(*base)?;
-            let index_reg = reg64_from(*idx)?;
-            let src_reg = reg64_from(*src)?;
-            let scale_bits = match scale {
-                Scale::X1 => 0,
-                Scale::X2 => 1,
-                Scale::X4 => 2,
-                Scale::X8 => 3,
-            };
-            match width {
-                IntWidth::W8 => mov_mem_sib_disp_reg8(buf, base_reg, index_reg, scale_bits, *disp, src_reg),
-                IntWidth::W16 => mov_mem_sib_disp_reg16(buf, base_reg, index_reg, scale_bits, *disp, src_reg),
-                IntWidth::W32 => mov_mem_sib_disp_reg32(buf, base_reg, index_reg, scale_bits, *disp, src_reg),
-                IntWidth::W64 => mov_mem_sib_disp_reg64(buf, base_reg, index_reg, scale_bits, *disp, src_reg),
-            }
-            Ok(EncodeOutput::new())
-        }
         // PA-R14-001 (#944): narrow-width store to memory [base + index*scale + disp], imm
         [Operand::MemSib { base, index: Some(idx), scale, disp }, Operand::Imm64(imm)] => {
             let base_reg = reg64_from(*base)?;
             let index_reg = reg64_from(*idx)?;
-            let scale_bits = match scale {
-                Scale::X1 => 0,
-                Scale::X2 => 1,
-                Scale::X4 => 2,
-                Scale::X8 => 3,
-            };
+            let scale_bits = sib_scale_bits(*scale);
             let disp32 = *disp;
             match width {
                 IntWidth::W8 => mov_mem_sib_disp_imm8(buf, base_reg, index_reg, scale_bits, disp32, *imm as u8),
@@ -174,99 +70,58 @@ pub(super) fn encode_mov_sized(
             }
             Ok(EncodeOutput::new())
         }
-        // PA-R14-002b (#1030): narrow-width load from RIP-relative memory [rip + disp]
-        [Operand::Reg(dst), Operand::MemRipRel { disp }] => {
-            let dst_id = dst.0;
-            mov_reg_mem_rip_rel_sized(buf, width, dst_id, *disp);
-            Ok(EncodeOutput::new())
-        }
-        // PA-R14-002b (#1030): narrow-width load from RIP-relative memory with symbol [rip + sym]
-        [Operand::Reg(dst), Operand::MemRipRelSym { name, addend }] => {
-            let dst_id = dst.0;
-            // Calculate bytes before disp32: prefix (if W16) + REX (if needed) + opcode (1) + ModRM (1)
-            let prefix_len = if matches!(width, IntWidth::W16) { 1 } else { 0 };
-            let rex_len = if (dst_id >> 3) != 0 || matches!(width, IntWidth::W64) { 1 } else { 0 };
-            // #1143: instruction-local offset; text_emitter adds offset_before.
-            let byte_offset = prefix_len + rex_len + 2;
-            mov_reg_mem_rip_rel_sized(buf, width, dst_id, 0);
-            let mut output = EncodeOutput::new();
-            output.add_reloc(RelocSite {
-                byte_offset,
-                symbol: name.clone(),
-                kind: RelocKind::PcRel32,
-                addend: addend.wrapping_add(PC32_FIELD_BIAS),
-            });
-            Ok(output)
-        }
-        // PA-R17-006b (#1046): narrow-width store to RIP-relative memory with symbol [rip + sym], src
-        [Operand::MemRipRelSym { name, addend }, Operand::Reg(src)] => {
-            let src_id = src.0;
-            // #1143: capture start so disp_offset stays instruction-local.
-            let start = buf.bytes.len() as u32;
-            // Emit width-appropriate mov [rip+disp32], src instruction
-            // Prefix (if W16) + REX (if W64 or REX.R) + opcode (1) + ModRM (1) + disp32 (4)
-            if matches!(width, IntWidth::W16) {
-                buf.bytes.push(0x66);
-            }
-            let rex_w = matches!(width, IntWidth::W64);
-            let rex_r = (src_id >> 3) != 0;
-            if rex_w || rex_r {
-                buf.bytes.push(rex(rex_w, rex_r, false, false));
-            }
-            let opcode = if matches!(width, IntWidth::W8) { 0x88 } else { 0x89 };
-            buf.bytes.push(opcode);
-            // ModR/M: mod=00, reg=src[2:0], r/m=101 (RIP-relative)
-            buf.bytes.push(0x05 | ((src_id & 7) << 3));
-            // 4-byte disp32 placeholder; relocation will patch it
-            let disp_offset = buf.bytes.len() as u32 - start;
-            buf.bytes.extend([0, 0, 0, 0]);
-            // Emit PC32 relocation site
-            let mut output = EncodeOutput::new();
-            output.add_reloc(RelocSite {
-                byte_offset: disp_offset,
-                symbol: name.clone(),
-                kind: RelocKind::PcRel32,
-                addend: addend.wrapping_add(PC32_FIELD_BIAS),
-            });
-            Ok(output)
-        }
-        // PA-R16-007: mov reg, [disp32] with width from MovSized mnemonic
-        [Operand::Reg(dst), Operand::MemDisp { disp }] => {
-            let dst_reg = reg64_from(*dst)?;
-            mov_reg_mem_abs_disp32(buf, width, dst_reg, *disp);
-            Ok(EncodeOutput::new())
-        }
-        // PA-R16-007: mov [disp32], reg with width from MovSized mnemonic
-        [Operand::MemDisp { disp }, Operand::Reg(src)] => {
-            let src_reg = reg64_from(*src)?;
-            mov_mem_abs_disp32_reg(buf, width, *disp, src_reg);
-            Ok(EncodeOutput::new())
-        }
         // PA-R16-007: mov [disp32], imm with width from MovSized mnemonic
         [Operand::MemDisp { disp }, Operand::Imm64(imm)] => {
-            match width {
-                IntWidth::W8 | IntWidth::W16 | IntWidth::W32 => {
-                    mov_mem_abs_disp32_imm(buf, width, *disp, *imm);
-                }
-                IntWidth::W64 => {
-                    // For W64, the immediate must fit in i32 range (sign-extended)
-                    if *imm < i32::MIN as i64 || *imm > i32::MAX as i64 {
-                        return Err(EncodeError::Unsupported(
-                            "mov_q [disp32], imm64 requires imm ∈ i32 sign-ext range; use movabs r11, imm64 + mov [disp32], r11",
-                        ));
-                    }
-                    mov_mem_abs_disp32_imm(buf, width, *disp, *imm);
-                }
+            // For W64, the immediate must fit in i32 range (sign-extended)
+            if width == IntWidth::W64 && (*imm < i32::MIN as i64 || *imm > i32::MAX as i64) {
+                return Err(EncodeError::Unsupported(
+                    "mov_q [disp32], imm64 requires imm ∈ i32 sign-ext range; use movabs r11, imm64 + mov [disp32], r11",
+                ));
             }
+            mov_mem_abs_disp32_imm(buf, width, *disp, *imm);
             Ok(EncodeOutput::new())
-        }
-        operands if operands.iter().any(|op| matches!(op, Operand::Var { .. })) => {
-            unreachable!("Operand::Var reached encoder — resolve_var_operands pass was skipped")
         }
         _ => Err(EncodeError::OperandShape {
             mnemonic: Mnemonic::MovSized { width },
         }),
     }
+}
+
+/// `MovSized` with a register operand: `B0+r`/`B8+r` imm, `88`/`89` store and
+/// reg-reg, `8A`/`8B` load; memory is `[base + index*scale + disp]`, `[rip + …]` or `[disp32]`.
+fn encode_mov_sized_reg(
+    inst: &Instruction,
+    buf: &mut CodeBuffer,
+    width: IntWidth,
+) -> Result<EncodeOutput, EncodeError> {
+    let shape = || EncodeError::OperandShape { mnemonic: inst.mnemonic };
+    let mem = |op: &Operand| match op {
+        Operand::MemSib { .. } => rm_of(op, width),
+        Operand::MemDisp { disp } => Ok(Rm::Abs(*disp)),
+        _ => rip_of(op).ok_or_else(shape),
+    };
+    let byte = width == IntWidth::W8;
+    let (store, load) = if byte { (0x88, 0x8A) } else { (0x89, 0x8B) };
+    let mut out = Out::new(buf, width, inst.mode);
+    match inst.operands.as_slice() {
+        [Operand::Reg(dst), Operand::Imm64(imm)] => {
+            let len = match width {
+                IntWidth::W8 => 1,
+                IntWidth::W16 => 2,
+                IntWidth::W32 => 4,
+                IntWidth::W64 => return Err(shape()),
+            };
+            let imm = (*imm as u64).to_le_bytes();
+            out.emit_plus_r(if byte { 0xB0 } else { 0xB8 }, gpr(*dst, width)?, &imm[..len])?;
+        }
+        [Operand::Reg(dst), Operand::Reg(src)] => {
+            out.emit(&[store], RegField::Reg(gpr(*src, width)?), &Rm::Reg(gpr(*dst, width)?), &[])?;
+        }
+        [Operand::Reg(dst), m] => out.emit(&[load], RegField::Reg(gpr(*dst, width)?), &mem(m)?, &[])?,
+        [m, Operand::Reg(src)] => out.emit(&[store], RegField::Reg(gpr(*src, width)?), &mem(m)?, &[])?,
+        _ => return Err(shape()),
+    }
+    Ok(out.output)
 }
 
 

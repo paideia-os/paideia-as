@@ -16,7 +16,7 @@
 //!   `LabelFixup`, `RelocKind`, `RelocSite`
 //! - [`common`]        — shared conversions and predicates
 //!   (`reg64_from`, `reg32_from`, `cond_from`,
-//!   `find_mem_seg`, `sib_scale_bits`, `resolve_reg8`,
+//!   `find_mem_seg`, `sib_scale_bits`,
 //!   `rex`, `can_use_rel8`, `can_shorten_add_to_32bit`)
 //! - [`sse`]           — scalar SSE dispatchers
 //! - [`mov`]           — `encode_mov`, `encode_mov_sized`
@@ -28,6 +28,7 @@
 //! - [`stack`]         — push/pop/pushfq/popfq/int3
 //! - [`shifts`]        — shl/shr/sar/rol/ror
 //! - [`arith`]         — add/sub/adc/sbb
+//! - [`sized_form`]    — sized operands and the prefix-owning ModR/M emitter
 //! - [`alu_sized`]     — 8/16/32-bit add/sub/and/or/xor/imul/inc/dec/not/shifts
 //! - [`bit_scan`]      — popcnt/bsf/bsr/tzcnt/crc32
 //! - [`bit_test`]      — bt/bts/btr/btc
@@ -78,6 +79,7 @@ mod mov_special;
 mod msr;
 mod shifts;
 mod simple_alu;
+mod sized_form;
 mod sse;
 mod stack;
 mod string_ops;
@@ -109,6 +111,7 @@ use mov_special::*;
 use msr::*;
 use shifts::*;
 use simple_alu::*;
+use sized_form::*;
 use sse::*;
 use stack::*;
 use string_ops::*;

@@ -114,6 +114,7 @@ pub(super) fn is_rip_identifier(
 /// - Extended low-byte registers (spl, bpl, sil, dil): 33–36
 /// - YMM vector registers (ymm0–ymm15): 37–52 (AVX2 baseline per issue #1004)
 /// - XMM scalar-float registers (xmm0–xmm15): 53–68 (paideia-os #1333, paideia-as#1333)
+/// - High-byte registers (ah, ch, dh, bh): 69–72
 ///
 /// Phase 7 m2-001 (PA7C-m2-001): Sub-registers (32-bit, 16-bit, 8-bit) are supported
 /// and resolve to the same RegId as their 64-bit form. For example, "eax", "ax", and "al"
@@ -189,15 +190,13 @@ pub(super) fn register_name_to_regid(name: &str) -> Option<RegId> {
         "dl" => Some(abi::RDX),
         "bl" => Some(abi::RBX),
 
-        // High-byte sub-registers: share 64-bit RegId of low-byte sibling.
-        // Distinguished from spl/bpl/sil/dil by ABSENCE of REX prefix at encode time.
-        "ah" => Some(abi::RSP),
-        "ch" => Some(abi::RBP),
-        "dh" => Some(abi::RSI),
-        "bh" => Some(abi::RDI),
+        // High bytes have their own ids: at byte width `rsi` (6) means sil, not dh.
+        "ah" => Some(RegId::AH),
+        "ch" => Some(RegId::CH),
+        "dh" => Some(RegId::DH),
+        "bh" => Some(RegId::BH),
 
-        // Extended low-byte sub-registers (require REX prefix for non-rsp/rsi/rbp/rdi).
-        // PA-R13-013: spl/bpl/sil/dil require REX.B encoding (compact IDs 33–36).
+        // spl/bpl/sil/dil need a REX prefix (compact IDs 33–36, same bytes as ids 4–7 at W8).
         "spl" => Some(RegId(33)),
         "bpl" => Some(RegId(34)),
         "sil" => Some(RegId(35)),

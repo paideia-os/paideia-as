@@ -46,8 +46,7 @@ pub(super) fn encode_movzx(inst: &Instruction, buf: &mut CodeBuffer) -> Result<E
 
     match &inst.operands[1] {
         Operand::Reg(src_reg) => {
-            // Register-to-register: already supported
-            movzx_reg64(buf, reg64_from(dest_reg)?, reg64_from(*src_reg)?, src_width);
+            movzx_reg64(buf, reg64_from(dest_reg)?, ext_src(*src_reg, src_width)?, src_width);
             Ok(EncodeOutput::new())
         }
         Operand::MemSib { base, index, disp, .. } => {
@@ -73,6 +72,18 @@ pub(super) fn encode_movzx(inst: &Instruction, buf: &mut CodeBuffer) -> Result<E
         _ => Err(EncodeError::OperandShape {
             mnemonic: Mnemonic::Movzx,
         }),
+    }
+}
+
+/// The source register of `movzx`/`movsx r64, reg`. The REX.W these always carry
+/// makes byte ids 4..=7 spl..dil and rules out ah..bh.
+fn ext_src(src: RegId, src_width: u8) -> Result<Reg64, EncodeError> {
+    if src_width != 1 {
+        return reg64_from(src);
+    }
+    match gpr(src, IntWidth::W8)? {
+        g if g.high8 => Err(EncodeError::InvalidOperand(HIGH8_WITH_REX)),
+        g => reg64_from(RegId(g.num)),
     }
 }
 
@@ -140,7 +151,7 @@ pub(super) fn encode_movsx(inst: &Instruction, buf: &mut CodeBuffer) -> Result<E
     match &inst.operands[1] {
         Operand::Reg(src_reg) => {
             // Register-to-register: movsx r64, reg
-            if movsx_reg64(buf, reg64_from(dest_reg)?, reg64_from(*src_reg)?, src_width) {
+            if movsx_reg64(buf, reg64_from(dest_reg)?, ext_src(*src_reg, src_width)?, src_width) {
                 Ok(EncodeOutput::new())
             } else {
                 Err(EncodeError::Unsupported(

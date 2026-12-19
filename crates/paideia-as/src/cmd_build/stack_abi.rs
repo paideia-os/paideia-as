@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
-use paideia_as_ir::instruction::{InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{InstrMode, Instruction, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrNodeId, abi};
 
 use super::callee_saved;
@@ -168,10 +168,6 @@ pub(super) fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
     match inst.mnemonic {
         _ if first_operand_is_read_only(inst) => false,
         Mnemonic::Xchg | Mnemonic::LockXadd { .. } => inst.operands.iter().any(hit),
-        // At 8 bits ids 4/5 name ah/ch; only spl/bpl alias rsp/rbp.
-        Mnemonic::AluSized { width: IntWidth::W8, .. } => {
-            matches!(inst.operands.first(), Some(Operand::Reg(r)) if regs.contains(r) && r.0 > 15)
-        }
         _ => inst.operands.first().is_some_and(hit),
     }
 }
@@ -180,7 +176,7 @@ pub(super) fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
 mod tests {
     use super::*;
     use paideia_as_ir::SmallVec;
-    use paideia_as_ir::instruction::AluOp;
+    use paideia_as_ir::instruction::{AluOp, IntWidth};
 
     fn ins(mnemonic: Mnemonic, ops: &[Operand]) -> Instruction {
         Instruction {
@@ -276,9 +272,10 @@ mod tests {
         let alu = |width, r| ins(Mnemonic::AluSized { op: AluOp::Add, width }, &[reg(r), Operand::Imm64(1)]);
         let prog = |i| [i, ins(Mnemonic::Call, &[sym("g")]), ins(Mnemonic::Ret, &[])];
         // `add ah, 1` leaves rsp alone, so the misaligned call is still seen.
-        assert_eq!(run(&prog(alu(IntWidth::W8, abi::RSP)), &[]), vec![Finding::MisalignedCall { at: 1, off: 0 }]);
-        // `add spl, 1` and `add esp, 1` make rsp unknown.
+        assert_eq!(run(&prog(alu(IntWidth::W8, RegId::AH)), &[]), vec![Finding::MisalignedCall { at: 1, off: 0 }]);
+        // `add spl, 1` (either id) and `add esp, 1` make rsp unknown.
         assert!(run(&prog(alu(IntWidth::W8, SPL)), &[]).is_empty());
+        assert!(run(&prog(alu(IntWidth::W8, abi::RSP)), &[]).is_empty());
         assert!(run(&prog(alu(IntWidth::W32, abi::RSP)), &[]).is_empty());
     }
 

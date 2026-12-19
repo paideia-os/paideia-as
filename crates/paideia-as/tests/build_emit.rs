@@ -12,6 +12,7 @@ mod build_emit {
     pub mod narrow_reg_1605;
     pub mod narrow_alu_gas;
     pub mod rip_alu_gas_1628;
+    pub mod byte_reg_gas_1633;
     pub mod keyword_labels;
     pub mod array_storage_arity;
     pub mod stack_abi_verify;

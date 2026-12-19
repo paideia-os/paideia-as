@@ -90,43 +90,27 @@ pub(super) fn encode_cmp_sized(
     buf: &mut CodeBuffer,
 ) -> Result<EncodeOutput, EncodeError> {
     // W64 shape is byte-identical to the generic Cmp encoder; delegate.
-    if matches!(width, IntWidth::W64) {
-        return encode_cmp(inst, buf);
+    match width {
+        IntWidth::W64 => return encode_cmp(inst, buf),
+        IntWidth::W8 => return encode_cmp_byte(inst, buf),
+        IntWidth::W16 | IntWidth::W32 => {}
     }
     match (width, inst.operands.as_slice()) {
-        // ── cmp reg, imm (all narrow widths) ─────────────────────────
-        (IntWidth::W8, [Operand::Reg(dest), Operand::Imm64(imm)]) => {
-            encode_cmp_reg8_imm(buf, dest.0, *imm)
-        }
+        // ── cmp reg, imm ─────────────────────────────────────────────
         (IntWidth::W16, [Operand::Reg(dest), Operand::Imm64(imm)]) => {
             encode_cmp_reg16_imm(buf, dest.0, *imm)
         }
         (IntWidth::W32, [Operand::Reg(dest), Operand::Imm64(imm)]) => {
             encode_cmp_reg32_imm(buf, dest.0, *imm)
         }
-        // ── cmp reg, reg (all narrow widths) ─────────────────────────
-        (IntWidth::W8, [Operand::Reg(dest), Operand::Reg(src)]) => {
-            encode_cmp_reg8_reg8(buf, dest.0, src.0)
-        }
+        // ── cmp reg, reg ─────────────────────────────────────────────
         (IntWidth::W16, [Operand::Reg(dest), Operand::Reg(src)]) => {
             encode_cmp_reg16_reg16(buf, dest.0, src.0)
         }
         (IntWidth::W32, [Operand::Reg(dest), Operand::Reg(src)]) => {
             encode_cmp_reg32_reg32(buf, dest.0, src.0)
         }
-        // ── cmp [base + disp], reg (store shape, all narrow widths) ──
-        (
-            IntWidth::W8,
-            [
-                Operand::MemSib {
-                    base,
-                    index: None,
-                    scale: Scale::X1,
-                    disp,
-                },
-                Operand::Reg(src),
-            ],
-        ) => encode_cmp_mem_reg8(buf, base.0, *disp, src.0),
+        // ── cmp [base + disp], reg (store shape) ─────────────────────
         (
             IntWidth::W16,
             [
@@ -153,40 +137,6 @@ pub(super) fn encode_cmp_sized(
         ) => encode_cmp_mem_reg32(buf, base.0, *disp, src.0),
         _ => encode_cmp_narrow_mem(inst, buf, *width),
     }
-}
-
-/// #1254: `cmp reg8, imm8` — [REX.B] 80 /7 ib, with AL short form 3C ib.
-///
-/// AL short form (2 bytes): 3C ib for `cmp al, imm8`.
-/// General form: (REX for r8b–r15b) 80 F8+r ib.
-/// Non-REX access to spl/bpl/sil/dil (RegId 4..=7 as W8) is not yet supported —
-/// callers must emit REX prefix which flips the operand meaning; this is a
-/// documented future extension (see comment in walker retarget).
-pub(super) fn encode_cmp_reg8_imm(
-    buf: &mut CodeBuffer,
-    dest_reg_id: u8,
-    imm_i64: i64,
-) -> Result<EncodeOutput, EncodeError> {
-    if !(-128..=127).contains(&imm_i64) {
-        return Err(EncodeError::Unsupported(
-            "cmp_b imm must fit in signed byte; use a smaller value or load into reg first",
-        ));
-    }
-    let imm_i8 = imm_i64 as i8;
-    if dest_reg_id == 0 {
-        // cmp al, imm8 → 3C ib
-        buf.bytes.push(0x3C);
-        buf.bytes.push(imm_i8 as u8);
-    } else {
-        let reg_id = dest_reg_id & 7;
-        if (dest_reg_id >> 3) != 0 {
-            buf.bytes.push(0x41); // REX.B for r8b–r15b
-        }
-        buf.bytes.push(0x80);
-        buf.bytes.push(0xF8 | reg_id);
-        buf.bytes.push(imm_i8 as u8);
-    }
-    Ok(EncodeOutput::new())
 }
 
 /// #1254: `cmp reg16, imm{8sxt,16}` — 66 prefix + [REX] path.
@@ -269,30 +219,6 @@ pub(super) fn encode_cmp_reg32_imm(
     Ok(EncodeOutput::new())
 }
 
-/// #1254: `cmp reg8, reg8` — [REX] 38 /r.
-///
-/// ModR/M encoding: mod=11, reg=<src>, rm=<dest> (per Intel Vol 2A: 38 /r
-/// means r/m8 is the first operand, r8 is the second; the reg field
-/// carries the source register).
-pub(super) fn encode_cmp_reg8_reg8(
-    buf: &mut CodeBuffer,
-    dest_id: u8,
-    src_id: u8,
-) -> Result<EncodeOutput, EncodeError> {
-    let dest_low = dest_id & 7;
-    let src_low = src_id & 7;
-    let rex_b = (dest_id >> 3) != 0;
-    let rex_r = (src_id >> 3) != 0;
-    if rex_b || rex_r {
-        buf.bytes.push(
-            0x40 | if rex_r { 0x04 } else { 0 } | if rex_b { 0x01 } else { 0 },
-        );
-    }
-    buf.bytes.push(0x38);
-    buf.bytes.push(0xC0 | (src_low << 3) | dest_low);
-    Ok(EncodeOutput::new())
-}
-
 /// #1254: `cmp reg16, reg16` — 66 [REX] 39 /r.
 pub(super) fn encode_cmp_reg16_reg16(
     buf: &mut CodeBuffer,
@@ -331,25 +257,6 @@ pub(super) fn encode_cmp_reg32_reg32(
     }
     buf.bytes.push(0x39);
     buf.bytes.push(0xC0 | (src_low << 3) | dest_low);
-    Ok(EncodeOutput::new())
-}
-
-/// #1254: `cmp [base + disp], reg8` — [REX] 38 /r.
-pub(super) fn encode_cmp_mem_reg8(
-    buf: &mut CodeBuffer,
-    base_id: u8,
-    disp: i32,
-    src_id: u8,
-) -> Result<EncodeOutput, EncodeError> {
-    let rex_r = (src_id >> 3) != 0;
-    let rex_b = (base_id >> 3) != 0;
-    if rex_r || rex_b {
-        buf.bytes.push(
-            0x40 | if rex_r { 0x04 } else { 0 } | if rex_b { 0x01 } else { 0 },
-        );
-    }
-    buf.bytes.push(0x38);
-    crate::encode::emit_mem_base_disp(buf, src_id & 7, base_id, disp);
     Ok(EncodeOutput::new())
 }
 

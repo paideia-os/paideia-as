@@ -23,6 +23,7 @@ mod runtime {
     mod ms_call_saves_rcx_value;
     mod parallel_move_call_args_value;
     mod four_arg_call_saves_rcx_value;
+    mod movb_low_byte_1633_value;
     mod two_let_with_tail_binop_value;
     mod single_let_then_tail_add_value;
     mod let_with_binop_rhs_value;

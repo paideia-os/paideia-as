@@ -1,0 +1,45 @@
+module MovbLowByte = structure {
+  pub let entry : () -> u64 !{mem} @{} =
+    fn () -> unsafe {
+      effects: {mem}, capabilities: {},
+      justification: "paideia-as#1633: mov_b on rsi/rdi/rbp reaches sil/dil/bpl; returns 100 or the failed check",
+      block: {
+        push rbp;
+        mov rax, 0x00C3B2A1;
+        push rax;
+        mov rdx, rsp;
+        mov rsi, -1;
+        mov rdi, -1;
+        mov rbp, -1;
+        mov_b rsi, [rdx];
+        mov_b rdi, [rdx + 1];
+        mov_b rbp, [rdx + 2];
+        mov rax, 1;
+        cmp rdx, rsp;
+        jne movb_done;
+        mov rax, 2;
+        cmp rsi, -95;
+        jne movb_done;
+        mov rax, 3;
+        cmp rdi, -78;
+        jne movb_done;
+        mov rax, 4;
+        cmp rbp, -61;
+        jne movb_done;
+        mov_b [rdx + 3], rsi;
+        mov rax, 5;
+        mov rcx, [rdx];
+        mov r8, 0xA1C3B2A1;
+        cmp rcx, r8;
+        jne movb_done;
+        mov_b rsi, 0x7F;
+        mov rax, 6;
+        cmp rsi, -129;
+        jne movb_done;
+        mov rax, 100;
+      movb_done: add rsp, 8;
+        pop rbp;
+        ret
+      }
+    }
+}

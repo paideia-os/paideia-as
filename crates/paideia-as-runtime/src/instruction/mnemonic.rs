@@ -165,7 +165,7 @@ pub enum Mnemonic {
     CmpSized { width: IntWidth },
     /// Integer ALU op at an explicit 8/16/32-bit width (`add eax, ecx`, `test dl, 1`).
     /// Sub-register spellings collapse onto the 64-bit `RegId`, so the width
-    /// lives here; under W8, ids 4..=7 are ah..bh and 33..=36 are spl..dil.
+    /// lives here; `RegId::byte_reg` reads an id at W8.
     AluSized { op: AluOp, width: IntWidth },
     /// Shift left (logical). Operands: dst, shift_count.
     /// Phase 8 m1-001d: emits `shl r64, imm8` or `shl r64, cl`.

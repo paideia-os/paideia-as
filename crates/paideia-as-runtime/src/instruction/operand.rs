@@ -21,10 +21,42 @@ use alloc::string::String;
 ///   physical register file — the two bands select different encoder paths
 ///   (legacy-SSE non-VEX vs. VEX-prefixed AVX2), so collapsing them would
 ///   make the mnemonic ambiguous from the RegId alone.
+/// - 69–72: high-byte GPRs (AH/CH/DH/BH). At byte width, ids 4–7 are SPL..DIL.
 ///
 /// Encoder side handles the actual register-encoding lookup table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct RegId(pub u8);
+
+impl RegId {
+    /// `ah`: bits 8–15 of rax.
+    pub const AH: RegId = RegId(69);
+    /// `ch`: bits 8–15 of rcx.
+    pub const CH: RegId = RegId(70);
+    /// `dh`: bits 8–15 of rdx.
+    pub const DH: RegId = RegId(71);
+    /// `bh`: bits 8–15 of rbx.
+    pub const BH: RegId = RegId(72);
+
+    /// The byte an 8-bit operand with this id names; `None` outside the GPR bands.
+    #[must_use]
+    pub const fn byte_reg(self) -> Option<ByteReg> {
+        match self.0 {
+            0..=15 => Some(ByteReg::Low(self.0)),
+            33..=36 => Some(ByteReg::Low(self.0 - 29)),
+            69..=72 => Some(ByteReg::High(self.0 - 69)),
+            _ => None,
+        }
+    }
+}
+
+/// A general-purpose register byte, as an 8-bit operand names it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum ByteReg {
+    /// Bits 0–7 of GPR `n` (al..r15b). spl..dil (`n` in 4..=7) need a REX prefix.
+    Low(u8),
+    /// Bits 8–15 of GPR `n` in 0..=3 (ah..bh). Encodable only without a REX prefix.
+    High(u8),
+}
 
 /// Scale factor for SIB addressing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

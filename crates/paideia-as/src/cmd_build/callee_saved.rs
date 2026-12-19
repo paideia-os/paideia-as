@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
-use paideia_as_ir::instruction::{Instruction, IntWidth, Mnemonic, Operand, RegId};
+use paideia_as_ir::instruction::{ByteReg, Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, abi};
 
 use super::r11_live::{gpr_name, render};
@@ -137,17 +137,14 @@ impl Regs {
     }
 
     /// Write `v` to a register operand, or store it through a memory operand.
-    fn put(&mut self, inst: &Instruction, op: &Operand, v: Val, at: usize, st: State) {
+    fn put(&mut self, op: &Operand, v: Val, at: usize, st: State) {
         match op {
-            Operand::Reg(r) => match gpr_of(inst, *r) {
+            Operand::Reg(r) => {
                 // The site recorded is the write into this register, not an earlier one.
-                Some((i, true)) => self.gpr[i] = if let Val::Other(_) = v { Val::Other(Some(at)) } else { v },
-                Some((i, false)) => {
-                    self.gpr[i] = Val::Unknown;
-                    self.gpr[i - 4] = Val::Unknown;
+                if let Some(i) = gpr_of(*r) {
+                    self.gpr[i] = if let Val::Other(_) = v { Val::Other(Some(at)) } else { v };
                 }
-                None => {}
-            },
+            }
             _ => {
                 if let Some(l) = loc(op, st) {
                     self.store(l, v);
@@ -188,30 +185,11 @@ fn loc(op: &Operand, st: State) -> Option<Loc> {
     }
 }
 
-/// Byte forms, where register ids 4..=7 may mean ah..bh rather than spl..dil.
-fn is_byte_form(m: Mnemonic) -> bool {
-    use IntWidth::W8;
-    matches!(
-        m,
-        Mnemonic::Setcc(_)
-            | Mnemonic::AluSized { width: W8, .. }
-            | Mnemonic::MovSized { width: W8 }
-            | Mnemonic::Rol { width: W8 }
-            | Mnemonic::Ror { width: W8 }
-            | Mnemonic::Adc { width: W8 }
-            | Mnemonic::Sbb { width: W8 }
-            | Mnemonic::LockXadd { width: W8 }
-    )
-}
-
-/// The GPR a register operand names, and whether that is certain: a byte-form id
-/// 4..=7 is either the high byte of `id - 4` or the low byte of `id`.
-fn gpr_of(inst: &Instruction, r: RegId) -> Option<(usize, bool)> {
-    match r.0 {
-        4..=7 if is_byte_form(inst.mnemonic) => Some((usize::from(r.0), false)),
-        0..=15 => Some((usize::from(r.0), true)),
-        33..=36 => Some((usize::from(r.0 - 29), true)),
-        _ => None,
+/// The GPR a register operand writes: spl..dil (33..=36) alias 4..=7, ah..bh 0..=3.
+fn gpr_of(r: RegId) -> Option<usize> {
+    match r.byte_reg() {
+        Some(ByteReg::Low(n) | ByteReg::High(n)) => Some(usize::from(n)),
+        None => None,
     }
 }
 
@@ -280,18 +258,18 @@ fn step(inst: &Instruction, at: usize, s: &Regs, callee_saved: &[RegId]) -> Regs
         (Mnemonic::Pushfq, _) => out.store(push_slot, fresh),
         (Mnemonic::Pop, [dst]) => {
             let v = out.load(pre.off.map_or(Loc::Stack, Loc::Slot), fresh);
-            out.put(inst, dst, v, at, post);
+            out.put(dst, v, at, post);
         }
         (
             Mnemonic::Mov | Mnemonic::MovSized { width: IntWidth::W64 } | Mnemonic::Movnti { width: IntWidth::W64 },
             [dst, src],
         ) => {
             let v = out.read(src, pre, fresh);
-            out.put(inst, dst, v, at, pre);
+            out.put(dst, v, at, pre);
         }
         (Mnemonic::Xchg | Mnemonic::LockXadd { .. }, ops) => {
             for op in ops {
-                out.put(inst, op, Val::Unknown, at, pre);
+                out.put(op, Val::Unknown, at, pre);
             }
             out.escaped |= ops.iter().any(|o| loc(o, pre).is_some());
         }
@@ -299,7 +277,7 @@ fn step(inst: &Instruction, at: usize, s: &Regs, callee_saved: &[RegId]) -> Regs
         (_, ops) => {
             if let Some(first) = ops.first().filter(|_| !first_operand_is_read_only(inst)) {
                 let v = if matches!(first, Operand::Reg(_)) { fresh } else { Val::Unknown };
-                out.put(inst, first, v, at, pre);
+                out.put(first, v, at, pre);
             }
             for &i in implicit_writes(inst) {
                 out.gpr[i] = fresh;
