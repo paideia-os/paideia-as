@@ -1357,6 +1357,24 @@ mod tests {
         );
     }
 
+    /// The arena-backed Argon2id methods lower to their own thunks.
+    #[test]
+    fn argon2id_arena_recipes_target_ffi_thunks() {
+        let arena = IrArena::new();
+        for (method, sym) in [
+            ("derive_arena", "paideia_crypto_argon2id_derive_arena"),
+            ("arena_bytes", "paideia_crypto_argon2id_arena_bytes"),
+        ] {
+            let recipe = lower_stdlib_method("Argon2id", method, InstrMode::Mode64, &[], &arena)
+                .expect("recipe should exist")
+                .expect("lowering should succeed");
+            assert!(recipe.instructions.is_empty());
+            assert_eq!(recipe.arg_convention, ArgConvention::SysVRegs);
+            assert!(recipe.labels.is_empty());
+            assert_eq!(recipe.extern_target.as_deref(), Some(sym));
+        }
+    }
+
     /// `ChaCha20Poly1305::seal` lowers to an extern-target recipe.
     #[test]
     fn chacha20_poly1305_seal_recipe_targets_ffi_thunk() {

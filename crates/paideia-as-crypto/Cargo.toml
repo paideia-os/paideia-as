@@ -55,15 +55,15 @@ std = ["thiserror/std", "argon2/std", "chacha20poly1305/std", "ml-kem/std", "dep
 
 [dependencies]
 blake3 = { version = "1", default-features = false, features = ["pure"] }
-# `argon2` — built in `no_std + alloc` mode (no `std`, no `password-hash`
-# helpers). `hash_password_into` is available under `alloc` and is the
-# only API this crate uses.
-argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+# `argon2` — no `alloc`: `hash_password_into_with_memory` runs on blocks the
+# caller owns, so no thunk can reach the satellite runtime's heap through it.
+# `zeroize` makes the crate wipe its own H0 and final block, which the caller
+# cannot reach.
+argon2 = { version = "0.5", default-features = false, features = ["zeroize"] }
 # ChaCha20-Poly1305 (RFC 8439) — mirrors the version already consumed
-# by paideia-pq-sign so both crates share one entry in Cargo.lock. Built
-# in `no_std + alloc` mode; `aead::Payload` / `encrypt` / `decrypt` are
-# available under `alloc` and are the only API this crate uses.
-chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+# by paideia-pq-sign so both crates share one entry in Cargo.lock. No
+# `alloc`: only the in-place `AeadInPlace` API is used, for the same reason.
+chacha20poly1305 = { version = "0.10", default-features = false }
 # `thiserror` in v2 supports `no_std + alloc` via `default-features =
 # false`, wiring its `#[derive(Error)]` output to `core::error::Error`
 # rather than `std::error::Error`. The workspace's Rust edition (2024)
@@ -97,4 +97,9 @@ zeroize = { version = "1", default-features = false }
 # Shadows the satellite runtime's bump pool with its own global allocator.
 [[test]]
 name = "thunk_heap"
+harness = false
+
+# Builds the satellite staticlib and links each thunk set with --gc-sections.
+[[test]]
+name = "thunk_link"
 harness = false

@@ -60,8 +60,6 @@ pub use ml_kem_768::{
     CT_LEN, DK_LEN, EK_LEN, MlKem768, SEED_LEN, SS_LEN,
 };
 
-use alloc::string::String;
-
 use thiserror::Error;
 
 /// Errors a KEM implementation may return on the trait surface.
@@ -81,7 +79,7 @@ pub enum KemError {
 
     /// The primitive failed internally. Kept generic because the
     /// underlying crate's error type is not stable across major
-    /// versions.
+    /// versions. `&'static str` for the reason on [`crate::KdfError::Primitive`].
     #[error("KEM primitive failure: {0}")]
-    Primitive(String),
+    Primitive(&'static str),
 }

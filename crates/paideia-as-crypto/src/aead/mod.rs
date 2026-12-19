@@ -39,7 +39,7 @@ pub use chacha20_poly1305::{
     RFC_8439_APPENDIX_A_5_NONCE, RFC_8439_APPENDIX_A_5_PLAINTEXT, RFC_8439_APPENDIX_A_5_TAG,
 };
 
-use alloc::{string::String, vec::Vec};
+use alloc::vec::Vec;
 
 use thiserror::Error;
 
@@ -92,9 +92,9 @@ pub enum AeadError {
 
     /// The primitive failed internally. Kept generic because the
     /// underlying crate's error type is not stable across major
-    /// versions.
+    /// versions. `&'static str` for the reason on [`crate::KdfError::Primitive`].
     #[error("AEAD primitive failure: {0}")]
-    Primitive(String),
+    Primitive(&'static str),
 }
 
 /// An authenticated encryption cipher with associated-data support.

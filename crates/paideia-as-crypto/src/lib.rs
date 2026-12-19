@@ -93,7 +93,7 @@ pub use curve::{
 };
 pub use hash::{Sha256Ctx, Sha512Ctx, sha256, sha512};
 pub use kdf::{
-    Argon2id, Argon2idParams, HkdfExpandError, Kdf, KdfError, hkdf_expand, hkdf_extract,
+    Argon2Block, Argon2id, Argon2idParams, HkdfExpandError, Kdf, KdfError, hkdf_expand, hkdf_extract,
     hmac_sha256,
 };
 // paideia-as#1354 — one `pub use` per symbol so future append-only

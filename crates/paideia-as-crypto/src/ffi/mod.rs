@@ -63,6 +63,7 @@
 //! | -3     | authentication failed (AEAD open only)                  |
 //! | -4     | primitive-internal failure (crate-level error)          |
 //! | -5     | output buffer too small                                 |
+//! | -7     | caller-provided working-memory arena too small or misaligned |
 //!
 //! ## Safety
 //!
@@ -101,7 +102,9 @@ pub mod ml_kem_768;
 // ---------------------------------------------------------------------
 
 pub use argon2id::Argon2idParamsC;
+pub use argon2id::paideia_crypto_argon2id_arena_bytes;
 pub use argon2id::paideia_crypto_argon2id_derive;
+pub use argon2id::paideia_crypto_argon2id_derive_arena;
 
 pub use chacha20_poly1305::AeadParamsC;
 pub use chacha20_poly1305::paideia_crypto_chacha20_poly1305_open;
@@ -152,6 +155,9 @@ pub const PDX_CRYPTO_ERR_AUTHENTICATION: i64 = -3;
 pub const PDX_CRYPTO_ERR_PRIMITIVE: i64 = -4;
 /// The output buffer is too small for the primitive's output.
 pub const PDX_CRYPTO_ERR_BUFFER_TOO_SMALL: i64 = -5;
+/// A caller-provided working-memory arena is too small or misaligned.
+/// Not -6: the satellite runtime's `PDX_MLDSA_ERR_NO_SIGNER` holds it.
+pub const PDX_CRYPTO_ERR_ARENA: i64 = -7;
 
 // ---------------------------------------------------------------------
 // Shared helpers — usable from every primitive sub-module.

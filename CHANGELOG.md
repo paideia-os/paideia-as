@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.43.6 — 2026-12-18 — Argon2id into a caller arena
+
+  * `paideia_crypto_argon2id_derive_arena(params, out_ptr, out_len, arena_ptr, arena_len)` derives with its blocks in a caller arena, such as a demand-zero memory grant, and allocates nothing (#1632). A short or misaligned arena is the new `PDX_CRYPTO_ERR_ARENA` (-7), checked after every parameter; other statuses match `paideia_crypto_argon2id_derive`. The used blocks are zeroed on every exit.
+  * `paideia_crypto_argon2id_arena_bytes(m_cost_kib, p_cost)` returns the arena size; the formula is on `Argon2idParams::arena_bytes`. Rust: `Argon2id::derive_in_arena`, `KdfError::ArenaTooSmall`, `Argon2Block`.
+  * `.pdx`: `Argon2id::derive_arena` and `Argon2id::arena_bytes` lower to the new thunks; the satellite runtime exports both.
+  * argon2 builds with `zeroize`, so it wipes its own H0 and final block. Both thunks refuse a bad salt or password before touching block memory.
+  * Heap-free thunks no longer link the satellite runtime's bump pool (4 MiB of .bss) under `--gc-sections`. Dropping the `String` in `KdfError::Primitive` and `AeadError::Primitive` kept the pool's dealloc reachable from `paideia_crypto_argon2id_derive_arena` and `paideia_crypto_chacha20_poly1305_seal`. `Primitive` on `KdfError`, `AeadError` and `KemError` now carries `&'static str`, and argon2 and chacha20poly1305 build without `alloc`. Only `paideia_crypto_argon2id_derive` keeps the pool.
+  * Tests: RFC 9106 §5.3 through an exact-size arena, short and misaligned arenas refused with nothing written, arena zeroed after success, `thunk_heap`: an 8 MiB arena derive with no allocation, and `thunk_link`: keyd's thunks, and each heap-free thunk alone, linked against the release staticlib with `--gc-sections` keep no pool symbol. The heap thunk is unchanged.
+
+Closes #1632.
+
 ## v0.43.5 — 2026-12-18 — parallel-move argument setup
 
   * Call arguments are set up as one parallel move (#1629). Moves were emitted in argument order, so one could read a register an earlier one had overwritten: `m5(a, b, c, d, 99)` to an MS callee from a SysV function passed `c = b, d = a`, and every register cycle (`f(b, a)`) passed one value twice. `paideia_as_ir::parallel_move::sequence` orders each call's register moves, stack stores, sret pointer and pos-0 pair, and breaks cycles with `xchg`; an order that is already safe is kept. Direct, bridge, intrinsic, indirect and closure calls all use it. Tests: `parallel_move` unit and property tests, `build_emit::parallel_move_1629`, runtime `parallel_move_call_args_value`. paideia-os objects are byte-identical.

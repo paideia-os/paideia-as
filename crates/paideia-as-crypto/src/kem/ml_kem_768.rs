@@ -63,8 +63,6 @@
 //! (`d, z -> ek, dk`), one Encaps (`ek, m -> c, K`), one Decaps
 //! (`dk, c -> K`). Sources are cited beside each constant.
 
-use alloc::string::String;
-
 use ml_kem::{
     B32, Ciphertext, Encoded, EncapsulateDeterministic, EncodedSizeUser, KemCore,
     MlKem768 as MlKem768Core, array::Array, kem::Decapsulate,
@@ -199,9 +197,7 @@ impl MlKem768 {
         let ek = EncapKey::from_bytes(&ek_arr);
         let m: B32 = Array(*seed_m);
         let (c, k) = ek.encapsulate_deterministic(&m).map_err(|_| {
-            KemError::Primitive(String::from(
-                "ml-kem encapsulate_deterministic returned Err",
-            ))
+            KemError::Primitive("ml-kem encapsulate_deterministic returned Err")
         })?;
         let mut c_out = [0u8; CT_LEN];
         let mut k_out = [0u8; SS_LEN];
@@ -238,7 +234,7 @@ impl MlKem768 {
         let dk = DecapKey::from_bytes(&dk_arr);
         let ct_arr: Ciphertext<MlKem768Core> = Array(*ct_bytes);
         let k = dk.decapsulate(&ct_arr).map_err(|_| {
-            KemError::Primitive(String::from("ml-kem decapsulate returned Err"))
+            KemError::Primitive("ml-kem decapsulate returned Err")
         })?;
         let mut k_out = [0u8; SS_LEN];
         k_out.copy_from_slice(k.as_slice());

@@ -15,10 +15,8 @@
 mod argon2id;
 pub mod hkdf;
 
-pub use argon2id::{Argon2id, Argon2idParams, RFC_9106_ARGON2ID_TAG};
+pub use argon2id::{Argon2Block, Argon2id, Argon2idParams, RFC_9106_ARGON2ID_TAG};
 pub use hkdf::{hkdf_expand, hkdf_extract, hmac_sha256, HkdfExpandError};
-
-use alloc::string::String;
 
 use thiserror::Error;
 
@@ -48,11 +46,21 @@ pub enum KdfError {
     #[error("KDF working memory unavailable")]
     OutOfMemory,
 
+    /// A caller-provided arena holds fewer blocks than the parameters need.
+    #[error("arena holds {got} blocks, parameters need {needed}")]
+    ArenaTooSmall {
+        /// Blocks the parameters need.
+        needed: usize,
+        /// Blocks the arena holds.
+        got: usize,
+    },
+
     /// The primitive failed internally. Kept generic because the
     /// underlying crate's error type is not stable across major
-    /// versions.
+    /// versions. A `&'static str`, not a `String`: dropping a `String` keeps the
+    /// satellite runtime's heap pool linked into every thunk that can return this.
     #[error("KDF primitive failure: {0}")]
-    Primitive(String),
+    Primitive(&'static str),
 }
 
 /// A password-based key-derivation function.

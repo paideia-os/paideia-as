@@ -43,6 +43,9 @@ use alloc::vec::Vec;
 use argon2::{Algorithm, Argon2, AssociatedData, Block, ParamsBuilder, Version};
 use zeroize::Zeroize;
 
+/// One 1 KiB Argon2 memory block; an arena for [`Argon2id::derive_in_arena`] is a slice of them.
+pub type Argon2Block = Block;
+
 /// Argon2id KDF marker type. All operations are provided by the trait
 /// impl below; the struct exists so downstream code can name the
 /// algorithm (`Argon2id::derive(...)`) without threading a generic
@@ -124,6 +127,17 @@ impl<'a> Argon2idParams<'a> {
     /// LOW_MEMORY parallelism.
     pub const LOW_MEMORY_P: u32 = 1;
 
+    /// Alignment an arena for [`Argon2id::derive_in_arena`] must have.
+    pub const ARENA_ALIGN: usize = core::mem::align_of::<Block>();
+
+    /// Bytes of block storage one derivation uses, or `None` when `m_cost_kib`/`p_cost` are
+    /// out of range: `1024 · 4p · ⌊m / 4p⌋` (with `m ≥ 8p`), so 64 MiB at `m = 65536, p = 1`.
+    /// The argon2 crate's own block count is the arithmetic, so the two cannot drift.
+    pub fn arena_bytes(m_cost_kib: u32, p_cost: u32) -> Option<usize> {
+        let params = ParamsBuilder::new().m_cost(m_cost_kib).p_cost(p_cost).build().ok()?;
+        params.block_count().checked_mul(Block::SIZE)
+    }
+
     /// Convenience constructor for the FIRST RECOMMENDED profile.
     /// Callers still supply `password`, `salt`, and optional
     /// `secret` / `associated_data`.
@@ -189,37 +203,7 @@ impl Kdf for Argon2id {
     type Params<'a> = Argon2idParams<'a>;
 
     fn derive(params: &Self::Params<'_>, output: &mut [u8]) -> Result<(), KdfError> {
-        // RFC 9106 §3.1: tag length T MUST satisfy 4 ≤ T ≤ 2^32 − 1.
-        // The `argon2` crate additionally rejects T > u32::MAX via
-        // ParamsBuilder::output_len; we short-circuit the low bound to
-        // give a stable error string.
-        if output.len() < 4 {
-            return Err(KdfError::InvalidOutputLen(output.len()));
-        }
-
-        let mut builder = ParamsBuilder::new();
-        builder
-            .m_cost(params.m_cost_kib)
-            .t_cost(params.t_cost)
-            .p_cost(params.p_cost)
-            .output_len(output.len());
-
-        // Every error below is a parameter error and none allocates, so a
-        // failing call costs a never-freeing pool nothing (#1626).
-        let reject = |e| KdfError::InvalidParams(rfc9106_reason(e));
-        if let Some(ad) = params.associated_data {
-            builder.data(AssociatedData::new(ad).map_err(reject)?);
-        }
-
-        let algo_params = builder.build().map_err(reject)?;
-        let block_count = algo_params.block_count();
-
-        let ctx = match params.secret {
-            Some(k) => Argon2::new_with_secret(k, Algorithm::Argon2id, Version::V0x13, algo_params)
-                .map_err(reject)?,
-            None => Argon2::new(Algorithm::Argon2id, Version::V0x13, algo_params),
-        };
-
+        let (ctx, block_count) = context(params, output.len())?;
         // `hash_password_into` allocates infallibly and never wipes. Fallible
         // allocation turns an oversized `m_cost` into an error, not an abort.
         let mut blocks: Vec<Block> = Vec::new();
@@ -227,13 +211,91 @@ impl Kdf for Argon2id {
             .try_reserve_exact(block_count)
             .map_err(|_| KdfError::OutOfMemory)?;
         blocks.resize(block_count, Block::new());
-        let result = ctx.hash_password_into_with_memory(params.password, params.salt, output, &mut blocks);
-        // The blocks are password-derived.
-        for block in &mut blocks {
-            block.as_mut().zeroize();
-        }
-        result.map_err(reject)
+        hash_and_wipe(&ctx, params, output, &mut blocks)
     }
+}
+
+impl Argon2id {
+    /// [`Kdf::derive`] with `arena` as the block storage, so nothing is allocated. Uses the
+    /// first [`Argon2idParams::arena_bytes`] of it and zeroes them before returning;
+    /// a shorter arena is [`KdfError::ArenaTooSmall`], checked after every parameter.
+    pub fn derive_in_arena(
+        params: &Argon2idParams<'_>,
+        output: &mut [u8],
+        arena: &mut [Argon2Block],
+    ) -> Result<(), KdfError> {
+        let (ctx, needed) = context(params, output.len())?;
+        let got = arena.len();
+        let blocks = arena
+            .get_mut(..needed)
+            .ok_or(KdfError::ArenaTooSmall { needed, got })?;
+        hash_and_wipe(&ctx, params, output, blocks)
+    }
+}
+
+/// Validates every input and builds the context with its block count. Touches no block
+/// memory, so a refused call has written nothing and allocated nothing.
+fn context<'k>(
+    params: &Argon2idParams<'k>,
+    out_len: usize,
+) -> Result<(Argon2<'k>, usize), KdfError> {
+    // RFC 9106 §3.1: tag length T MUST satisfy 4 ≤ T ≤ 2^32 − 1.
+    // The `argon2` crate additionally rejects T > u32::MAX via
+    // ParamsBuilder::output_len; we short-circuit the low bound to
+    // give a stable error string.
+    if out_len < 4 {
+        return Err(KdfError::InvalidOutputLen(out_len));
+    }
+
+    let mut builder = ParamsBuilder::new();
+    builder
+        .m_cost(params.m_cost_kib)
+        .t_cost(params.t_cost)
+        .p_cost(params.p_cost)
+        .output_len(out_len);
+
+    // Every error below is a parameter error and none allocates, so a
+    // failing call costs a never-freeing pool nothing (#1626).
+    let reject = |e| KdfError::InvalidParams(rfc9106_reason(e));
+    if let Some(ad) = params.associated_data {
+        builder.data(AssociatedData::new(ad).map_err(reject)?);
+    }
+
+    let algo_params = builder.build().map_err(reject)?;
+    let block_count = algo_params.block_count();
+
+    let ctx = match params.secret {
+        Some(k) => Argon2::new_with_secret(k, Algorithm::Argon2id, Version::V0x13, algo_params)
+            .map_err(reject)?,
+        None => Argon2::new(Algorithm::Argon2id, Version::V0x13, algo_params),
+    };
+    // The crate checks these too, but only after it holds the blocks.
+    if params.password.len() > argon2::MAX_PWD_LEN {
+        return Err(reject(argon2::Error::PwdTooLong));
+    }
+    if params.salt.len() < argon2::MIN_SALT_LEN {
+        return Err(reject(argon2::Error::SaltTooShort));
+    }
+    if params.salt.len() > argon2::MAX_SALT_LEN {
+        return Err(reject(argon2::Error::SaltTooLong));
+    }
+    Ok((ctx, block_count))
+}
+
+/// Runs the derivation over `blocks`, then zeroes them whatever the outcome: they are
+/// password-derived.
+fn hash_and_wipe(
+    ctx: &Argon2<'_>,
+    params: &Argon2idParams<'_>,
+    output: &mut [u8],
+    blocks: &mut [Block],
+) -> Result<(), KdfError> {
+    let result =
+        ctx.hash_password_into_with_memory(params.password, params.salt, output, &mut *blocks);
+    for block in blocks.iter_mut() {
+        block.as_mut().zeroize();
+    }
+    result.map_err(|e| KdfError::InvalidParams(rfc9106_reason(e)))
 }
 
 /// Map the argon2 crate's `Error` into a stable, test-pinnable
@@ -291,6 +353,31 @@ mod tests {
             out, RFC_9106_ARGON2ID_TAG,
             "Argon2id RFC 9106 §5.3 tag mismatch"
         );
+    }
+
+    /// The arena path reproduces the §5.3 tag and names the shortfall of a short arena.
+    #[test]
+    fn derive_in_arena_matches_vector_and_reports_short_arena() {
+        let (password, salt, secret, ad) = ([0x01u8; 32], [0x02u8; 16], [0x03u8; 8], [0x04u8; 12]);
+        let params = Argon2idParams {
+            password: &password,
+            salt: &salt,
+            secret: Some(&secret),
+            associated_data: Some(&ad),
+            m_cost_kib: 32,
+            t_cost: 3,
+            p_cost: 4,
+        };
+        let needed = Argon2idParams::arena_bytes(32, 4).unwrap() / Block::SIZE;
+        let mut arena = alloc::vec![Block::new(); needed];
+        let mut out = [0u8; 32];
+        Argon2id::derive_in_arena(&params, &mut out, &mut arena).expect("derive succeeds");
+        assert_eq!(out, RFC_9106_ARGON2ID_TAG);
+
+        match Argon2id::derive_in_arena(&params, &mut out, &mut arena[..needed - 1]) {
+            Err(KdfError::ArenaTooSmall { needed: n, got }) => assert_eq!((n, got), (needed, needed - 1)),
+            other => panic!("wrong result: {other:?}"),
+        }
     }
 
     /// Same inputs, no secret / AD: sanity-check that the derivation

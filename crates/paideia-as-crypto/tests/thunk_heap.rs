@@ -10,12 +10,14 @@ use std::cell::UnsafeCell;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use paideia_as_crypto::Argon2Block;
 use paideia_as_crypto::ffi::{
     AeadParamsC, Argon2idParamsC, HKDF_MODE_EXTRACT_AND_EXPAND, HkdfParamsC, PDX_CRYPTO_ERR_AUTHENTICATION,
     PDX_CRYPTO_ERR_PRIMITIVE, PDX_CRYPTO_OK, PDX_ML_KEM_768_CT_LEN, PDX_ML_KEM_768_DK_LEN, PDX_ML_KEM_768_EK_LEN,
-    PDX_ML_KEM_768_SS_LEN, paideia_crypto_argon2id_derive, paideia_crypto_chacha20_poly1305_open,
-    paideia_crypto_chacha20_poly1305_seal, paideia_crypto_hkdf_sha256, paideia_crypto_ml_kem_768_decaps,
-    paideia_crypto_ml_kem_768_encaps, paideia_crypto_ml_kem_768_keygen,
+    PDX_ML_KEM_768_SS_LEN, paideia_crypto_argon2id_arena_bytes, paideia_crypto_argon2id_derive,
+    paideia_crypto_argon2id_derive_arena, paideia_crypto_chacha20_poly1305_open, paideia_crypto_chacha20_poly1305_seal,
+    paideia_crypto_hkdf_sha256, paideia_crypto_ml_kem_768_decaps, paideia_crypto_ml_kem_768_encaps,
+    paideia_crypto_ml_kem_768_keygen,
 };
 
 unsafe extern "C" {
@@ -226,13 +228,15 @@ fn failed_open_zeroes_output() {
     println!("ok: failed open zeroes out_ptr");
 }
 
-fn argon2(m_cost_kib: u32, out: &mut [u8; 32]) -> i64 {
-    let (pw, salt) = (b"correct horse", [3u8; 16]);
-    let p = Argon2idParamsC {
-        password_ptr: pw.as_ptr(),
-        password_len: pw.len(),
-        salt_ptr: salt.as_ptr(),
-        salt_len: salt.len(),
+static PW: &[u8] = b"correct horse";
+static SALT: [u8; 16] = [3; 16];
+
+fn argon2_params(m_cost_kib: u32) -> Argon2idParamsC {
+    Argon2idParamsC {
+        password_ptr: PW.as_ptr(),
+        password_len: PW.len(),
+        salt_ptr: SALT.as_ptr(),
+        salt_len: SALT.len(),
         secret_ptr: ptr::null(),
         secret_len: 0,
         ad_ptr: ptr::null(),
@@ -241,8 +245,11 @@ fn argon2(m_cost_kib: u32, out: &mut [u8; 32]) -> i64 {
         t_cost: 1,
         p_cost: 1,
         _reserved: 0,
-    };
-    unsafe { paideia_crypto_argon2id_derive(&p, out.as_mut_ptr(), out.len()) }
+    }
+}
+
+fn argon2(m_cost_kib: u32, out: &mut [u8; 32]) -> i64 {
+    unsafe { paideia_crypto_argon2id_derive(&argon2_params(m_cost_kib), out.as_mut_ptr(), out.len()) }
 }
 
 /// Argon2id needs working memory; it must give all of it back.
@@ -270,8 +277,32 @@ fn argon2_returns_its_memory() {
     println!("ok: {calls} Argon2id calls at {M_KIB} KiB, pool cursor unchanged; oversized m_cost refused");
 }
 
+/// keyd's path: an arena twice the pool's size, and not one allocation.
+fn argon2_arena_allocates_nothing() {
+    const M_KIB: u32 = 8 * 1024;
+    let bytes = paideia_crypto_argon2id_arena_bytes(M_KIB.into(), 1);
+    assert_eq!(bytes, i64::from(M_KIB) * 1024);
+    let bytes = bytes as usize;
+    let mut arena = vec![Argon2Block::new(); bytes / size_of::<Argon2Block>()];
+    let (mut heap_out, mut out) = ([0u8; 32], [0u8; 32]);
+    assert_eq!(argon2(M_KIB, &mut heap_out), PDX_CRYPTO_OK, "unarmed heap reference");
+
+    let p = argon2_params(M_KIB);
+    let (cursor0, allocs0) = arm();
+    let rc = unsafe {
+        paideia_crypto_argon2id_derive_arena(&p, out.as_mut_ptr(), out.len(), arena.as_mut_ptr().cast(), bytes)
+    };
+    let (cursor1, allocs1) = disarm();
+    assert_eq!(rc, PDX_CRYPTO_OK);
+    assert_eq!(out, heap_out, "arena and heap thunks disagree");
+    assert_eq!((allocs1 - allocs0, cursor1), (0, cursor0), "arena thunk allocated");
+    assert!(arena.iter().all(|b| b.as_ref().iter().all(|&w| w == 0)), "arena not zeroed");
+    println!("ok: {M_KIB} KiB Argon2id in a caller arena, 0 allocations, arena zeroed");
+}
+
 fn main() {
     aead_hkdf_blake3_kem_allocate_nothing();
     failed_open_zeroes_output();
     argon2_returns_its_memory();
+    argon2_arena_allocates_nothing();
 }

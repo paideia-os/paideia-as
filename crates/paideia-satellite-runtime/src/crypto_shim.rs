@@ -35,7 +35,9 @@
 //   * `pub use` also forces cargo to depend on `paideia-as-crypto`'s
 //     object code, so the FFI thunks are packed into the staticlib
 //     archive rather than dead-code-eliminated.
+pub use paideia_as_crypto::ffi::paideia_crypto_argon2id_arena_bytes;
 pub use paideia_as_crypto::ffi::paideia_crypto_argon2id_derive;
+pub use paideia_as_crypto::ffi::paideia_crypto_argon2id_derive_arena;
 pub use paideia_as_crypto::ffi::paideia_crypto_chacha20_poly1305_open;
 pub use paideia_as_crypto::ffi::paideia_crypto_chacha20_poly1305_seal;
 // paideia-as#1352 — ML-KEM-768 KEM (FIPS 203). Same discipline as the

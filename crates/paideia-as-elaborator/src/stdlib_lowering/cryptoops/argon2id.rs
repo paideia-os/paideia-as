@@ -13,6 +13,10 @@
 //!   * RSI = `out_ptr`
 //!   * RDX = `out_len`
 //!   * RAX = return code (0 OK, negative = error)
+//! * `Argon2id::derive_arena(params_ptr, out_ptr, out_len, arena_ptr, arena_len) -> i64`
+//!   * as `derive`, plus RCX = `arena_ptr`, R8 = `arena_len`
+//! * `Argon2id::arena_bytes(m_cost_kib, p_cost) -> i64`
+//!   * RDI, RSI; RAX = bytes, or negative = error
 //!
 //! The `.pdx` trait declaration lives in
 //! `crates/paideia-as-stdlib/pdx/crypto/argon2id.pdx`.
@@ -25,6 +29,10 @@ use super::extern_recipe;
 /// Extern-C symbol for `Argon2id::derive` — must match the
 /// `#[unsafe(no_mangle)]` name in `paideia-as-crypto::ffi::argon2id`.
 const SYM_ARGON2ID_DERIVE: &str = "paideia_crypto_argon2id_derive";
+/// Extern-C symbol for `Argon2id::derive_arena`.
+const SYM_ARGON2ID_DERIVE_ARENA: &str = "paideia_crypto_argon2id_derive_arena";
+/// Extern-C symbol for `Argon2id::arena_bytes`.
+const SYM_ARGON2ID_ARENA_BYTES: &str = "paideia_crypto_argon2id_arena_bytes";
 
 /// Dispatch an `Argon2id::<method_name>` call to its lowering recipe.
 ///
@@ -40,6 +48,8 @@ pub(super) fn try_lower(
 ) -> Option<Result<LoweringRecipe, StdlibLoweringError>> {
     match method_name {
         "derive" => Some(Ok(extern_recipe(SYM_ARGON2ID_DERIVE))),
+        "derive_arena" => Some(Ok(extern_recipe(SYM_ARGON2ID_DERIVE_ARENA))),
+        "arena_bytes" => Some(Ok(extern_recipe(SYM_ARGON2ID_ARENA_BYTES))),
         _ => None,
     }
 }

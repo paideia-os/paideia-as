@@ -22,6 +22,7 @@
 //  -1   InvalidParam (missing pointer / bad `_reserved` field)
 //  -2   InvalidLength (output size mismatch)
 //  -4   Primitive-internal failure
+//  -7   Arena too small or misaligned (derive_arena only)
 //
 // Callers MUST branch on the return code; a negative value means the
 // output buffer is untouched and no bytes were written.
@@ -51,4 +52,14 @@ trait Argon2id {
   // Reference: paideia_crypto_argon2id_derive in
   //            crates/paideia-as-crypto/src/ffi/argon2id.rs.
   fn derive(params_ptr: u64, out_ptr: u64, out_len: u64) -> i64 !{crypto, mem} @{paideia.crypto};
+
+  // derive with the blocks in a caller arena, so nothing is allocated (RCX arena_ptr,
+  // R8 arena_len). Size it with arena_bytes; the thunk zeroes what it used.
+  // Reference: paideia_crypto_argon2id_derive_arena.
+  fn derive_arena(params_ptr: u64, out_ptr: u64, out_len: u64, arena_ptr: u64, arena_len: u64)
+    -> i64 !{crypto, mem} @{paideia.crypto};
+
+  // Arena bytes for (m_cost_kib, p_cost), or InvalidParam when they are out of range.
+  // Reference: paideia_crypto_argon2id_arena_bytes.
+  fn arena_bytes(m_cost_kib: u64, p_cost: u64) -> i64 !{crypto} @{};
 }
