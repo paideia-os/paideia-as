@@ -650,9 +650,12 @@ pub(super) fn populate_data_table(
                                     | paideia_as_ir::IrKind::ClosureCons
                                     | paideia_as_ir::IrKind::Unsafe
                             );
-                            // `()` has no bytes. Its span is the opening parenthesis.
+                            // `()` has no bytes, but only a binding that does not claim a type with some.
+                            // Its span is the opening parenthesis.
                             let is_unit = rhs_node.kind == paideia_as_ir::IrKind::Literal
-                                && source_text(source_map, rhs_node.span).starts_with('(');
+                                && source_text(source_map, rhs_node.span).starts_with('(')
+                                && declared_type(arena, source_map, node_id)
+                                    .is_none_or(|t| t.chars().filter(|c| !c.is_whitespace()).eq("()".chars()));
                             // The address-of pass has already reported a bad `&` operand.
                             let reported = rhs_node.kind == paideia_as_ir::IrKind::Borrow && sink.error_count() > 0;
                             if !is_code && !is_unit && !reported && data_entries.len() + sink.error_count() == outcomes_before {
@@ -808,4 +811,11 @@ fn constant_hint(source_map: &SourceMap, span: Span) -> &'static str {
     } else {
         "write a constant (literals, immutable module constants, arithmetic on them) or `&symbol`"
     }
+}
+
+/// The source text of a module-level `let`'s type annotation.
+fn declared_type<'a>(ast: &AstArena, source_map: &'a SourceMap, let_id: IrNodeId) -> Option<&'a str> {
+    let id = paideia_as_ast::NodeId::new(let_id.get())?;
+    let Some(paideia_as_ast::ItemData::Let { ty: Some(ty), .. }) = ast.item_data(id) else { return None };
+    Some(source_text(source_map, ast.get(*ty)?.span))
 }

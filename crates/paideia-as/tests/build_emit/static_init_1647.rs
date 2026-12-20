@@ -129,3 +129,47 @@ fn constants_defined_by_each_other_are_rejected() {
     out.assert_diag("error[T0582]");
     assert_eq!(out.stderr.matches("error[T0582]").count(), 2, "{}", out.stderr);
 }
+
+#[test]
+fn each_operator_and_slot_width_folds_to_its_value() {
+    let out = run_build(build_emit("static_init_1647/operators.pdx"));
+    out.assert_ok();
+    for (name, want) in [
+        ("sub", 2),
+        ("neg", (-5i64) as u64),
+        ("not", !5u64),
+        ("div", 14),
+        ("rem", 2),
+        ("shl_top", 1 << 63),
+        ("shr", 0x10),
+        ("xor", 0b0110),
+        // A constant is read at its declared width, so 300 in a `u8` is 44 and `-1` in an `i8` stays -1.
+        ("narrow_u8", 44),
+        ("narrow_u32", 0xFFFF_FFFF),
+        ("narrow_i8", u64::MAX),
+        ("after_shadow", 101),
+    ] {
+        assert_eq!(storage(&out, name), Some(want.to_le_bytes().to_vec()), "{name}");
+    }
+}
+
+#[test]
+fn operands_whose_signed_and_unsigned_readings_differ_are_rejected() {
+    let scratch = ScratchDir::new("static-init");
+    for value in [
+        "1 << 64", "1 << -1", "1 / 0", "1 % 0", "-8 / 2", "-8 % 3", "-8 >> 1", "~0 >> 1", "100 / -2", "1 >> 64",
+    ] {
+        probe(&scratch, &format!("pub let t : u64 = {value}")).assert_diag("error[T0582]");
+    }
+}
+
+#[test]
+fn a_unit_value_needs_a_unit_slot() {
+    let scratch = ScratchDir::new("static-init");
+    for ty in ["u64", "[u64; 2]", "R"] {
+        probe(&scratch, &format!("pub let t : {ty} = ()")).assert_diag("error[T0582]");
+    }
+    for binding in ["pub let t : () = ()", "let t = ()"] {
+        probe(&scratch, binding).assert_ok();
+    }
+}

@@ -1,0 +1,21 @@
+// One constant per operator, with operands that tell it from its neighbours.
+module Operators = structure {
+  let FIVE : u64 = 5
+  let K : u64 = 100
+  let K8 : u8 = 300
+  let N32 : u32 = -1
+  let I8 : i8 = -1
+  pub let sub : u64 = 7 - FIVE
+  pub let neg : u64 = - FIVE
+  pub let not : u64 = ~FIVE
+  pub let div : u64 = 100 / 7
+  pub let rem : u64 = 100 % 7
+  pub let shl_top : u64 = 1 << 63
+  pub let shr : u64 = 0x80 >> 3
+  pub let xor : u64 = 0b1100 ^ 0b1010
+  pub let narrow_u8 : u64 = K8
+  pub let narrow_u32 : u64 = N32
+  pub let narrow_i8 : u64 = I8
+  pub let local_shadows : (u64) -> u64 !{} @{} = fn (x: u64) -> { let K : u64 = 1; K + x }
+  pub let after_shadow : u64 = K + 1
+}

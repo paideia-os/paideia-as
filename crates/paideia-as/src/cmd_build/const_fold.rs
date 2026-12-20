@@ -2,16 +2,18 @@
 //!
 //! Runs just before the data pass, so its encoders see one shape for `-1`, `1 << 11` and `A * B`.
 //! Values are 64-bit and wrap, like the code generator's arithmetic; a narrower slot keeps the low bytes.
+//! A constant read by name is first cut to its own declared width, as a load from its slot would.
 
 use std::collections::HashMap;
 
+use paideia_as_ast::{AstArena, ItemData, NodeKind};
 use paideia_as_diagnostics::SourceMap;
 use paideia_as_elaborator::LoweringResult;
 use paideia_as_ir::{IrArena, IrKind, IrNodeId};
 
 /// Rewrite every constant expression in a module-level `let` initialiser to a `Literal` node.
 /// What does not fold is left for the data pass to reject.
-pub(super) fn fold_static_initialisers(source_map: &SourceMap, lowering: &mut LoweringResult) {
+pub(super) fn fold_static_initialisers(ast: &AstArena, source_map: &SourceMap, lowering: &mut LoweringResult) {
     let ir = &lowering.ir;
     let mut pending = Vec::new();
     let mut constants = HashMap::new();
@@ -24,7 +26,7 @@ pub(super) fn fold_static_initialisers(source_map: &SourceMap, lowering: &mut Lo
         if let Some(name) = ir.binding_names().get(let_id)
             && !ir.let_meta().get(let_id).is_some_and(|info| info.mutable)
         {
-            constants.insert(name, value);
+            constants.insert(name, (value, slot(ast, source_map, let_id)));
         }
     }
 
@@ -50,11 +52,15 @@ pub(super) fn fold_static_initialisers(source_map: &SourceMap, lowering: &mut Lo
     }
 }
 
+/// Width in bits and signedness, for an integer narrower than 64 bits.
+type Slot = Option<(u32, bool)>;
+
 struct Folder<'a> {
     ir: &'a IrArena,
     source_map: &'a SourceMap,
-    /// Initialiser of each immutable module-level `let`, by name.
-    constants: HashMap<&'a str, IrNodeId>,
+    /// Initialiser of each immutable module-level `let`, by name, with its slot's width in bits and signedness
+    /// when narrower than 64.
+    constants: HashMap<&'a str, (IrNodeId, Slot)>,
     /// Initialisers already evaluated; `None` also marks one in progress, which ends a cycle.
     values: HashMap<IrNodeId, Option<i64>>,
 }
@@ -73,14 +79,17 @@ impl Folder<'_> {
                     .source_map
                     .content(node.span.file())
                     .get(start..start + node.span.byte_len() as usize)?;
-                let init = *self.constants.get(name)?;
-                if let Some(&known) = self.values.get(&init) {
-                    return known;
-                }
-                self.values.insert(init, None);
-                let value = self.value(init);
-                self.values.insert(init, value);
-                value
+                let (init, slot) = *self.constants.get(name)?;
+                let value = match self.values.get(&init) {
+                    Some(&known) => known,
+                    None => {
+                        self.values.insert(init, None);
+                        let value = self.value(init);
+                        self.values.insert(init, value);
+                        value
+                    }
+                };
+                value.map(|v| slot.map_or(v, |(bits, signed)| fit(v, bits, signed)))
             }
             (IrKind::App, args) => {
                 let op = ir.call_sites().get(id)?.callee_name.as_str();
@@ -111,4 +120,27 @@ fn binary(op: &str, a: i64, b: i64) -> Option<i64> {
         "%" if sign_free => a.checked_rem(b),
         _ => None,
     }
+}
+
+/// The width in bits and signedness of a `let` declared as an integer narrower than 64 bits.
+fn slot(ast: &AstArena, source_map: &SourceMap, let_id: IrNodeId) -> Slot {
+    let id = paideia_as_ast::NodeId::new(let_id.get())?;
+    let Some(ItemData::Let { ty: Some(ty), .. }) = ast.item_data(id) else { return None };
+    let node = ast.get(*ty).filter(|n| n.kind == NodeKind::TypeName)?;
+    let start = node.span.byte_start() as usize;
+    match source_map.content(node.span.file()).get(start..start + node.span.byte_len() as usize)? {
+        "u8" => Some((8, false)),
+        "u16" => Some((16, false)),
+        "u32" | "char" => Some((32, false)),
+        "i8" => Some((8, true)),
+        "i16" => Some((16, true)),
+        "i32" => Some((32, true)),
+        _ => None,
+    }
+}
+
+/// `v` as a `bits`-wide integer, widened back to 64 bits.
+fn fit(v: i64, bits: u32, signed: bool) -> i64 {
+    let shift = 64 - bits;
+    if signed { (v << shift) >> shift } else { ((v as u64) << shift >> shift) as i64 }
 }
