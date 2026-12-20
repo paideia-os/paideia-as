@@ -56,7 +56,11 @@ impl BindingLiveness {
             let depth = parent.and_then(|p| this.places.get(&p)).map_or(0, |p| p.depth + 1);
             this.places.insert(id, Place { kind, parent, depth, slot, start: next, end: next });
             next += 1;
-            let children = arena.children(id);
+            // A guard hangs off its arm's side table, not its children, and runs before the body.
+            let mut children = arena.children(id).to_vec();
+            if let Some(guard) = arena.match_arm_meta().get(id).and_then(|m| m.guard) {
+                children.insert(0, guard);
+            }
             match kind {
                 Some(IrKind::Lambda) => definitions.extend(arena.lambda_params().get(id).unwrap_or(&[])),
                 // Statement lets carry their name as a leading `Var`.

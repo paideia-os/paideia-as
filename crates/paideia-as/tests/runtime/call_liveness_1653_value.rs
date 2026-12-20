@@ -36,3 +36,8 @@ fn a_let_leaves_a_live_parameter_register_alone() {
 fn a_let_takes_a_register_no_binding_holds() {
     check("entry_lets_keep_params", 31);
 }
+
+#[test]
+fn a_match_guard_keeps_the_parameters_it_reads() {
+    check("entry_guard", 9);
+}

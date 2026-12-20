@@ -45,9 +45,18 @@ module CallLiveness = structure {
       s + c + d + e
     }
 
+  pub let guarded : (u64, u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64, d : u64) -> {
+    clobber(a)
+    match b {
+      x @ 2u64 if x > c => 100u64
+      _ => d + a
+    }
+  }
+
   pub let entry_twice : () -> u64 = fn () -> twice(1, 2)
   pub let entry_after_call : () -> u64 = fn () -> after_call(1, 2, 4, 8, 16)
   pub let entry_let_call : () -> u64 = fn () -> let_call(1, 2)
   pub let entry_let_keeps_param : () -> u64 = fn () -> let_keeps_param(1, 2, 4, 8)
+  pub let entry_guard : () -> u64 = fn () -> guarded(1, 2, 4, 8)
   pub let entry_lets_keep_params : () -> u64 = fn () -> lets_keep_params(1, 2, 4, 8, 16)
 }
