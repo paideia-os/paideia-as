@@ -439,22 +439,8 @@ impl EmitWalker {
             self.state.arm_pending_frame_prologue(lambda_node_id.get());
         }
 
-        // paideia-as#1278 phase 2: emit the ISR entry-stub prologue (13
-        // pushes + `cld`) BEFORE dispatching to any body-shape arm below.
-        // Applies uniformly to unsafe and non-unsafe bodies:
-        //   * Unsafe bodies (the common case): UnsafeWalker later processes
-        //     the block and appends raw asm at strictly higher
-        //     emission_order than what emit_inst allocated here, so the
-        //     spill correctly sorts first.
-        //   * Non-unsafe bodies (rare, e.g. `fn () -> 42 @interrupt(...)`):
-        //     the body's own emit path runs immediately below and takes
-        //     the next emission_order values.
-        //
-        // The matching pop+iretq tail is synthesised by
-        // `emit_interrupt_epilogues` (post-pass in cmd_build), which runs
-        // after every body path has consumed its share of emission_order —
-        // guaranteeing the tail lands at the strictly highest position in
-        // this function's .text range.
+        // paideia-as#1278: the ISR register save; `place_interrupt_stubs`
+        // moves it and the exit stub next to the body once both exist (#1644).
         if is_interrupt {
             self.emit_interrupt_prologue(lambda_node_id);
         }

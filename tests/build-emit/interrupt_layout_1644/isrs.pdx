@@ -1,0 +1,20 @@
+// paideia-as#1644: each ISR's register save and restore surround its own body.
+module Isrs = structure {
+  pub let isr_a : () -> () !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "first unsafe-bodied ISR",
+    block: {
+      mov rax, 1;
+    }
+  } @interrupt("40")
+
+  pub let plain : () -> u64 = fn () -> 7
+
+  pub let isr_b : () -> () !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "second unsafe-bodied ISR",
+    block: {
+      mov rax, 2;
+    }
+  } @interrupt_error("41")
+
+  pub let isr_c : () -> () !{} @{} = fn () -> 3 @interrupt("42")
+}

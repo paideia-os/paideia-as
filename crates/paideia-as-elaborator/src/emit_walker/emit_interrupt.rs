@@ -10,6 +10,8 @@
 //!
 //! Split from `emit_walker.rs` (paideia-as#1411).
 
+use std::collections::{HashMap, HashSet};
+
 use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand};
 use paideia_as_ir::{IrArena, IrNodeId, SmallVec, abi};
 
@@ -73,6 +75,7 @@ impl EmitWalker {
                 first_push_id = Some(push_id);
             }
             self.emit_inst(push_id, push_inst);
+            self.state.interrupt_stubs.entry(fn_id).or_default().entry.push(push_id);
         }
 
         // Pin `lambda_first_instr` to the first `push rax` so the emitted
@@ -98,6 +101,7 @@ impl EmitWalker {
         };
         let cld_id = self.alloc_synthetic_id();
         self.emit_inst(cld_id, cld_inst);
+        self.state.interrupt_stubs.entry(fn_id).or_default().entry.push(cld_id);
     }
 
     /// paideia-as#1278 phase 2: emit the ISR entry-stub epilogue for the
@@ -133,7 +137,7 @@ impl EmitWalker {
                 emission_order: 0,
             };
             let pop_id = self.alloc_synthetic_id();
-            self.emit_inst(pop_id, pop_inst);
+            self.emit_exit_stub(pop_id, pop_inst);
         }
 
         // If the vector carries a CPU-pushed error code (Intel SDM Vol. 3A
@@ -155,7 +159,7 @@ impl EmitWalker {
                 emission_order: 0,
             };
             let add_id = self.alloc_synthetic_id();
-            self.emit_inst(add_id, add_inst);
+            self.emit_exit_stub(add_id, add_inst);
         }
 
         // Emit: iretq — return from interrupt, 64-bit.
@@ -168,22 +172,22 @@ impl EmitWalker {
             emission_order: 0,
         };
         let iretq_id = self.alloc_synthetic_id();
-        self.emit_inst(iretq_id, iretq_inst);
+        self.emit_exit_stub(iretq_id, iretq_inst);
+    }
+
+    /// Emit one instruction of the current ISR's exit stub.
+    fn emit_exit_stub(&mut self, id: IrNodeId, inst: Instruction) {
+        self.emit_inst(id, inst);
+        let fn_id = self.state.current_function;
+        self.state.interrupt_stubs.entry(fn_id).or_default().exit.push(id);
     }
 
     /// paideia-as#1278 phase 2: post-pass that emits the ISR epilogue tail
     /// for every lambda marked as an interrupt handler whose epilogue has
     /// not yet been emitted.
     ///
-    /// Runs after the main walker, `UnsafeWalker::run`, and
-    /// `emit_pending_unsafe_bodies` have all completed — i.e. after every
-    /// body instruction (raw asm for unsafe bodies, elaborator-lowered for
-    /// non-unsafe bodies) has consumed its share of `next_emission_order`.
-    /// Emitting here guarantees the pop-restore + optional errcode-skip +
-    /// `iretq` tail lands at strictly higher emission_order than anything
-    /// in the body, which is what the text emitter's
-    /// `(emission_order, node_id)` sort uses to place instructions in
-    /// program order.
+    /// Runs after every body is lowered; `place_interrupt_stubs` then lays
+    /// each ISR's stubs around its body.
     ///
     /// The `sync_state_instructions_to_arena` tail is critical: this pass
     /// runs after `walk_inner`'s own sync, so instructions emitted here
@@ -218,5 +222,63 @@ impl EmitWalker {
         // `emit_pending_unsafe_bodies`. Idempotent, so re-syncing entries
         // already copied by prior passes is a no-op.
         self.sync_state_instructions_to_arena(arena);
+        self.place_interrupt_stubs(arena);
+    }
+
+    /// Lay each ISR's entry and exit stubs around its body (#1644). The entry
+    /// stub is emitted during the walk, an unsafe body after the walk and every
+    /// exit stub last, so emission order alone puts each stub in another
+    /// function. Renumbering keeps every other instruction's relative order.
+    fn place_interrupt_stubs(&mut self, arena: &mut IrArena) {
+        let stubs = &self.state.interrupt_stubs;
+        if stubs.is_empty() {
+            return;
+        }
+        let isr_of = |id: &IrNodeId| self.state.instr_to_lambda.get(id).copied().filter(|l| stubs.contains_key(l));
+        let moved: HashSet<IrNodeId> = stubs.values().flat_map(|s| s.entry.iter().chain(&s.exit)).copied().collect();
+        let mut layout: Vec<(u32, IrNodeId)> =
+            arena.instructions().iter().map(|(id, inst)| (inst.emission_order, *id)).collect();
+        layout.sort_unstable();
+        let mut body_end: HashMap<u32, IrNodeId> = HashMap::new();
+        for (_, id) in layout.iter().filter(|(_, id)| !moved.contains(id)) {
+            if let Some(isr) = isr_of(id) {
+                body_end.insert(isr, *id);
+            }
+        }
+
+        let mut seq: Vec<IrNodeId> = Vec::with_capacity(layout.len());
+        let mut entered: HashSet<u32> = HashSet::new();
+        for &(_, id) in &layout {
+            let Some(isr) = isr_of(&id) else {
+                seq.push(id);
+                continue;
+            };
+            let stub = &stubs[&isr];
+            if moved.contains(&id) {
+                // A body that emitted nothing: both stubs go where the first one was.
+                if !body_end.contains_key(&isr) && entered.insert(isr) {
+                    seq.extend(stub.entry.iter().chain(&stub.exit));
+                }
+                continue;
+            }
+            if entered.insert(isr) {
+                seq.extend(&stub.entry);
+            }
+            seq.push(id);
+            if body_end.get(&isr) == Some(&id) {
+                seq.extend(&stub.exit);
+            }
+        }
+
+        for (order, id) in seq.iter().enumerate() {
+            let order = u32::try_from(order).expect("instruction count fits u32");
+            if let Some(inst) = arena.instructions_mut().get_mut(*id) {
+                inst.emission_order = order;
+            }
+            if let Some(inst) = self.state.instructions.get_mut(*id) {
+                inst.emission_order = order;
+            }
+        }
+        self.state.next_emission_order = u32::try_from(seq.len()).expect("instruction count fits u32");
     }
 }

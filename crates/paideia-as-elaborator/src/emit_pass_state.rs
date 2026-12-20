@@ -30,6 +30,13 @@ pub enum LoopContext {
 /// Emission-order base reserved per `(unsafe_ir_node_id, statement_index)` (#1270).
 pub type StmtExprOrderBase = HashMap<(u32, usize), u32>;
 
+/// The instructions an ISR's register save (`entry`) and restore (`exit`) emit.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct InterruptStubs {
+    pub(crate) entry: Vec<IrNodeId>,
+    pub(crate) exit: Vec<IrNodeId>,
+}
+
 /// Who owns rsp where a call sequence starts (#1625, #1617).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RspOwner {
@@ -280,6 +287,10 @@ pub struct EmitPassState {
     /// `emit_interrupt_prologue` helper.
     pub(crate) emitted_interrupt_prologue: HashSet<u32>,
 
+    /// #1644: each ISR's entry and exit stub instructions, laid out around its
+    /// body once every body is lowered.
+    pub(crate) interrupt_stubs: BTreeMap<u32, InterruptStubs>,
+
     /// paideia-as#1301 (v0.21-003c, phase-2): binding name → `AtomicOrdering`
     /// discipline for module-level `@atomic(Ordering)`-annotated lets.
     /// Populated once per walk by an EmitWalker pre-pass that scans every Let
@@ -387,6 +398,7 @@ impl Default for EmitPassState {
             lambda_interrupt: Default::default(),
             emitted_interrupt_epilogue: Default::default(),
             emitted_interrupt_prologue: Default::default(),
+            interrupt_stubs: Default::default(),
             unsafe_stmt_expr_order_base: Default::default(),
             atomic_bindings: Default::default(),
             struct_field_endian: Default::default(),

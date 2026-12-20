@@ -402,15 +402,8 @@ pub(super) fn run_walker_pipeline(
             let _ = walker_sink.emit(diag);
         }
 
-        // paideia-as#1278 phase 2: emit the ISR entry-stub tail for every
-        // lambda marked `@interrupt(...)` / `@interrupt_error(...)` —
-        // 13-pop GPR restore + optional `add rsp, 8` errcode-skip +
-        // `iretq`. Must run AFTER the two body-emission passes above so
-        // the tail sorts strictly last in each ISR function's .text range
-        // (the text emitter sorts by `(emission_order, node_id)`; the tail
-        // instructions here allocate emission_order values above every
-        // body instruction). The matching 13-push + `cld` prologue was
-        // already emitted during `walk()` at Lambda entry.
+        // paideia-as#1278: ISR exit stubs, after every body, then each ISR's
+        // stubs are laid out around its own body (#1644).
         emit_walker.emit_interrupt_epilogues(&mut lowering.ir);
         for diag in emit_walker.take_typed_diagnostics() {
             let _ = walker_sink.emit(diag);
