@@ -61,7 +61,7 @@ impl EmitWalker {
     ///
     /// For MS x64 ABI: 0→RCX, 1→RDX, 2→R8, 3→R9 (max 4 args in registers).
     /// For SysV ABI:   0→RDI, 1→RSI, 2→RDX, 3→RCX, 4→R8, 5→R9 (max 6 args).
-    /// Both: 5+ map to stack (not yet supported).
+    /// Later parameters are on the stack (`register_nested_lambda_params`).
     pub(crate) fn param_index_to_reg_for_abi(cc: CallingConvention, idx: usize) -> Option<RegId> {
         match cc {
             CallingConvention::Ms => {
@@ -114,6 +114,12 @@ impl EmitWalker {
     ) {
         // PA19-r19-006: Resolve the calling convention for this lambda (default SysV).
         let cc = self.state.lambda_abi(lambda_node_id.get());
+        // An unsafe body has no frame to read stack parameters through (B1708).
+        let body_is_unsafe = arena
+            .children(lambda_node_id)
+            .first()
+            .and_then(|&body| arena.get(body))
+            .is_some_and(|body| body.kind == IrKind::Unsafe);
 
         // PA-r17-004: If lambda_params() has an entry (flattened case), register all of them.
         // Otherwise, fall back to the original nesting-based registration.
@@ -162,25 +168,15 @@ impl EmitWalker {
                                 cc
                             );
                         }
-                    } else if cc == CallingConvention::Sysv
-                        && current_param_index >= abi::ARG_REGS.len()
-                    {
-                        // v0.22.0 (#1326 phase 3): SysV stack-passed param
-                        // (idx >= 6). Frame-pointer prologue puts the
-                        // return address at [rbp+8] and the caller's
-                        // stack args immediately above it, so param idx=6
-                        // sits at [rbp+16], idx=7 at [rbp+24], etc. (design
-                        // doc §4.4). B1708 (emitted from visit_lambda)
-                        // forbids this combination when no frame-pointer
-                        // prologue is emitted (`@no_frame` or an unsafe
-                        // body), so this binding is only ever read back
-                        // through a valid RBP.
+                    } else if !body_is_unsafe {
+                        // A stack parameter, read through the frame pointer that B1708 requires:
+                        // `[rbp + 16]` is where the caller's rsp pointed at the CALL (#1630).
                         let param_name = if let Some(real_name) = arena.binding_names().get(param_node_id) {
                             real_name.to_string()
                         } else {
                             format!("_param_{}", current_param_index)
                         };
-                        let rbp_off: i32 = 16 + 8 * (current_param_index as i32 - abi::ARG_REGS.len() as i32);
+                        let rbp_off: i32 = 16 + abi::stack_arg_disp(cc, current_param_index);
                         self.state.local_bindings.insert_stack(param_name.clone(), rbp_off);
 
                         if cfg!(debug_assertions) {
@@ -401,26 +397,18 @@ impl EmitWalker {
             self.structured_diagnostics.push(diag);
         }
 
-        // v0.22.0 (#1326 phase 3): B1708 — a SysV lambda with >6 params
-        // needs the frame-pointer prologue to read its idx>=6 params back
-        // at [rbp + N] (see `register_nested_lambda_params`). Neither
-        // `@no_frame` nor an unsafe body ever emits that prologue (the
-        // arm condition just below), so the combination is refused
-        // outright rather than silently reading garbage off an
-        // uninitialised RBP. Interrupt handlers are excluded: their own
-        // ISR entry-stub prologue is unrelated to this path and they are
-        // not user-arity call targets.
+        // B1708: a `@no_frame` body would read its stack parameters at [rbp + N] off an
+        // uninitialised RBP (see `register_nested_lambda_params`). An `@abi("ms")` unsafe body
+        // reads them through rsp and leaves them unbound; SysV unsafe bodies stay refused (#1326).
+        // Interrupt handlers are not user-arity call targets.
         let cc = self.state.lambda_abi(lambda_node_id.get());
         let param_count = arena
             .lambda_params()
             .get(lambda_node_id)
             .map(|p| p.len())
             .unwrap_or(0);
-        if cc == CallingConvention::Sysv
-            && param_count > abi::ARG_REGS.len()
-            && (body_is_unsafe || is_no_frame)
-            && !is_interrupt
-        {
+        let refused = if body_is_unsafe { cc == CallingConvention::Sysv } else { is_no_frame };
+        if param_count > abi::int_arg_regs(cc).len() && refused && !is_interrupt {
             let span = arena
                 .get(lambda_node_id)
                 .map(|node| node.span)
@@ -433,12 +421,13 @@ impl EmitWalker {
                 });
             let diag = Diagnostic::error(b1708_code())
                 .message(format!(
-                    "`@no_frame` incompatible with >6-parameter lambda: this lambda \
-                     has {} parameters, but a `@no_frame` (or unsafe-bodied) lambda \
-                     never emits the frame-pointer prologue that idx>=6 params are \
-                     read back through at [rbp + N]; remove `@no_frame`, or split \
-                     into curried groups of <=6 params",
-                    param_count
+                    "`@no_frame` incompatible with stack parameters: this lambda \
+                     has {} parameters and its convention passes {} in registers, but a \
+                     `@no_frame` (or unsafe-bodied) lambda never emits the frame-pointer \
+                     prologue that stack parameters are read back through at [rbp + N]; \
+                     remove `@no_frame`, or take fewer parameters",
+                    param_count,
+                    abi::int_arg_regs(cc).len()
                 ))
                 .with_span(span)
                 .finish();

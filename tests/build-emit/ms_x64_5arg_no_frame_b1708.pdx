@@ -1,0 +1,5 @@
+// #1630: an `@abi("ms")` lambda has stack parameters from the fifth on, so `@no_frame` is refused.
+module MsX645argNoFrameB1708 = structure {
+  pub let fifth : (u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64) -> e @abi("ms") @no_frame
+}

@@ -59,33 +59,26 @@ pub fn gcc_available() -> bool {
 }
 
 pub fn run_and_verify(case: &RuntimeCase) {
+    let driver_c = driver_template::synthesize_driver_c(case.entry, case.ret_ty, case.poison);
+    run_with_driver(case.fixture_pdx, &driver_c, case.expected as i32);
+}
+
+/// Link the C program `driver_c` against the compiled fixture and check its exit code.
+pub fn run_with_driver(fixture_pdx: &str, driver_c: &str, expected_code: i32) {
     if !gcc_available() {
         println!("[runtime harness] skipping: gcc unavailable");
         return;
     }
 
-    // Resolve fixture path relative to workspace tests/build-emit
-    let fixture_path = fixture::build_emit(case.fixture_pdx);
-
-    // Compile fixture.pdx to fixture.o
+    let fixture_path = fixture::build_emit(fixture_pdx);
     let outcome = build_harness::run_build(&fixture_path);
     outcome.assert_ok();
-
-    let artifact_path = outcome
-        .artifact
-        .as_ref()
-        .expect("artifact path should be set");
-
-    // Get scratch directory from artifact path
+    let artifact_path = outcome.artifact.as_ref().expect("artifact path should be set");
     let scratch_dir = artifact_path.parent().expect("artifact should have parent dir");
 
-    // Synthesize driver C code
-    let driver_c = driver_template::synthesize_driver_c(case.entry, case.ret_ty, case.poison);
     let driver_c_path = scratch_dir.join("driver.c");
-    std::fs::write(&driver_c_path, &driver_c)
-        .expect("failed to write driver.c");
+    std::fs::write(&driver_c_path, driver_c).expect("failed to write driver.c");
 
-    // Compile and link: gcc driver.c fixture.o -no-pie -o bin
     let bin_path = scratch_dir.join("bin");
     let gcc_output = Command::new("gcc")
         .arg(&driver_c_path)
@@ -95,41 +88,21 @@ pub fn run_and_verify(case: &RuntimeCase) {
         .arg(&bin_path)
         .output()
         .expect("failed to run gcc");
-
     if !gcc_output.status.success() {
-        let stderr = String::from_utf8_lossy(&gcc_output.stderr);
-        let stdout = String::from_utf8_lossy(&gcc_output.stdout);
         panic!(
-            "gcc failed to link driver + fixture.\nFixture: {}\nDriver C:\n{}\nstderr:\n{}\nstdout:\n{}",
-            case.fixture_pdx, driver_c, stderr, stdout
+            "gcc failed to link driver + fixture.\nFixture: {}\nDriver C:\n{}\nstderr:\n{}",
+            fixture_pdx,
+            driver_c,
+            String::from_utf8_lossy(&gcc_output.stderr)
         );
     }
 
-    // Run the binary and check exit code
-    let run_output = Command::new(&bin_path)
-        .output()
-        .expect("failed to run binary");
-
-    let actual_code = run_output
-        .status
-        .code()
-        .expect("process should have exited normally");
-
-    let expected_code = case.expected as i32;
-
-    if actual_code != expected_code {
-        let stderr = String::from_utf8_lossy(&run_output.stderr);
-        let stdout = String::from_utf8_lossy(&run_output.stdout);
-        panic!(
-            "Exit code mismatch for {}::{}\n\
-             Expected: {}\n\
-             Actual: {}\n\
-             Fixture: {}\n\
-             Entry: {}\n\
-             stdout: {}\n\
-             stderr: {}",
-            case.fixture_pdx, case.entry, expected_code, actual_code,
-            case.fixture_pdx, case.entry, stdout, stderr
-        );
-    }
+    let run_output = Command::new(&bin_path).output().expect("failed to run binary");
+    let actual_code = run_output.status.code().expect("process should have exited normally");
+    assert_eq!(
+        actual_code, expected_code,
+        "exit code of {fixture_pdx} under driver:\n{driver_c}\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&run_output.stdout),
+        String::from_utf8_lossy(&run_output.stderr)
+    );
 }

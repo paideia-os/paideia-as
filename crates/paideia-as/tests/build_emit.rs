@@ -157,6 +157,7 @@ mod build_emit {
     pub mod sysv_x64_9arg_call_object_const;
     pub mod sysv_x64_9arg_callee_stack_read;
     pub mod sysv_x64_9arg_no_frame_b1708;
+    pub mod ms_x64_5arg_no_frame_b1708;
     pub mod sysv_x64_nvme_ns_dual_kind_mint_shape;
     pub mod target_triplet;
     pub mod typed_encoder_diagnostics;

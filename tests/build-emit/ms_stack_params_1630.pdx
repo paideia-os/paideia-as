@@ -1,0 +1,25 @@
+// #1630: an `@abi("ms")` function finds parameter 5 and later above the caller's shadow space.
+// The runtime test `ms_stack_params_1630_value` calls each from C as `ms_abi`.
+module MsStackParams = structure {
+  pub let ms_a : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> a @abi("ms")
+  pub let ms_b : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> b @abi("ms")
+  pub let ms_c : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> c @abi("ms")
+  pub let ms_d : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> d @abi("ms")
+  pub let ms_e : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> e @abi("ms")
+  pub let ms_f : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> f @abi("ms")
+  pub let ms_g : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> g @abi("ms")
+  pub let ms_h : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> h @abi("ms")
+  pub let ms_f_plus_h : (u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64, g : u64, h : u64) -> {
+      let s = f + h
+      s
+    } @abi("ms")
+}

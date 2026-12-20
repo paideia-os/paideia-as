@@ -37,7 +37,7 @@ pub enum BindingHome {
     EnvSlot(i32),
     /// Closure binding: fat pointer (env_ptr|code_ptr pair) in a register (#995).
     Closure(RegId),
-    /// SysV stack-passed parameter (idx ≥ 6): [RBP + offset] memory-relative
+    /// Stack-passed parameter: [RBP + offset] memory-relative
     /// binding (#1326 phase 3). Anchored to RBP rather than RSP because the
     /// frame-pointer prologue (`push rbp; mov rbp, rsp`) is emitted for
     /// every non-unsafe, non-`@no_frame` lambda — precisely the set that
@@ -131,9 +131,9 @@ impl LocalBindingTable {
         self.insert_home(name, BindingHome::EnvSlot(offset));
     }
 
-    /// Register a SysV stack-passed parameter binding at [RBP + offset].
+    /// Register a stack-passed parameter binding at [RBP + offset].
     /// v0.22.0 (#1326 phase 3): Constructs a BindingEntry with home=StackSlot(offset).
-    /// Called by `register_nested_lambda_params` for SysV params at idx ≥ 6.
+    /// Called by `register_nested_lambda_params` for parameters past the register ones.
     pub fn insert_stack(&mut self, name: String, offset: i32) {
         self.insert_home(name, BindingHome::StackSlot(offset));
     }
