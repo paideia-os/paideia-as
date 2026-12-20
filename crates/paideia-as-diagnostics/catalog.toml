@@ -260,7 +260,7 @@ category = "module"
 title = "Name bound twice in one structure"
 brief = "a module-level `let` name is already bound in the same structure"
 description = "A structure binds each `let` name once, public or private: symbols are keyed by name, so a second binding would replace the first. Rename or delete one of them. Nested modules are separate scopes, and a `let` inside a function body may shadow. `build` still rejects one name in two modules of a file (B1703), because object symbols carry no module path."
-since = "0.43.10"
+since = "0.43.11"
 deprecated = false
 
 [diagnostic.B1700]
@@ -1775,7 +1775,7 @@ arrays, records, enum values, `uninit` and `&function` have their own forms.
 Such a binding used to get no storage and no diagnostic. Compute the value in a
 function instead, or write out the constant.
 """
-since = "0.43.10"
+since = "0.43.11"
 deprecated = false
 
 [diagnostic.P0282]

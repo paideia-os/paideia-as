@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.43.11 — 2026-12-20 — reproducible objects, no duplicate names, no silent initialisers
+
+  * Objects that use `match` or `@interrupt` are byte-identical from run to run, and T0557, T0539, S0904 and B1703 report in a fixed order (#1643).
+  * M0316: a module-level name bound twice in one structure is an error naming both places; one function name in two nested modules is B1703 instead of a lost function (#1614).
+  * Static initialisers fold constant expressions and are emitted exactly or rejected: T0582 for a scalar, T0576 for an array where nothing encodes, T0536 and T0555 for fields and enum payloads; `(rip + sym)` is rejected in favour of `&sym` (#1647).
+  * A constant read by another is cut to its declared width; `let t : u64 = ()` is an error.
+
 ## v0.43.10 — 2026-12-20 — a pointer call's target is one of its argument moves
 
   * Indirect and closure calls loaded their target into r11 before the arguments, so an argument held in r11 arrived as the target (#1631). The load now joins the parallel move. `parallel_move::sequence` also orders loads, whose base another move may write. One sequence, `emit_pointer_call`, serves closures, registers, stack parameters, record fields and module objects, with stack arguments; a module object that points at an `@abi("ms")` function is called with the MS convention.
