@@ -1,0 +1,280 @@
+// #1631: a call through a pointer loads its target into r11 as one of the argument moves.
+// The checkers want argument i to be i, and argument 8 to be 0x800000008. They return 42, or the
+// number of the first wrong argument, or 99 for a misaligned rsp, and destroy the caller-saved
+// registers.
+module PointerCallR11 = structure {
+  struct Ops { pad: u64, op: u64 }
+
+  pub let chk2 : (u64, u64) -> u64 !{} @{} = fn (a: u64, b: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "argument checker",
+    block: {
+      lea rax, [rsp + 8];
+      and rax, 15;
+      jne chk2_parity;
+      mov rax, 1;
+      cmp rdi, 1;
+      jne chk2_out;
+      mov rax, 2;
+      cmp rsi, 2;
+      jne chk2_out;
+      mov rax, 42;
+      jmp chk2_out;
+      chk2_parity:
+      mov rax, 99;
+      chk2_out:
+      xor rcx, rcx;
+      xor rdx, rdx;
+      xor rsi, rsi;
+      xor rdi, rdi;
+      xor r8, r8;
+      xor r9, r9;
+      xor r10, r10;
+      xor r11, r11;
+      ret
+    }
+  }
+
+  pub let chk4 : (u64, u64, u64, u64) -> u64 !{} @{} = fn (a: u64, b: u64, c: u64, d: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "argument checker",
+    block: {
+      mov rax, 3;
+      cmp rdx, 3;
+      jne chk4_out;
+      mov rax, 4;
+      cmp rcx, 4;
+      jne chk4_out;
+      jmp chk2;
+      chk4_out:
+      ret
+    }
+  }
+
+  pub let chk6 : (u64, u64, u64, u64, u64, u64) -> u64 !{} @{} =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "argument checker",
+    block: {
+      mov rax, 5;
+      cmp r8, 5;
+      jne chk6_out;
+      mov rax, 6;
+      cmp r9, 6;
+      jne chk6_out;
+      jmp chk4;
+      chk6_out:
+      ret
+    }
+  }
+
+  // Reads arguments 7 and 8 itself: an unsafe body cannot declare stack parameters.
+  pub let chk8 : (u64, u64, u64, u64, u64, u64) -> u64 !{} @{} =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "argument checker",
+    block: {
+      mov rax, 7;
+      mov r10, [rsp + 8];
+      cmp r10, 7;
+      jne chk8_out;
+      mov rax, 8;
+      mov r10, [rsp + 16];
+      mov r11, 0x800000008;
+      cmp r10, r11;
+      jne chk8_out;
+      jmp chk6;
+      chk8_out:
+      ret
+    }
+  }
+
+  // MS: rcx, rdx, r8, r9, then the stack above the shadow space.
+  pub let ms6 : (u64, u64, u64, u64, u64, u64) -> u64 !{} @{} =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "argument checker",
+    block: {
+      mov rax, 5;
+      mov r10, [rsp + 40];
+      cmp r10, 5;
+      jne ms6_out;
+      mov rax, 6;
+      mov r10, [rsp + 48];
+      cmp r10, 6;
+      jne ms6_out;
+      push rdi;
+      push rsi;
+      sub rsp, 8;
+      mov rdi, rcx;
+      mov rsi, rdx;
+      mov rdx, r8;
+      mov rcx, r9;
+      call chk4;
+      add rsp, 8;
+      pop rsi;
+      pop rdi;
+      ms6_out:
+      ret
+    }
+  } @abi("ms")
+
+  let p2 : (u64, u64) -> u64 = &chk2
+  let p4 : (u64, u64, u64, u64) -> u64 = &chk4
+  let pms6 : (u64, u64, u64, u64, u64, u64) -> u64 = &ms6
+
+  // Shadowed by a parameter below: calling this one is the bug.
+  let op2 : (u64, u64) -> u64 = fn (a: u64, b: u64) -> 77u64
+
+  // Closure in rcx; binders p, q, r land in r8, r10, r11. The second call needs them all again.
+  pub let clo_r11 : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let f : |u64, u64| -> u64 = fn (x: u64, y: u64) -> chk2(x, y)
+    match a {
+      p @ 1u64 => { match b {
+        q @ 2u64 => { match a {
+          r @ 1u64 => {
+            f(r, q)
+            f(r, q)
+          }
+          _ => 0u64
+        } }
+        _ => 0u64
+      } }
+      _ => 0u64
+    }
+  }
+
+  // Target in rdi, argument 1 in r11: r11 and rdi trade places.
+  pub let ind_r11 : ((u64, u64, u64, u64) -> u64, u64, u64, u64, u64) -> u64 =
+    fn (f: (u64, u64, u64, u64) -> u64, a: u64, b: u64, c: u64, d: u64) -> {
+    match b {
+      q @ 2u64 => { match a {
+        p @ 1u64 => {
+          f(p, q, c, d)
+          f(p, q, c, d)
+        }
+        _ => 0u64
+      } }
+      _ => 0u64
+    }
+  }
+
+  // Eight arguments: r11 holds number 1 here and number 7 below; number 8 needs a staging register.
+  pub let ind8_reg : ((u64, u64, u64, u64, u64, u64, u64, u64) -> u64, u64, u64, u64, u64) -> u64 =
+    fn (f: (u64, u64, u64, u64, u64, u64, u64, u64) -> u64, a: u64, b: u64, c: u64, d: u64) -> {
+    match b {
+      q @ 2u64 => { match a {
+        p @ 1u64 => { f(p, q, c, d, 5u64, 6u64, 7u64, 0x800000008u64) }
+        _ => 0u64
+      } }
+      _ => 0u64
+    }
+  }
+  pub let ind8_stack : ((u64, u64, u64, u64, u64, u64, u64, u64) -> u64, u64, u64, u64, u64) -> u64 =
+    fn (f: (u64, u64, u64, u64, u64, u64, u64, u64) -> u64, a: u64, b: u64, c: u64, d: u64) -> {
+    match b {
+      q @ 2u64 => { match a {
+        p @ 7u64 => { f(1u64, q, c, d, 5u64, 6u64, p, 0x800000008u64) }
+        _ => 0u64
+      } }
+      _ => 0u64
+    }
+  }
+
+  // Eight arguments to a closure, with numbers 1 and 2 in r11 and r10.
+  pub let clo8_regs : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let f : |u64, u64, u64, u64, u64, u64, u64, u64| -> u64 =
+      fn (s: u64, t: u64, u: u64, v: u64, w: u64, x: u64, y: u64, z: u64) -> chk6(s, t, u, v, w, x)
+    match a {
+      p @ 1u64 => { match b {
+        q @ 2u64 => { match a {
+          r @ 1u64 => { f(r, q, 3u64, 4u64, 5u64, 6u64, 7u64, 0x800000008u64) }
+          _ => 0u64
+        } }
+        _ => 0u64
+      } }
+      _ => 0u64
+    }
+  }
+  pub let clo8_7 : () -> u64 = fn () -> {
+    let f : |u64, u64, u64, u64, u64, u64, u64, u64| -> u64 =
+      fn (s: u64, t: u64, u: u64, v: u64, w: u64, x: u64, y: u64, z: u64) -> y
+    f(1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 0x800000008u64)
+  }
+  pub let clo8_8 : () -> u64 = fn () -> {
+    let f : |u64, u64, u64, u64, u64, u64, u64, u64| -> u64 =
+      fn (s: u64, t: u64, u: u64, v: u64, w: u64, x: u64, y: u64, z: u64) -> z
+    f(1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 0x800000008u64)
+  }
+
+  // The target is parameter 7, in the caller's stack frame.
+  pub let stack_target : (u64, u64, u64, u64, u64, u64, (u64, u64, u64, u64) -> u64) -> u64 =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, g: u64, f: (u64, u64, u64, u64) -> u64) -> f(d, c, b, a)
+
+  // The target is loaded through rdi, which argument 1 overwrites.
+  pub let field_target : (Ops, u64, u64) -> u64 = fn (o: Ops, a: u64, b: u64) -> (o.op)(b, a)
+
+  pub let ms_target : (u64, u64, u64, u64, u64, u64) -> u64 =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, g: u64) -> pms6(a, b, c, d, e, g)
+
+  // A binder that shadows a parameter is the one passed.
+  pub let shadowed_arg : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let f : |u64, u64| -> u64 = fn (x: u64, y: u64) -> chk2(x, y)
+    match a {
+      b @ 1u64 => { f(b, 2u64) }
+      _ => 0u64
+    }
+  }
+  pub let shadowed_callee : ((u64, u64) -> u64, u64, u64) -> u64 = fn (op2: (u64, u64) -> u64, a: u64, b: u64) -> {
+    let r : u64 = op2(a, b)
+    r
+  }
+
+  pub let entry_clo_r11 : () -> u64 = fn () -> clo_r11(1, 2)
+  pub let entry_ind_r11 : () -> u64 = fn () -> ind_r11(p4, 1, 2, 3, 4)
+  pub let entry_clo8_regs : () -> u64 = fn () -> clo8_regs(1, 2)
+  pub let entry_stack_target : () -> u64 = fn () -> stack_target(4, 3, 2, 1, 0, 0, p4)
+  pub let entry_ms_target : () -> u64 = fn () -> ms_target(1, 2, 3, 4, 5, 6)
+  pub let entry_shadowed_arg : () -> u64 = fn () -> shadowed_arg(1, 9)
+  pub let entry_shadowed_callee : () -> u64 = fn () -> shadowed_callee(p2, 1, 2)
+
+
+  // Arguments no expression can spell: a checker's address, and a record on the stack.
+  pub let entry_ind8_reg : () -> u64 !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "passes chk8, whose stack parameters are undeclared",
+    block: {
+      lea rdi, [rip + chk8];
+      mov rsi, 1;
+      mov rdx, 2;
+      mov rcx, 3;
+      mov r8, 4;
+      sub rsp, 8;
+      call ind8_reg;
+      add rsp, 8;
+      ret
+    }
+  }
+  pub let entry_ind8_stack : () -> u64 !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "passes chk8, whose stack parameters are undeclared",
+    block: {
+      lea rdi, [rip + chk8];
+      mov rsi, 7;
+      mov rdx, 2;
+      mov rcx, 3;
+      mov r8, 4;
+      sub rsp, 8;
+      call ind8_stack;
+      add rsp, 8;
+      ret
+    }
+  }
+  pub let entry_field_target : () -> u64 !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "builds an Ops on the stack",
+    block: {
+      sub rsp, 24;
+      lea rax, [rip + chk2];
+      mov [rsp + 8], rax;
+      mov rdi, rsp;
+      mov rsi, 2;
+      mov rdx, 1;
+      call field_target;
+      add rsp, 24;
+      ret
+    }
+  }
+}

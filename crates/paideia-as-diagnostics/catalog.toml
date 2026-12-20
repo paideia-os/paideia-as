@@ -2353,16 +2353,15 @@ deprecated = false
 [diagnostic.U1673]
 severity = "error"
 category = "unsafe"
-title = "Pair-arg source register aliases a pos-N argument target"
-brief = "pair-form argument's registers overlap with other argument destinations"
+title = "Pair-form argument shares a register with another argument"
+brief = "a pair-form argument and a later argument are homed in the same register"
 description = """
-A pair-form Var argument at position 0 uses register(s) that are also target
-destinations for subsequent arguments. For example, if the pair's payload is
-in RDX, and argument 1 (mapped to RSI) or argument 2 (mapped to RDX) reads
-the same register, the clobber order will corrupt one value.
+A pair-form Var argument at position 0 and a later argument are homed in the
+same register. A `let` takes its registers from RCX, RDX, R8 and R9 without
+checking them against live parameters, so the pair's `let` has usually
+overwritten the parameter that the later argument names.
 
-Refactor by rearranging argument order or moving arguments to temporary
-let-bindings.
+Copy the later argument into its own `let` before the `let` that binds the pair.
 """
 since = "0.20.1"
 deprecated = false

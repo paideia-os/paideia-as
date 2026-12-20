@@ -349,10 +349,7 @@ impl EmitWalker {
         let bridge_saves = abi::bridge_save_set(caller_abi, callee_abi_option);
 
         // Select argument register pool based on ABI
-        let arg_regs: &[_] = match callee_abi {
-            CallingConvention::Ms => &abi::MS_ARG_REGS,
-            CallingConvention::Sysv => &abi::ARG_REGS,
-        };
+        let arg_regs = abi::int_arg_regs(callee_abi);
 
         // PAS-DEBT-B4-002 Slice B (paideia-as#1554): resolve the callee's
         // aggregate-return shape.
@@ -431,25 +428,6 @@ impl EmitWalker {
             .filter(|r| live.contains(r))
             .collect();
 
-        // v0.21-001 (#1277): count MS x64 stack-passed integer args (idx ≥ 4).
-        // These live above the 32-byte shadow area, at caller's [rsp + 32 + 8*(idx-4)]
-        // — which the callee sees at [rsp + 40 + 8*(idx-4)] after the CALL push
-        // (an 8-byte return-address offset accounts for the difference between the
-        // two frames). The bump must reserve room for them (`8 * stack_arg_count`)
-        // plus an alignment pad when the count is odd — a single extra 8-byte slot
-        // that keeps `ms_bump mod 16` invariant relative to the 4-arg baseline.
-        //
-        // Only MS callees are handled here. A SysV callee with > 6 args still
-        // fires T0521 in the arg-marshalling loop (out of scope for this bundle;
-        // the paideia-os UEFI use case is MS-only).
-        let ms_stack_arg_count: usize = if callee_abi == CallingConvention::Ms {
-            arg_ids.len().saturating_sub(abi::MS_ARG_REGS.len())
-        } else {
-            0
-        };
-        let ms_stack_arg_bytes: u32 = (ms_stack_arg_count as u32) * 8;
-        let ms_stack_arg_pad: u32 = if ms_stack_arg_count % 2 == 1 { 8 } else { 0 };
-
         // #1625: one pad aligns the CALL for every callee ABI. The shadow,
         // stack-arg and sret areas are 16-byte multiples, so only the bridge
         // and scratch pushes move the parity. A recipe that never CALLs gets
@@ -465,48 +443,12 @@ impl EmitWalker {
         });
         let emits_call = !matches!(&stdlib_recipe, Some(Ok(r)) if r.extern_target.is_none());
         let seq_pushes = 8 * (bridge_saves.len() + scratch_save_set.len()) as u32;
-        let align_pad: u32 = if !emits_call {
-            0
-        } else {
-            match self.call_align_pad(seq_pushes, arena) {
-                Some(pad) => pad,
-                // Author-owned rsp that `rsp_flow` cannot follow: cross-ABI calls
-                // keep the entry-parity assumption; plain calls are left alone.
-                None if callee_abi == CallingConvention::Ms || !bridge_saves.is_empty() => {
-                    abi::call_align_pad(8 + seq_pushes)
-                }
-                None => 0,
-            }
-        };
-
-        let ms_bump: u32 = if callee_abi == CallingConvention::Ms {
-            abi::MS_SHADOW_SPACE_BYTES + ms_stack_arg_bytes + ms_stack_arg_pad + align_pad
-        } else {
-            0
-        };
-
-        // v0.22.0 (#1326 phase 2): count SysV stack-passed integer args
-        // (idx ≥ 6, i.e. beyond the 6-register ARG_REGS pool). These live
-        // at the caller's [rsp + 8*(idx-6)] (no shadow-space offset — SysV
-        // differs from MS here), reserved by the prelude bump below.
-        // `sysv_stack_arg_bytes` is always a multiple of 8; the odd-count
-        // pad keeps `sysv_stack_arg_bytes + sysv_stack_arg_pad` a multiple
-        // of 16, so this addend preserves RSP mod-16 alignment on its own
-        // (design doc §4.2). Applies whenever the callee resolves to SysV
-        // (the default when unannotated), matching the register-selection
-        // logic above.
-        let sysv_stack_arg_count: usize = if callee_abi == CallingConvention::Sysv {
-            arg_ids.len().saturating_sub(abi::ARG_REGS.len())
-        } else {
-            0
-        };
-        let sysv_stack_arg_bytes: u32 = (sysv_stack_arg_count as u32) * 8;
-        let sysv_stack_arg_pad: u32 = if sysv_stack_arg_count % 2 == 1 { 8 } else { 0 };
-
-        let sysv_bump: u32 = if callee_abi == CallingConvention::Sysv {
-            sysv_stack_arg_bytes + sysv_stack_arg_pad + align_pad
-        } else {
-            0
+        let cross_abi = callee_abi == CallingConvention::Ms || !bridge_saves.is_empty();
+        let align_pad = if emits_call { self.call_align_pad(seq_pushes, cross_abi, arena) } else { 0 };
+        let call_area = abi::outgoing_arg_area(callee_abi, arg_ids.len()) + align_pad;
+        let (ms_bump, sysv_bump) = match callee_abi {
+            CallingConvention::Ms => (call_area, 0),
+            CallingConvention::Sysv => (0, call_area),
         };
 
         // Emit caller-side bridge prelude (push R15, R14) if crossing paideia→MS/SysV
@@ -839,9 +781,7 @@ impl EmitWalker {
                     // the MS prelude — both fire before this loop is entered on
                     // every MS-callee call path. Nothing to hand `first_id` here;
                     // always allocate a fresh id.
-                    let stack_off: i32 = transient_sret as i32
-                        + 32
-                        + 8 * (arg_idx as i32 - abi::MS_ARG_REGS.len() as i32);
+                    let stack_off = transient_sret as i32 + abi::stack_arg_disp(callee_abi, arg_idx);
                     let slot = ArgDst::Stack(stack_off);
                     let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                     match arg_node_kind {
@@ -949,8 +889,7 @@ impl EmitWalker {
                 // consumed by bridge_saves and/or the SysV prelude — both
                 // fire before this loop is entered on every SysV-callee
                 // call path. Always allocate a fresh id.
-                let stack_off: i32 = transient_sret as i32
-                    + 8 * (arg_idx as i32 - abi::ARG_REGS.len() as i32);
+                let stack_off = transient_sret as i32 + abi::stack_arg_disp(callee_abi, arg_idx);
                 let slot = ArgDst::Stack(stack_off);
                 let arg_node_kind = arena.get(arg_id).map(|n| n.kind);
                 match arg_node_kind {
@@ -1191,7 +1130,8 @@ impl EmitWalker {
             }
         }
 
-        // U1673: Check for source-reg alias in additional args
+        // U1673: two names in one register means the pair's `let` overwrote the other value. The
+        // parallel move would copy the stale register without complaint, so it cannot replace this.
         if pair_emission_ok && !matches!(pos_zero_pair, PosZeroPair::None)
             && let PosZeroPair::VarPair { disc, payload } = pos_zero_pair {
                 for (arg_idx, &arg_id) in arg_ids.iter().enumerate().skip(1) {
@@ -1200,8 +1140,8 @@ impl EmitWalker {
                             && (reg == disc || reg == payload) {
                                 self.push_typed_diag(
                                     u1673_code(),
-                                    format!("pair-arg source register {} aliases a pos-{} arg-reg target",
-                                            if reg == disc { "disc" } else { "payload" }, arg_idx),
+                                    format!("argument {} is bound to the register that holds the pair's {}",
+                                            arg_idx, if reg == disc { "discriminant" } else { "payload" }),
                                 );
                                 pair_emission_ok = false;
                                 break;
@@ -1535,6 +1475,9 @@ impl EmitWalker {
         arg_ids: &[IrNodeId],
         arena: &IrArena,
     ) {
+        if self.emit_local_callee_call(lambda_node_id, &target_name, arg_ids, arena) {
+            return;
+        }
         let caller_abi = self.state.lambda_abi_option(lambda_node_id.get());
         self.emit_call_args_and_call(
             lambda_node_id, target_name, arg_ids, arena, caller_abi, None,
@@ -1551,6 +1494,9 @@ impl EmitWalker {
         arg_ids: &[IrNodeId],
         arena: &IrArena,
     ) {
+        if self.emit_local_callee_call(lambda_node_id, &target_name, arg_ids, arena) {
+            return;
+        }
         // #1260: Validate the callee is defined before emitting the call.
         //
         // Prior to this check, `let x = does_not_exist(1, 2)` compiled
@@ -1566,11 +1512,8 @@ impl EmitWalker {
         //      emit_walker Let pre-pass for every top-level let/lambda).
         //   2. A stdlib trait recipe (Trait::method routed through
         //      stdlib_lowering::lower_stdlib_method).
-        //   3. Local closure / function-pointer bindings — those are
-        //      dispatched by emit_closure_call BEFORE reaching this
-        //      entry (see emit_block_body.rs ~line 821), so any name
-        //      hitting this function that fails (1) and (2) is a real
-        //      undefined identifier.
+        //   3. Local closure / function-pointer bindings — dispatched
+        //      above, so a name that fails (1) and (2) is undefined.
         //
         // Operators are filtered out at the emit_block_body call site
         // (is_operator_callee), and enum constructors (Foo::Variant) go

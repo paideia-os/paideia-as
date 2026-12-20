@@ -6,6 +6,9 @@
 //! needed (Rideau, Serpette and Leroy, "Tilting at windmills with Coq: formal verification of a
 //! compilation algorithm for parallel moves", JAR 41(3-4), 2008, verify the temporary-register
 //! form). The earliest ready move always goes first, so an order that is already safe is kept.
+//!
+//! A load through a register is a move too: it reads its base like a source (#1631). A swap only
+//! relocates the base of a load, so the load itself stays pending and runs through the new base.
 
 use crate::instruction::RegId;
 
@@ -16,6 +19,8 @@ pub struct Move {
     pub dst: Option<RegId>,
     /// Register read; `None` for an immediate or a memory operand addressed through no destination.
     pub src: Option<RegId>,
+    /// The value is the memory `src` points at, not `src` itself.
+    pub load: bool,
     /// Staging register also written. Only a memory store with no register source may have one,
     /// and it must not be a destination of the set.
     pub scratch: Option<RegId>,
@@ -28,7 +33,7 @@ pub enum Step {
     Move {
         /// Position of the move in the input slice.
         index: usize,
-        /// Register that holds the move's source value now.
+        /// Register that holds the move's source value, or a load's base, now.
         src: Option<RegId>,
     },
     /// `xchg a, b`.
@@ -41,7 +46,7 @@ pub struct DuplicateDst(pub RegId);
 
 /// Order `moves` so executing the steps in turn equals executing the moves simultaneously.
 ///
-/// Moves whose source already is their destination are dropped. Registers other than the
+/// Register moves whose source already is their destination are dropped. Registers other than the
 /// destinations and scratch registers are left unchanged.
 pub fn sequence(moves: &[Move]) -> Result<Vec<Step>, DuplicateDst> {
     for (i, m) in moves.iter().enumerate() {
@@ -54,9 +59,10 @@ pub fn sequence(moves: &[Move]) -> Result<Vec<Step>, DuplicateDst> {
             m.scratch.is_none_or(|s| m.dst.is_none() && m.src.is_none() && moves.iter().all(|n| n.dst != Some(s))),
             "scratch staging is only for register-free stores, through a non-destination register"
         );
+        debug_assert!(!m.load || (m.dst.is_some() && m.src.is_some()), "a load has a base and a destination register");
     }
 
-    let is_noop = |i: usize, src: Option<RegId>| moves[i].dst.is_some() && moves[i].dst == src;
+    let is_noop = |i: usize, src: Option<RegId>| !moves[i].load && moves[i].dst.is_some() && moves[i].dst == src;
     let mut pending: Vec<(usize, Option<RegId>)> =
         moves.iter().enumerate().map(|(i, m)| (i, m.src)).filter(|&(i, s)| !is_noop(i, s)).collect();
     let mut steps = Vec::with_capacity(pending.len());
@@ -74,16 +80,17 @@ pub fn sequence(moves: &[Move]) -> Result<Vec<Step>, DuplicateDst> {
             continue;
         }
 
-        // Nothing is ready, so every pending move is a register move on a cycle: its source is
-        // another pending move's destination. Swapping completes one move of the cycle.
+        // Nothing is ready, so the pending moves form disjoint cycles: each reads a register
+        // exactly one other writes. Swapping completes a register move; a load then reads its
+        // base from its own destination, which nothing else reads, so it is ready next.
         let k = (0..pending.len())
             .find(|&k| {
                 let (i, src) = pending[k];
                 moves[i].dst.is_some() && src.is_some_and(|s| pending.iter().any(|&(j, _)| moves[j].dst == Some(s)))
             })
             .expect("a blocked parallel move holds a register cycle");
-        let (i, src) = pending.remove(k);
-        let (Some(d), Some(s)) = (moves[i].dst, src) else { unreachable!("cycle moves are register moves") };
+        let (i, src) = pending[k];
+        let (Some(d), Some(s)) = (moves[i].dst, src) else { unreachable!("cycle moves name two registers") };
         steps.push(Step::Swap(d, s));
         for (_, r) in pending.iter_mut() {
             if *r == Some(d) {
@@ -100,21 +107,25 @@ pub fn sequence(moves: &[Move]) -> Result<Vec<Step>, DuplicateDst> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::abi::{R8, R9, R10, RAX, RBX, RCX, RDI, RDX, RSI};
+    use crate::abi::{R8, R9, R10, R11, RAX, RBX, RCX, RDI, RDX, RSI};
     use proptest::prelude::*;
 
     fn mv(dst: RegId, src: RegId) -> Move {
-        Move { dst: Some(dst), src: Some(src), scratch: None }
+        Move { dst: Some(dst), src: Some(src), load: false, scratch: None }
+    }
+    fn load(dst: RegId, base: RegId) -> Move {
+        Move { load: true, ..mv(dst, base) }
     }
     fn imm(dst: RegId) -> Move {
-        Move { dst: Some(dst), src: None, scratch: None }
+        Move { dst: Some(dst), src: None, load: false, scratch: None }
     }
     fn store(src: Option<RegId>, scratch: Option<RegId>) -> Move {
-        Move { dst: None, src, scratch }
+        Move { dst: None, src, load: false, scratch }
     }
 
     /// Runs `steps` over registers holding their own ids; a register-free source of move `i`
-    /// yields `1000 + i`. Returns the final registers and the stored value per move index.
+    /// yields `1000 + i`, and memory at address `a` holds `5000 + a`. Returns the final registers
+    /// and the stored value per move index.
     fn run(moves: &[Move], steps: &[Step]) -> ([u64; 16], Vec<Option<u64>>) {
         let mut regs: [u64; 16] = core::array::from_fn(|r| r as u64);
         let mut stored = vec![None; moves.len()];
@@ -125,7 +136,7 @@ mod tests {
                     if let Some(s) = m.scratch {
                         regs[s.0 as usize] = 0xdead;
                     }
-                    let v = src.map_or(1000 + index as u64, |s| regs[s.0 as usize]);
+                    let v = src.map_or(1000 + index as u64, |s| regs[s.0 as usize] + if m.load { 5000 } else { 0 });
                     match m.dst {
                         Some(d) => regs[d.0 as usize] = v,
                         None => stored[index] = Some(v),
@@ -142,7 +153,7 @@ mod tests {
         let steps = sequence(moves).expect("distinct destinations");
         let (regs, stored) = run(moves, &steps);
         for (i, m) in moves.iter().enumerate() {
-            let want = m.src.map_or(1000 + i as u64, |s| s.0 as u64);
+            let want = m.src.map_or(1000 + i as u64, |s| s.0 as u64 + if m.load { 5000 } else { 0 });
             match m.dst {
                 Some(d) => assert_eq!(regs[d.0 as usize], want, "move {i} into {d:?}: {steps:?}"),
                 None => assert_eq!(stored[i], Some(want), "store {i}: {steps:?}"),
@@ -227,11 +238,36 @@ mod tests {
     }
 
     #[test]
+    fn call_target_load_waits_for_r11_readers() {
+        // #1631: the target moves into r11 after the argument held there leaves it.
+        let steps = check(&[mv(R11, RCX), mv(RDI, R11)]);
+        assert_eq!(steps, [Step::Move { index: 1, src: Some(R11) }, Step::Move { index: 0, src: Some(RCX) }]);
+        // Target in the register its r11-held argument needs: one swap completes both.
+        assert_eq!(check(&[mv(R11, RDI), mv(RDI, R11)]), [Step::Swap(R11, RDI)]);
+    }
+
+    #[test]
+    fn load_on_a_cycle_runs_through_its_relocated_base() {
+        let want = [Step::Swap(R11, RDI), Step::Move { index: 0, src: Some(R11) }];
+        assert_eq!(check(&[load(R11, RDI), mv(RDI, R11)]), want);
+        // r11 <- [rdi], rdi <- rsi, rsi <- r11
+        let steps = check(&[load(R11, RDI), mv(RDI, RSI), mv(RSI, R11)]);
+        assert_eq!((steps.len(), swaps(&steps)), (3, 2));
+        // Two loads on one cycle.
+        check(&[load(R11, RDI), load(RDI, R11)]);
+    }
+
+    #[test]
+    fn load_through_its_own_destination_is_emitted() {
+        assert_eq!(check(&[load(R11, R11)]), [Step::Move { index: 0, src: Some(R11) }]);
+    }
+
+    #[test]
     fn duplicate_destination_is_rejected() {
         assert_eq!(sequence(&[mv(RDX, RDI), imm(RDX)]), Err(DuplicateDst(RDX)));
     }
 
-    const POOL: [RegId; 8] = [RAX, RCX, RDX, RBX, RSI, RDI, R8, R9];
+    const POOL: [RegId; 9] = [RAX, RCX, RDX, RBX, RSI, RDI, R8, R9, R11];
 
     proptest! {
         /// A permutation of up to six registers, presented in any order.
@@ -248,18 +284,19 @@ mod tests {
             prop_assert!(steps.len() <= perm.len() - fixed);
         }
 
-        /// Arbitrary sources (fan-out), immediates, stores and staged stores.
+        /// Arbitrary sources (fan-out), immediates, loads, stores and staged stores.
         #[test]
         fn mixed_sets_match_parallel_assignment(
             dsts in Just(POOL.to_vec()).prop_shuffle(),
-            picks in proptest::collection::vec((0usize..10, 0usize..4), 0..=8),
+            picks in proptest::collection::vec((0usize..11, 0usize..6), 0..=9),
         ) {
             let mut moves = Vec::new();
             for (k, &(src, kind)) in picks.iter().enumerate() {
                 let src = (src < POOL.len()).then(|| POOL[src]);
                 moves.push(match kind {
-                    0 | 1 if k < dsts.len() => Move { dst: Some(dsts[k]), src, scratch: None },
-                    2 => store(src, None),
+                    0..=2 => Move { dst: Some(dsts[k]), src, load: false, scratch: None },
+                    3 => Move { dst: Some(dsts[k]), src, load: src.is_some(), scratch: None },
+                    4 => store(src, None),
                     _ => store(None, Some(R10)),
                 });
             }

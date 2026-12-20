@@ -541,6 +541,12 @@ impl EmitPassState {
         self.lambda_no_frame.insert(lambda_id);
     }
 
+    /// Start lowering `lambda_id`: instructions and new bindings belong to it.
+    pub(crate) fn enter_function(&mut self, lambda_id: u32) {
+        self.current_function = lambda_id;
+        self.local_bindings.begin_function(lambda_id);
+    }
+
     /// True if this lambda opted out of the default frame-pointer
     /// prologue/epilogue via `@no_frame`.
     #[must_use]

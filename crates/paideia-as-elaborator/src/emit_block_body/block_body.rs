@@ -719,18 +719,7 @@ impl EmitWalker {
                                             let lambda_id = IrNodeId::new(self.state.current_function)
                                                 .expect("current_function set by walker");
 
-                                            // #995: Check for closure-typed binding BEFORE scalar function pointer.
-                                            use crate::local_binding_table::BindingHome;
-                                            if let Some(BindingHome::Closure(closure_reg)) = self.state.local_bindings.get_home(target_name) {
-                                                // Closure call - handle both tail and statement positions
-                                                if cfg!(debug_assertions) {
-                                                    eprintln!("[emit_block_body] App (closure {} call) at index {}",
-                                                        if i == block_children.len() - 1 { "tail" } else { "statement" }, i);
-                                                }
-                                                self.emit_closure_call(lambda_id, closure_reg, &app_children[1..], arena);
-                                                // Tail-position closure returns the value in RAX
-                                                // Statement-position closure discards the result
-                                            } else if i == block_children.len() - 1 {
+                                            if i == block_children.len() - 1 {
                                                 if cfg!(debug_assertions) {
                                                     eprintln!("[emit_block_body] App (tail call) at index {}", i);
                                                 }

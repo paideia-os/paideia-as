@@ -1,0 +1,15 @@
+// U1673: `s` takes rcx and rdx, so `d`, the parameter in rcx, is gone before the call.
+module PairArgSharedHome = structure {
+  enum Result { Ok(u64), Err(u64) }
+  pub let make_ok : (u64) -> Result !{} @{} = fn (x : u64) -> Result::Ok(x)
+  pub let use2 : (Result, u64) -> u64 !{} @{} = fn (r : Result, k : u64) -> {
+    match r {
+      Ok(v) => k
+      Err(_) => 0u64
+    }
+  }
+  pub let lost : (u64, u64, u64, u64) -> u64 !{} @{} = fn (a : u64, b : u64, c : u64, d : u64) -> {
+    let s : Result = make_ok(a)
+    use2(s, d)
+  }
+}

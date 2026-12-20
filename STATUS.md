@@ -28,7 +28,7 @@ binary or every paideia-os build refuses to start (freshness check).
 
 | Item | Issues |
 |---|---|
-| Miscompiles and silent acceptance | #1617 frame padding vs `push rbp`, #1631 indirect call clobbers r11, #1630 `@abi("ms")` params 5+, #1619 `lea [rip+local]`, #1614 duplicate `pub let`, #1612 weak data vs function |
+| Miscompiles and silent acceptance | #1617 frame padding vs `push rbp`, #1630 `@abi("ms")` params 5+, #1619 `lea [rip+local]`, #1614 duplicate `pub let`, #1612 weak data vs function |
 | ABI verifier phase 2 | #1611 |
 | Typed module interfaces (T3.1) | #1634 (slices #1635–#1637) |
 | Declared confinement (T3.2) | #1638 |

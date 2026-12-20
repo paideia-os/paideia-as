@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.43.10 — 2026-12-20 — a pointer call's target is one of its argument moves
+
+  * Indirect and closure calls loaded their target into r11 before the arguments, so an argument held in r11 arrived as the target (#1631). The load now joins the parallel move. `parallel_move::sequence` also orders loads, whose base another move may write. One sequence, `emit_pointer_call`, serves closures, registers, stack parameters, record fields and module objects, with stack arguments; a module object that points at an `@abi("ms")` function is called with the MS convention.
+  * Calls to a local closure or function pointer (captured ones excepted) work in every position of a block or match arm, take `let` and pattern bindings as arguments, and keep live registers. Before, they were T0528 or T0553, passed a shadowed parameter, or called a module function with the same name. An argument the path cannot lower is T0521; it was dropped.
+  * A stack argument wider than 32 bits is staged through r10, because the encoder's staging overwrites r11.
+  * U1673 stays: it reports a pair's `let` that took the register of a parameter used later, which the parallel move cannot repair. Its text now says so. paideia-os `src/` and satellite objects are byte-identical.
+
+Closes #1631.
+
 ## v0.43.9 — 2026-12-20 — a function's symbol covers a leading statement
 
   * An `unsafe` body that starts with a call or store statement kept that statement's code outside its symbol: `{ ms1(a); ret }` was a bare `ret` (#1641). Each unsafe-bodied function's entry is now the first instruction of its finished stream, so the kind of the first statement does not matter. A body of store statements alone no longer gets B1704 and a zero-size symbol. The PE writer uses the same entries.

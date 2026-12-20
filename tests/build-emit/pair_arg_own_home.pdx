@@ -1,0 +1,17 @@
+// The U1673 remedy: `k` copies `d` out of rcx before `s` takes a register pair.
+module PairArgOwnHome = structure {
+  enum Result { Ok(u64), Err(u64) }
+  pub let make_ok : (u64) -> Result !{} @{} = fn (x : u64) -> Result::Ok(x)
+  pub let use2 : (Result, u64) -> u64 !{} @{} = fn (r : Result, k : u64) -> {
+    match r {
+      Ok(v) => k
+      Err(_) => 0u64
+    }
+  }
+  pub let kept : (u64, u64, u64, u64) -> u64 !{} @{} = fn (a : u64, b : u64, c : u64, d : u64) -> {
+    let k : u64 = d
+    let s : Result = make_ok(a)
+    use2(s, k)
+  }
+  pub let entry : () -> u64 !{} @{} = fn () -> kept(1, 2, 3, 4)
+}

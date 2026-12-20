@@ -1,0 +1,27 @@
+// #1631: calls inside blocks look for a local callee first, so a name must really be local.
+// Every call to `sel` here is the module's function, which returns its second argument.
+module PointerCallScope = structure {
+  let sel : (u64, u64) -> u64 = fn (a: u64, b: u64) -> b
+  let binds_sel : (u64, u64) -> u64 = fn (sel: u64, b: u64) -> b
+
+  // After a function that has a parameter `sel`.
+  let other_function : (u64, u64) -> u64 = fn (a: u64, b: u64) -> match a {
+    1u64 => { sel(a, b) }
+    _ => 0u64
+  }
+  // After an arm that binds `sel`.
+  let closed_arm : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    match a {
+      sel @ 9u64 => sel
+      _ => { sel(a, b) }
+    }
+  }
+  // Inside the `let` that binds `sel`.
+  let self_named : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let sel : u64 = sel(a, b)
+    sel
+  }
+  pub let entry_other_function : () -> u64 = fn () -> other_function(1, 5)
+  pub let entry_closed_arm : () -> u64 = fn () -> closed_arm(1, 6)
+  pub let entry_self_named : () -> u64 = fn () -> self_named(1, 7)
+}

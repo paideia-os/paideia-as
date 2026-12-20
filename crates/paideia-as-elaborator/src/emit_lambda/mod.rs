@@ -1,12 +1,12 @@
-//! Special-shape lambda emitters and the indirect-call sequence.
+//! Special-shape lambda emitters, closures and calls through a pointer.
 //!
 //! Extracted from `emit_walker.rs` during the v0.17 refactor. Hosts the
 //! per-shape lambda lowerings (`identity`, `bitnot`, `cast`, `double`) plus
-//! the indirect-call marshalling used by `PA-r17-004`.
+//! closure construction and the calls through a pointer.
 //!
 //! All functions are `impl EmitWalker` methods and share the walker's
 //! internal state (`emit_inst`, `record_lambda_entry`, `current_mode`,
-//! `state.local_bindings`, `emit_sysv_reg_args`) via `pub(crate)`
+//! `state.local_bindings`, `emit_arg_moves`) via `pub(crate)`
 //! visibility set on `EmitWalker`.
 //!
 //! # File layout
@@ -14,17 +14,15 @@
 //! Split out of `emit_lambda.rs` (paideia-as #1404). The sub-files:
 //! - `special_shape` — one-shot special-shape lambdas (`identity`, `bitnot`,
 //!   `cast`, `cast_with_shape`, `double`).
-//! - `indirect_call` — the three indirect-call sequences: via a register,
-//!   via a RIP-relative symbol, and via `[base + disp]`.
-//! - `closure_call` — closure invocation (`emit_closure_call`), the fat-pair
-//!   `mov r14, [r11+0]; call [r11+8]` sequence with scratch save/restore.
+//! - `pointer_call` — `emit_pointer_call`, the one sequence behind closure
+//!   calls and function-pointer calls (register, stack slot, record field,
+//!   RIP-relative object).
 //! - `closure_cons` — `emit_closure_cons`, the fat-pointer materializer
 //!   for `ClosureCons` IR nodes (env writes + code_ptr LEA).
 
 // --- Internal submodules ---
-mod closure_call;
 mod closure_cons;
-mod indirect_call;
+pub(crate) mod pointer_call;
 mod special_shape;
 
 // No `pub use` re-exports needed: every function in this module is an

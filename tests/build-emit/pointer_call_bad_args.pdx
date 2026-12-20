@@ -1,0 +1,8 @@
+// Arguments the pointer-call path cannot lower: each is T0521, not a silently missing argument.
+module PointerCallBadArgs = structure {
+  pub let sum : ((u64) -> u64, u64) -> u64 = fn (f: (u64) -> u64, x: u64) -> f(x + 1u64)
+  pub let nested : ((u64) -> u64, u64) -> u64 = fn (f: (u64) -> u64, x: u64) -> {
+    let g : |u64| -> u64 = fn (y: u64) -> y
+    g(f(x))
+  }
+}

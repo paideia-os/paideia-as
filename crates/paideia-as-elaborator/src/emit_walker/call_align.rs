@@ -89,29 +89,25 @@ impl EmitWalker {
         depths
     }
 
-    /// Pad for a CALL whose own sequence pushes or reserves `seq_bytes`;
-    /// `None` when the depth is unknown.
-    pub(crate) fn call_align_pad(&self, seq_bytes: u32, arena: &IrArena) -> Option<u32> {
-        self.rsp_depth_below_return(arena)
-            .map(|depth| abi::call_align_pad(RETURN_ADDRESS_BYTES + depth + seq_bytes))
+    /// Pad for a CALL whose own sequence pushes `seq_bytes`. Where author-owned
+    /// rsp cannot be followed, a `cross_abi` call assumes nothing was pushed
+    /// since entry and a plain call is left alone.
+    pub(crate) fn call_align_pad(&self, seq_bytes: u32, cross_abi: bool, arena: &IrArena) -> u32 {
+        match self.rsp_depth_below_return(arena) {
+            Some(depth) => abi::call_align_pad(RETURN_ADDRESS_BYTES + depth + seq_bytes),
+            None if cross_abi => abi::call_align_pad(RETURN_ADDRESS_BYTES + seq_bytes),
+            None => 0,
+        }
     }
 
-    /// `sub rsp, pad` immediately before a CALL that passes no stack args.
-    /// `id` is taken only when the sub is emitted, so a caller's reserved
-    /// entry id stays on the function's first instruction. Returns the pad for
-    /// [`Self::emit_rsp_release`]; an unknown depth pads nothing.
-    pub(crate) fn emit_call_align_sub(
-        &mut self,
-        seq_bytes: u32,
-        arena: &IrArena,
-        id: &mut Option<IrNodeId>,
-    ) -> u32 {
-        let pad = self.call_align_pad(seq_bytes, arena).unwrap_or(0);
-        if pad > 0 {
-            let id = id.take().unwrap_or_else(|| self.alloc_synthetic_id());
-            self.emit_rsp_adjust(id, Mnemonic::Sub, pad);
+    /// `sub rsp, bytes` before a call's arguments are set up; a no-op for zero.
+    /// `first` is taken only when the sub is emitted, so a caller's reserved
+    /// entry id stays on the function's first instruction.
+    pub(crate) fn emit_rsp_reserve(&mut self, bytes: u32, first: &mut Option<IrNodeId>) {
+        if bytes > 0 {
+            let id = first.take().unwrap_or_else(|| self.alloc_synthetic_id());
+            self.emit_rsp_adjust(id, Mnemonic::Sub, bytes);
         }
-        pad
     }
 
     /// `add rsp, bytes` after the CALL; a no-op for zero.

@@ -1,4 +1,6 @@
 use super::super::*;
+use crate::emit_arg_moves::ArgSrc;
+use crate::emit_lambda::pointer_call::PtrTarget;
 use paideia_as_diagnostics::{FileId, Span};
 
 
@@ -1387,13 +1389,13 @@ fn match_returning_large_enum_writes_rdi_slot_ir_level() {
 
 /// PA-r17-004b (#1039): Emit indirect call via record field (local-bound callee).
 ///
-/// Tests that emit_indirect_call_via_mem_base_disp correctly:
+/// Tests that emit_record_field_call correctly:
 /// 1. Loads the function pointer from [base_reg + field_offset] into R11
 /// 2. Marshals arguments into SysV registers
 /// 3. Calls through R11
 /// 4. Returns
 #[test]
-fn emit_indirect_call_via_mem_base_disp_with_args() {
+fn emit_record_field_call_with_args() {
     let mut arena = IrArena::new();
 
     // Create a lambda node
@@ -1419,11 +1421,11 @@ fn emit_indirect_call_via_mem_base_disp_with_args() {
     let mut walker = EmitWalker::new();
     walker.state_mut().local_bindings.insert("v".to_string(), abi::RDI);
 
-    // Call emit_indirect_call_via_mem_base_disp
-    walker.emit_indirect_call_via_mem_base_disp(
+    // Call emit_record_field_call
+    walker.emit_pointer_tail_call(
         lambda_id,
-        abi::RDI,
-        0,  // field offset = 0
+        PtrTarget::Code(ArgSrc::Deref { base: abi::RDI, disp: 0 }),
+        None,
         &[arg0_id, arg1_id, arg2_id],
         &arena,
     );
@@ -1496,10 +1498,10 @@ fn emit_indirect_call_via_mem_base_disp_with_args() {
 
 /// PA-r17-004b (#1039): Verify field offset is correctly encoded in memory access.
 ///
-/// Tests that emit_indirect_call_via_mem_base_disp correctly encodes a
+/// Tests that emit_record_field_call correctly encodes a
 /// non-zero field offset in the MemSib displacement.
 #[test]
-fn emit_indirect_call_via_mem_base_disp_with_nonzero_offset() {
+fn emit_record_field_call_with_nonzero_offset() {
     let mut arena = IrArena::new();
 
     let lambda_id = IrNodeId::new(1).expect("lambda id");
@@ -1514,10 +1516,10 @@ fn emit_indirect_call_via_mem_base_disp_with_nonzero_offset() {
     walker.state_mut().local_bindings.insert("v".to_string(), abi::RDI);
 
     // Call with field offset = 16
-    walker.emit_indirect_call_via_mem_base_disp(
+    walker.emit_pointer_tail_call(
         lambda_id,
-        abi::RDI,
-        16,  // field offset = 16
+        PtrTarget::Code(ArgSrc::Deref { base: abi::RDI, disp: 16 }),
+        None,
         &[arg0_id],
         &arena,
     );
@@ -1544,6 +1546,35 @@ fn emit_indirect_call_via_mem_base_disp_with_nonzero_offset() {
         }
         _ => panic!("Expected MemSib operand"),
     }
+}
+
+/// #1631: the field load reads its base after `xchg` moved it out of the argument's register.
+#[test]
+fn record_field_call_swaps_base_with_an_argument_held_in_r11() {
+    let mut arena = IrArena::new();
+    let lambda_id = arena.alloc(IrKind::Lambda, span());
+    let arg = arena.alloc(IrKind::Var, span());
+    arena.binding_names_mut().insert(arg, "p".to_string());
+
+    let mut walker = EmitWalker::new();
+    walker.state_mut().local_bindings.insert("p".to_string(), abi::R11);
+    walker.emit_pointer_tail_call(
+        lambda_id,
+        PtrTarget::Code(ArgSrc::Deref { base: abi::RDI, disp: 8 }),
+        None,
+        &[arg],
+        &arena,
+    );
+
+    let mut insts: Vec<_> = walker.state().instructions.entries().values().cloned().collect();
+    insts.sort_by_key(|i| i.emission_order);
+    let base = Operand::MemSib { base: abi::R11, index: None, scale: paideia_as_ir::Scale::X1, disp: 8 };
+    let got: Vec<_> = insts.iter().take(3).map(|i| (i.mnemonic, i.operands.to_vec())).collect();
+    assert_eq!(got, [
+        (Mnemonic::Xchg, vec![Operand::Reg(abi::R11), Operand::Reg(abi::RDI)]),
+        (Mnemonic::Mov, vec![Operand::Reg(abi::R11), base]),
+        (Mnemonic::Call, vec![Operand::Reg(abi::R11)]),
+    ]);
 }
 
 // Refactor 2026-07-07 Step 3: contract test for the typed diagnostic pipe.

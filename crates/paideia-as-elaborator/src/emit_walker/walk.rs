@@ -534,7 +534,7 @@ impl EmitWalker {
                         IrKind::Lambda => {
                             // Phase 6 m3-003: Reset scratch_assignment at function entry.
                             self.state.clear_scratch();
-                            self.state.current_function = node_id.get();
+                            self.state.enter_function(node_id.get());
 
                             // Lambda lowering: emit Mov/Lea/Ret for simple cases.
                             // PA8-m3-001: thread the typer so in-block let-literal

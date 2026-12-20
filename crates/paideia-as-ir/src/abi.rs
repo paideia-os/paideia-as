@@ -108,6 +108,9 @@ pub const R15: RegId = RegId(15);
 /// argument spills to the stack (not yet implemented in this emitter).
 pub const ARG_REGS: [RegId; 6] = [RDI, RSI, RDX, RCX, R8, R9];
 
+/// Caller-saved registers that can home a parameter, a `let` or a pattern binder.
+pub const CALLER_SAVED_HOMES: [RegId; 8] = [RCX, RDX, RSI, RDI, R8, R9, R10, R11];
+
 /// SysV general-purpose registers a callee must restore before `ret`.
 pub const SYSV_CALLEE_SAVED: [RegId; 6] = [RBX, RBP, R12, R13, R14, R15];
 
@@ -157,6 +160,34 @@ pub const MS_ARG_REGS: [RegId; 4] = [RCX, RDX, R8, R9];
 /// callee to spill register arguments. This space is part of the caller's
 /// frame and must be accounted for in stack offset calculations.
 pub const MS_SHADOW_SPACE_BYTES: u32 = 32;
+
+/// Integer argument registers of a convention; later arguments go on the stack.
+#[must_use]
+pub const fn int_arg_regs(cc: CallingConvention) -> &'static [RegId] {
+    match cc {
+        CallingConvention::Sysv => &ARG_REGS,
+        CallingConvention::Ms => &MS_ARG_REGS,
+    }
+}
+
+/// `[rsp + disp]` at the CALL of stack argument `index` (counted over all integer arguments).
+#[must_use]
+pub const fn stack_arg_disp(cc: CallingConvention, index: usize) -> i32 {
+    let shadow = match cc {
+        CallingConvention::Sysv => 0,
+        CallingConvention::Ms => MS_SHADOW_SPACE_BYTES as i32,
+    };
+    shadow + 8 * (index as i32 - int_arg_regs(cc).len() as i32)
+}
+
+/// Bytes a caller reserves for a call with `args` integer arguments: shadow space and stack
+/// arguments, rounded up to 16 so the reservation keeps the CALL's parity.
+#[must_use]
+pub const fn outgoing_arg_area(cc: CallingConvention, args: usize) -> u32 {
+    let regs = int_arg_regs(cc).len();
+    let end = stack_arg_disp(cc, if args > regs { args } else { regs });
+    (end as u32).next_multiple_of(16)
+}
 
 /// Bytes that bring a CALL to rsp % 16 == 0 (SysV and MS x64 alike), given
 /// the bytes below the last 16-aligned rsp: the caller's own return address,
@@ -842,6 +873,16 @@ mod tests {
     #[test]
     fn ret_is_rax() {
         assert_eq!(RET, RAX);
+    }
+
+    #[test]
+    fn outgoing_area_holds_shadow_space_and_stack_args() {
+        use CallingConvention::{Ms, Sysv};
+        let area = |cc, args| outgoing_arg_area(cc, args);
+        assert_eq!([0, 6, 7, 8, 9].map(|n| area(Sysv, n)), [0, 0, 16, 16, 32]);
+        assert_eq!([0, 4, 5, 6, 7].map(|n| area(Ms, n)), [32, 32, 48, 48, 64]);
+        assert_eq!((stack_arg_disp(Sysv, 6), stack_arg_disp(Sysv, 7)), (0, 8));
+        assert_eq!((stack_arg_disp(Ms, 4), stack_arg_disp(Ms, 5)), (32, 40));
     }
 
     #[test]

@@ -55,6 +55,8 @@ pub enum BindingHome {
 pub struct BindingEntry {
     /// Binding home: register(s) or R14-relative memory slot.
     pub home: BindingHome,
+    /// The function that made the binding; see [`LocalBindingTable::get_home_in_scope`].
+    function: u32,
 }
 
 /// Tracks local bindings within a function to their assigned scratch registers,
@@ -75,6 +77,9 @@ pub struct LocalBindingTable {
     /// Union of all bindings across all scopes (for resolve_var_operands fallback).
     /// When stack-walk returns None, fallback to flat lookup.
     flat: HashMap<String, BindingEntry>,
+
+    /// The function being lowered; new entries carry it.
+    function: u32,
 }
 
 impl Default for LocalBindingTable {
@@ -90,80 +95,54 @@ impl LocalBindingTable {
         Self {
             scopes: vec![HashMap::new()],
             flat: HashMap::new(),
+            function: 0,
         }
+    }
+
+    /// Start lowering `function`. Entries of earlier functions stay for the flat fallback.
+    pub fn begin_function(&mut self, function: u32) {
+        self.function = function;
+    }
+
+    fn insert_home(&mut self, name: String, home: BindingHome) {
+        let entry = BindingEntry { home, function: self.function };
+        if let Some(top_scope) = self.scopes.last_mut() {
+            top_scope.insert(name.clone(), entry);
+        }
+        self.flat.insert(name, entry);
     }
 
     /// Register a binding and its assigned scratch register in the top scope AND flat.
     /// PA10-005 §3.1: inserts into both top scope and flat union.
     /// Constructs a BindingEntry with home=Reg(reg) (scalar binding).
     pub fn insert(&mut self, name: String, reg: RegId) {
-        let entry = BindingEntry {
-            home: BindingHome::Reg(reg),
-        };
-        // Insert into top scope
-        if let Some(top_scope) = self.scopes.last_mut() {
-            top_scope.insert(name.clone(), entry);
-        }
-        // Insert into flat union
-        self.flat.insert(name, entry);
+        self.insert_home(name, BindingHome::Reg(reg));
     }
 
     /// Register a pair binding (discriminant + payload) for register-form enums.
     /// #1154: Constructs a BindingEntry with home=RegPair(reg, payload).
     pub fn insert_pair(&mut self, name: String, reg: RegId, payload: RegId) {
-        let entry = BindingEntry {
-            home: BindingHome::RegPair(reg, payload),
-        };
-        // Insert into top scope
-        if let Some(top_scope) = self.scopes.last_mut() {
-            top_scope.insert(name.clone(), entry);
-        }
-        // Insert into flat union
-        self.flat.insert(name, entry);
+        self.insert_home(name, BindingHome::RegPair(reg, payload));
     }
 
     /// Register a closure capture binding at [R14 + offset].
     /// #1233: Constructs a BindingEntry with home=EnvSlot(offset).
     pub fn insert_env(&mut self, name: String, offset: i32) {
-        let entry = BindingEntry {
-            home: BindingHome::EnvSlot(offset),
-        };
-        // Insert into top scope
-        if let Some(top_scope) = self.scopes.last_mut() {
-            top_scope.insert(name.clone(), entry);
-        }
-        // Insert into flat union
-        self.flat.insert(name, entry);
+        self.insert_home(name, BindingHome::EnvSlot(offset));
     }
 
     /// Register a SysV stack-passed parameter binding at [RBP + offset].
     /// v0.22.0 (#1326 phase 3): Constructs a BindingEntry with home=StackSlot(offset).
     /// Called by `register_nested_lambda_params` for SysV params at idx ≥ 6.
     pub fn insert_stack(&mut self, name: String, offset: i32) {
-        let entry = BindingEntry {
-            home: BindingHome::StackSlot(offset),
-        };
-        // Insert into top scope
-        if let Some(top_scope) = self.scopes.last_mut() {
-            top_scope.insert(name.clone(), entry);
-        }
-        // Insert into flat union
-        self.flat.insert(name, entry);
+        self.insert_home(name, BindingHome::StackSlot(offset));
     }
 
     /// Register a closure binding (fat pointer) in a register.
     /// #995: Constructs a BindingEntry with home=Closure(reg).
     /// The register holds a pointer to a 16-byte [env_ptr:8 | code_ptr:8] fat pair.
     pub fn insert_closure(&mut self, name: String, reg: RegId) {
-        let entry = BindingEntry {
-            home: BindingHome::Closure(reg),
-        };
-        // Insert into top scope
-        if let Some(top_scope) = self.scopes.last_mut() {
-            top_scope.insert(name.clone(), entry);
-        }
-        // Insert into flat union
-        self.flat.insert(name, entry);
+        self.insert_home(name, BindingHome::Closure(reg));
     }
 
     /// Look up a binding's home by walking scopes top-down; if none found, fall back to flat.
@@ -178,6 +157,19 @@ impl LocalBindingTable {
         }
         // Fallback to flat union if stack-walk yields None
         self.flat.get(name).map(|entry| entry.home)
+    }
+
+    /// The home of `name` if the current function binds it in an open scope. Unlike [`Self::get_home`]
+    /// it never returns a binding of a closed match arm or of another function, so `None` means the
+    /// name belongs to the module.
+    #[must_use]
+    pub fn get_home_in_scope(&self, name: &str) -> Option<BindingHome> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
+            .filter(|entry| entry.function == self.function)
+            .map(|entry| entry.home)
     }
 
     /// Look up a binding by walking scopes top-down; if none found, fall back to flat.
@@ -395,6 +387,22 @@ mod tests {
         // y is gone from scopes but still in flat; x remains in root scope
         assert_eq!(table.get("x"), Some(abi::RAX));
         assert_eq!(table.get("y"), Some(abi::RCX)); // Fallback to flat after stack-walk fails
+    }
+
+    #[test]
+    fn in_scope_lookup_ignores_closed_scopes_and_other_functions() {
+        let mut table = LocalBindingTable::new();
+        table.begin_function(1);
+        table.insert("p".to_string(), abi::RDI);
+        table.push_scope();
+        table.insert("q".to_string(), abi::RCX);
+        assert_eq!(table.get_home_in_scope("p"), Some(BindingHome::Reg(abi::RDI)));
+        assert_eq!(table.get_home_in_scope("q"), Some(BindingHome::Reg(abi::RCX)));
+        table.pop_scope();
+        assert_eq!(table.get_home_in_scope("q"), None);
+        table.begin_function(2);
+        assert_eq!(table.get_home_in_scope("p"), None);
+        assert_eq!(table.get("p"), Some(abi::RDI));
     }
 
     /// PA10-005 §3.1: Scope walk finds closest binding top-down.

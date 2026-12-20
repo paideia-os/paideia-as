@@ -2973,13 +2973,13 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
-                "text": "A pair-form Var argument at position 0 uses register(s) that are also target\ndestinations for subsequent arguments. For example, if the pair's payload is\nin RDX, and argument 1 (mapped to RSI) or argument 2 (mapped to RDX) reads\nthe same register, the clobber order will corrupt one value.\n\nRefactor by rearranging argument order or moving arguments to temporary\nlet-bindings.\n"
+                "text": "A pair-form Var argument at position 0 and a later argument are homed in the\nsame register. A `let` takes its registers from RCX, RDX, R8 and R9 without\nchecking them against live parameters, so the pair's `let` has usually\noverwritten the parameter that the later argument names.\n\nCopy the later argument into its own `let` before the `let` that binds the pair.\n"
               },
               "helpUri": "https://paideia-os.org/diagnostics/U1673",
               "id": "U1673",
-              "name": "Pair-arg source register aliases a pos-N argument target",
+              "name": "Pair-form argument shares a register with another argument",
               "shortDescription": {
-                "text": "pair-form argument's registers overlap with other argument destinations"
+                "text": "a pair-form argument and a later argument are homed in the same register"
               }
             },
             {

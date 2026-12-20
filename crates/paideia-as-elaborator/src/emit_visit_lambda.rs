@@ -17,7 +17,9 @@ use paideia_as_ir::let_meta::CallingConvention;
 use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, SymbolKind, abi, PassingConvention};
 use paideia_as_diagnostics::{Diagnostic, DiagnosticCode, Category, Severity};
 
+use crate::emit_arg_moves::ArgSrc;
 use crate::emit_block_body::TailContext;
+use crate::emit_lambda::pointer_call::PtrTarget;
 use crate::emit_store_record::operator_lexeme_of;
 use crate::emit_walker::EmitWalker;
 
@@ -761,12 +763,13 @@ impl EmitWalker {
                                                                     && field_index < layout.fields.len() {
                                                                         let field_offset =
                                                                             layout.fields[field_index].offset as i32;
-                                                                        self.emit_indirect_call_via_mem_rip_sym(
-                                                                            lambda_node_id,
-                                                                            receiver_name.to_string(),
-                                                                            field_offset,
-                                                                            &app_children[1..],
-                                                                            arena,
+                                                                        let target = PtrTarget::RipSym {
+                                                                            name: receiver_name.to_string(),
+                                                                            addend: field_offset,
+                                                                        };
+                                                                        self.emit_pointer_tail_call(
+                                                                            lambda_node_id, target, None,
+                                                                            &app_children[1..], arena,
                                                                         );
                                                                         return;
                                                                     }
@@ -810,12 +813,13 @@ impl EmitWalker {
                                                                 && field_index < layout.fields.len() {
                                                                     let field_offset =
                                                                         layout.fields[field_index].offset as i32;
-                                                                    self.emit_indirect_call_via_mem_base_disp(
-                                                                        lambda_node_id,
-                                                                        base_reg,
-                                                                        field_offset,
-                                                                        &app_children[1..],
-                                                                        arena,
+                                                                    let target = PtrTarget::Code(ArgSrc::Deref {
+                                                                        base: base_reg,
+                                                                        disp: field_offset,
+                                                                    });
+                                                                    self.emit_pointer_tail_call(
+                                                                        lambda_node_id, target, None,
+                                                                        &app_children[1..], arena,
                                                                     );
                                                                     return;
                                                                 }
@@ -840,22 +844,10 @@ impl EmitWalker {
                                 // #1230: Use central registry to avoid divergence.
                                 if !paideia_as_ir::is_operator(name.as_str()) {
 
-                                // (#995) Closure-call dispatch — check FIRST before scalar-local-binding path.
-                                // Closures are distinct from scalar function pointers: they require R14 load.
-                                use crate::local_binding_table::BindingHome;
-                                if let Some(BindingHome::Closure(closure_reg)) = self.state.local_bindings.get_home(name) {
-                                    self.emit_closure_call(
-                                        lambda_node_id, closure_reg, &app_children[1..], arena,
-                                    );
-                                    let ret_id = self.alloc_synthetic_id();
-                                    self.emit_ret(ret_id, arena);
-                                    return;
-                                }
-
                                 // (1) Local-binding lookup — lexical scope shadows module scope.
-                                if let Some(callee_reg) = self.state.local_bindings.get(name) {
-                                    self.emit_indirect_call_via_reg(
-                                        lambda_node_id, callee_reg, &app_children[1..], arena,
+                                if let Some(target) = self.local_callee(name) {
+                                    self.emit_pointer_tail_call(
+                                        lambda_node_id, target, None, &app_children[1..], arena,
                                     );
                                     return;
                                 }
@@ -882,11 +874,11 @@ impl EmitWalker {
                                                                 if let Some(target_fn_name) = arena.binding_names().get(operand_id)
                                                                     && let Some(target_sym) = arena.symbols().lookup_by_name(target_fn_name)
                                                                         && target_sym.kind == SymbolKind::Function {
-                                                                            // Matched fnptr Object! Emit indirect call via RIP-relative symbol.
-                                                                            self.emit_indirect_call_via_mem_rip_sym(
+                                                                            // The pointee is known here, so its ABI is too.
+                                                                            self.emit_pointer_tail_call(
                                                                                 lambda_node_id,
-                                                                                name.clone(),
-                                                                                0,
+                                                                                PtrTarget::RipSym { name: name.clone(), addend: 0 },
+                                                                                target_sym.abi,
                                                                                 &app_children[1..],
                                                                                 arena,
                                                                             );
@@ -1431,26 +1423,4 @@ impl EmitWalker {
         };
         self.emit_inst(inst_id, inst);
     }
-
-    /// Emit MOV from one register to another with explicit instruction ID.
-    pub(crate) fn emit_mov_reg_to_reg_with_id(&mut self, inst_id: IrNodeId, src_reg: RegId, dest_reg: RegId) {
-        // PA8-m3-001 (generic Mov retained): reg-to-reg move; not MovSized-encodable.
-        // Uses the provided inst_id directly, enabling per-instruction ID allocation
-        // via alloc_synthetic_id to avoid collision-prone multiplicative ID schemes.
-        let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
-        operands.push(Operand::Reg(dest_reg));
-        operands.push(Operand::Reg(src_reg));
-
-        let inst = Instruction {
-            mnemonic: Mnemonic::Mov,
-            operands,
-            encoding_hint: None,
-            byte_offset_in_text: None,
-            mode: self.current_mode(),
-            emission_order: 0,
-        };
-
-        self.emit_inst(inst_id, inst);
-    }
-
 }
