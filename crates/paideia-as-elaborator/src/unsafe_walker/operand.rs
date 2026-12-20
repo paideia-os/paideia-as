@@ -213,7 +213,13 @@ pub fn parse_operand_from_ast(
         }
         NodeKind::OperandMemoryRef => {
             // Memory operand: parse memory reference with SIB addressing
-            parse_memory_from_memref(ast, operand_node, source_map)
+            match parse_memory_from_memref(ast, operand_node, source_map)? {
+                // `[rip + label]` addresses the block's own label, not a symbol (#1619).
+                Operand::MemRipRelSym { name, addend } if labels.contains(&name) => {
+                    Ok(Operand::MemRipRelSym { name: labels.scoped(&name), addend })
+                }
+                op => Ok(op),
+            }
         }
         NodeKind::ExprDeref => {
             // Dereference operand: could be *p or *p.field (Phase 6 m3-005)

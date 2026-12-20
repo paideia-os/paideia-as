@@ -19,7 +19,7 @@ use crate::det;
 use crate::cmd_common;
 
 use super::BuildError;
-use super::fixup::patch_label_fixups;
+use super::fixup::{patch_label_fixups, resolve_label_relocs, resolve_labels};
 
 /// Build the phase-4-m2-001 PE/COFF object body. Constructs a PE/COFF with
 /// .text section populated from InstructionSideTable.
@@ -55,7 +55,7 @@ pub(super) fn build_pe_object(
     // Phase 8 m1-004: Route through DiagnosticSink as B1705/B1706.
     use super::diagnostics::{encoder_error, encoder_warn as encoder_warn_diag, find_failing_instruction};
 
-    let emit_result = match emit_text_from_instructions(arena.instructions_mut(), &mut text_bytes) {
+    let mut emit_result = match emit_text_from_instructions(arena.instructions_mut(), &mut text_bytes) {
         Ok(result) => result,
         Err(e) => {
             use paideia_as_emitter_pe::TextEmitterError;
@@ -109,21 +109,7 @@ pub(super) fn build_pe_object(
     // buffer is what we hand to the section. Order relative to #1291 patches is
     // irrelevant — label fixups and text→data reloc sites touch disjoint bytes.
     {
-        let label_to_instr = emit_walker.state().label_to_instr();
-        let direct_labels = emit_walker.state().labels();
-        let offset_map = &emit_result.offset_map;
-        let mut resolved_labels = std::collections::BTreeMap::new();
-
-        // First, add direct labels populated by register_label during emit.
-        for (label_name, offset) in direct_labels {
-            resolved_labels.insert(label_name.clone(), *offset);
-        }
-        // Then, add labels resolved via label_to_instr → offset_map.
-        for (label_name, instr_id) in label_to_instr {
-            if let Some(&byte_offset_u64) = offset_map.get(instr_id) {
-                resolved_labels.insert(label_name.clone(), byte_offset_u64 as u32);
-            }
-        }
+        let resolved_labels = resolve_labels(emit_walker, &emit_result.offset_map);
 
         // Wave 29 (paideia-as#1553): patch_label_fixups no longer emits a
         // user-facing U1610 (that path is exclusively the elaborator's
@@ -134,6 +120,7 @@ pub(super) fn build_pe_object(
             &emit_result.label_fixups,
             &resolved_labels,
         )?;
+        resolve_label_relocs(&mut text_bytes, &mut emit_result.reloc_sites, &resolved_labels);
     }
 
     // If no instructions were encoded, use a minimal placeholder (ret instruction: 0xC3)

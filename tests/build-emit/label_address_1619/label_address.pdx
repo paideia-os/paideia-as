@@ -1,0 +1,27 @@
+// paideia-as#1619: `[rip + label]` addresses the block's label; `other` reuses the names.
+module LabelAddress = structure {
+  pub let shapes : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "label-addressed memory operands",
+    block: {
+      lea rax, [rip + fwd];
+      lea rcx, [rip + fwd + 2];
+      mov rdx, [rip + top];
+      cmp [rip + fwd], rax;
+      imul rax, [rip + fwd], 5;
+      top:
+      add rax, 1;
+      fwd:
+      ret
+    }
+  }
+
+  pub let other : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "same label names in another block",
+    block: {
+      top:
+      lea rax, [rip + top];
+      fwd:
+      ret
+    }
+  }
+}

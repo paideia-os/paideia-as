@@ -1,7 +1,7 @@
 //! ELF64 object emit path: instruction encoding, symbol/reloc emission, sink drain, file write.
 //! Split out of `cmd_build.rs` (2026-07-08).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use paideia_as_ir::{InstructionSideTable, IrNodeId, Visibility};
 
 use crate::cmd_common;
 use super::{BuildError, BuildOptions};
-use super::fixup::patch_label_fixups;
+use super::fixup::{patch_label_fixups, resolve_label_relocs, resolve_labels};
 
 /// Build the phase-1 ELF object body.
 ///
@@ -45,7 +45,7 @@ pub(super) fn build_elf_object(
     // Phase-5-m5-005: Emit real instructions from InstructionSideTable.
     // Phase-6-m1-004: Propagate encoder failures as BuildError::Encoder instead of silently falling back.
     let mut text_bytes = Vec::new();
-    let emit_result = if instruction_table.is_empty() {
+    let mut emit_result = if instruction_table.is_empty() {
         // Empty instruction table → empty .text section (valid ELF).
         // Return a minimal EmitResult with no relocations or label fixups.
         paideia_as_emitter_pe::EmitResult {
@@ -108,24 +108,8 @@ pub(super) fn build_elf_object(
     };
 
     // Phase-6-m4-004: Patch label fixups after .text encoding is complete.
-    // Compute actual label offsets using label_to_instr mapping and offset_map.
-    let label_to_instr = emit_walker.state().label_to_instr();
-    let direct_labels = emit_walker.state().labels();
-    let offset_map = &emit_result.offset_map;
     // Ordered: the match-label symbols below are added in this map's order.
-    let mut resolved_labels: BTreeMap<String, u32> = BTreeMap::new();
-
-    // First, add direct labels (populated by register_label during emit)
-    for (label_name, offset) in direct_labels {
-        resolved_labels.insert(label_name.clone(), *offset);
-    }
-
-    // Then, add labels from label_to_instr (computed via offset_map)
-    for (label_name, instr_id) in label_to_instr {
-        if let Some(&byte_offset_u64) = offset_map.get(instr_id) {
-            resolved_labels.insert(label_name.clone(), byte_offset_u64 as u32);
-        }
-    }
+    let resolved_labels = resolve_labels(emit_walker, &emit_result.offset_map);
 
     // Wave 29 (paideia-as#1553): patch_label_fixups no longer emits a
     // user-facing U1610 (that path is exclusively the elaborator's
@@ -136,6 +120,7 @@ pub(super) fn build_elf_object(
         &emit_result.label_fixups,
         &resolved_labels,
     )?;
+    resolve_label_relocs(&mut text_bytes, &mut emit_result.reloc_sites, &resolved_labels);
 
     writer.add_text_bytes(&text_bytes);
 

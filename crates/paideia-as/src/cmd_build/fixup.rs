@@ -16,9 +16,54 @@
 //! an ICE, not a user diagnostic, so this pass now panics with a bug-report
 //! message instead of emitting U1610 through the diagnostic sink.
 
-use paideia_as_encoder::LabelFixup;
+use std::collections::{BTreeMap, HashMap};
+
+use paideia_as_encoder::{LabelFixup, RelocKind, RelocSite};
+use paideia_as_ir::{IrNodeId, block_label};
 
 use super::BuildError;
+
+/// Every label's offset in `.text`. A label bound to an instruction takes that
+/// instruction's encoded offset over the estimate `register_label` recorded.
+pub(super) fn resolve_labels(
+    emit_walker: &paideia_as_elaborator::EmitWalker,
+    offset_map: &HashMap<IrNodeId, u64>,
+) -> BTreeMap<String, u32> {
+    let state = emit_walker.state();
+    let mut labels: BTreeMap<String, u32> =
+        state.labels().iter().map(|(name, off)| (name.clone(), *off)).collect();
+    for (name, instr) in state.label_to_instr() {
+        if let Some(&off) = offset_map.get(instr) {
+            labels.insert(name.clone(), off as u32);
+        }
+    }
+    labels
+}
+
+/// Resolve PC-relative relocations against unsafe-block labels in place and drop
+/// them: the label is in this `.text`, so no symbol may stand in for it (#1619).
+pub(super) fn resolve_label_relocs(
+    buffer: &mut [u8],
+    sites: &mut Vec<RelocSite>,
+    labels: &BTreeMap<String, u32>,
+) {
+    sites.retain(|site| {
+        if site.kind != RelocKind::PcRel32 || !block_label::is_scoped(&site.symbol) {
+            return true;
+        }
+        let Some(&target) = labels.get(&site.symbol) else { return true };
+        // S + A - P, as the linker would compute it.
+        let disp = i64::from(target) + i64::from(site.addend) - i64::from(site.byte_offset);
+        let at = site.byte_offset as usize;
+        match (i32::try_from(disp), buffer.get_mut(at..at + 4)) {
+            (Ok(disp), Some(field)) => {
+                field.copy_from_slice(&disp.to_le_bytes());
+                false
+            }
+            _ => true,
+        }
+    });
+}
 
 /// Patch label fixups after .text encoding is complete.
 ///
