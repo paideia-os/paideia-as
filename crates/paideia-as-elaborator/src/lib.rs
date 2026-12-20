@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod aggregate_return;
+mod binding_liveness;
 pub mod borrow_walker;
 pub mod branch_merge;
 pub mod cap_infer;

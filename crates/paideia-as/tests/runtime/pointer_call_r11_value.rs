@@ -72,6 +72,12 @@ fn argument_copied_before_a_pair_let_survives() {
     case_in("pair_arg_own_home.pdx", "entry", 4);
 }
 
+/// #1654: the pair's `let` leaves the live parameter's register alone.
+#[test]
+fn parameter_live_across_a_pair_let_survives() {
+    case_in("pair_arg_shared_home.pdx", "entry", 4);
+}
+
 /// Direct calls stage a wide stack immediate through r10 too: r11 holds argument 8 here.
 #[test]
 fn direct_call_wide_stack_immediate_spares_r11() {

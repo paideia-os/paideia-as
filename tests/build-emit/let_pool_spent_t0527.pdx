@@ -1,0 +1,8 @@
+// #1654: every let register holds a parameter read after the `let`, so it is refused, not clobbered.
+module LetPoolSpentT0527 = structure {
+  pub let six : (u64, u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64, f : u64) -> {
+      let s = a + b
+      s + c + d + e + f
+    }
+}

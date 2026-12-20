@@ -111,6 +111,15 @@ pub const ARG_REGS: [RegId; 6] = [RDI, RSI, RDX, RCX, R8, R9];
 /// Caller-saved registers that can home a parameter, a `let` or a pattern binder.
 pub const CALLER_SAVED_HOMES: [RegId; 8] = [RCX, RDX, RSI, RDI, R8, R9, R10, R11];
 
+/// Caller-saved homes a callee of `cc` may clobber: MS callees preserve RSI and RDI.
+#[must_use]
+pub const fn call_clobbered_homes(cc: CallingConvention) -> &'static [RegId] {
+    match cc {
+        CallingConvention::Sysv => &CALLER_SAVED_HOMES,
+        CallingConvention::Ms => &[RCX, RDX, R8, R9, R10, R11],
+    }
+}
+
 /// SysV general-purpose registers a callee must restore before `ret`.
 pub const SYSV_CALLEE_SAVED: [RegId; 6] = [RBX, RBP, R12, R13, R14, R15];
 

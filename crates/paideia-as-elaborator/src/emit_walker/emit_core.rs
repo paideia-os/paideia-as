@@ -920,16 +920,10 @@ impl EmitWalker {
             return false;
         };
 
-        // App children are [callee, arg0, arg1, ...]; only args go
-        // to emit_call_expr (which reads the callee name from the
-        // second parameter, not from children[0]).
-        let app_children = arena.children(app_id);
-        let arg_ids: Vec<IrNodeId> = app_children.iter().skip(1).copied().collect();
-
         // emit_call_expr validates the callee (T0553 on undefined)
         // and lands the return in RAX per both SysV and MS integer-
         // return conventions.
-        self.emit_call_expr(lambda_id, meta.callee_name, &arg_ids, arena);
+        self.emit_call_expr(lambda_id, app_id, meta.callee_name, arena);
 
         // Tail: mov [rsp + disp], rax
         self.emit_sret_slot_store_from_rax(disp);

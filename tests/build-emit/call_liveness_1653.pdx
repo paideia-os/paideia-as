@@ -1,0 +1,53 @@
+// #1653: a call keeps every binding read after it, in whichever caller-saved register.
+// #1654: a block `let` does not take the register of a parameter read later.
+// Each `entry_*` returns the sum of its function's arguments, except `entry_twice` (1).
+module CallLiveness = structure {
+  let second : (u64, u64) -> u64 = fn(x : u64, y : u64) -> y
+
+  // Destroys the caller-saved registers, as any callee may.
+  let clobber : (u64) -> u64 !{} @{} = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "destroys the caller-saved registers",
+    block: {
+      xor rax, rax;
+      xor rcx, rcx;
+      xor rdx, rdx;
+      xor rsi, rsi;
+      xor rdi, rdi;
+      xor r8, r8;
+      xor r9, r9;
+      xor r10, r10;
+      xor r11, r11;
+      ret
+    }
+  }
+
+  pub let twice : (u64, u64) -> u64 = fn(a : u64, b : u64) -> {
+    second(b, a)
+    second(b, a)
+  }
+  pub let after_call : (u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64) -> {
+      clobber(0)
+      a + b + c + d + e
+    }
+  pub let let_call : (u64, u64) -> u64 = fn(a : u64, b : u64) -> {
+    let s = second(b, a)
+    s + b
+  }
+  pub let let_keeps_param : (u64, u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64, d : u64) -> {
+    let s = 5
+    let t = second(s, d)
+    t + a + b + c
+  }
+  pub let lets_keep_params : (u64, u64, u64, u64, u64) -> u64 =
+    fn(a : u64, b : u64, c : u64, d : u64, e : u64) -> {
+      let s = a + b
+      s + c + d + e
+    }
+
+  pub let entry_twice : () -> u64 = fn () -> twice(1, 2)
+  pub let entry_after_call : () -> u64 = fn () -> after_call(1, 2, 4, 8, 16)
+  pub let entry_let_call : () -> u64 = fn () -> let_call(1, 2)
+  pub let entry_let_keeps_param : () -> u64 = fn () -> let_keeps_param(1, 2, 4, 8)
+  pub let entry_lets_keep_params : () -> u64 = fn () -> lets_keep_params(1, 2, 4, 8, 16)
+}

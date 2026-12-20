@@ -189,6 +189,9 @@ pub struct EmitPassState {
     /// Synthetic id of each `(base, family, slot)` instruction a lowering names after a node.
     pub(crate) derived_ids: HashMap<(u32, u32, u32), IrNodeId>,
 
+    /// Read order of the current function's bindings, built on first use.
+    pub(crate) liveness: Option<crate::binding_liveness::BindingLiveness>,
+
     /// #1139: Per-lambda local_bindings snapshot. Maps lambda_id to the
     /// local_bindings table captured after register_nested_lambda_params.
     /// Used by resolve_var_operands to resolve Var operands against the
@@ -374,6 +377,7 @@ impl Default for EmitPassState {
             next_emission_order: 1,
             next_synthetic_id: 2_000_000_000,
             derived_ids: Default::default(),
+            liveness: None,
             per_lambda_bindings: Default::default(),
             instr_to_lambda: Default::default(),
             t0575_rejects: Default::default(),
@@ -549,6 +553,7 @@ impl EmitPassState {
     /// Start lowering `lambda_id`: instructions and new bindings belong to it.
     pub(crate) fn enter_function(&mut self, lambda_id: u32) {
         self.current_function = lambda_id;
+        self.liveness = None;
         self.local_bindings.begin_function(lambda_id);
     }
 

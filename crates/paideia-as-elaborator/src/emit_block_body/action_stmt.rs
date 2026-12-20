@@ -39,8 +39,8 @@ impl EmitWalker {
                                             .expect("current_function set by walker");
                                         self.emit_call_stmt(
                                             lambda_id,
+                                            child_id,
                                             target_name.to_string(),
-                                            &app_children[1..],
                                             arena,
                                         );
                                         return;

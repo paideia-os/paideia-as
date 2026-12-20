@@ -76,10 +76,9 @@ fn unsupported_argument_is_an_error() {
     assert_eq!(out.stderr.matches("error[T0521]").count(), 2, "{}", out.stderr);
 }
 
-/// What U1673 still protects: the parallel move would copy the overwritten register.
+/// A pair `let` no longer takes a live parameter's register (#1654), which U1673 used to catch.
 #[test]
-fn pair_let_over_a_live_parameter_is_u1673() {
-    let out = run_build(build_emit("pair_arg_shared_home.pdx"));
-    assert!(out.stderr_contains("error[U1673]"), "{}", out.stderr);
+fn pair_let_leaves_a_live_parameter_alone() {
+    run_build(build_emit("pair_arg_shared_home.pdx")).assert_ok();
     run_build(build_emit("pair_arg_own_home.pdx")).assert_ok();
 }

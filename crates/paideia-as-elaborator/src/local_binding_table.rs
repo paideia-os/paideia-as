@@ -262,6 +262,23 @@ impl LocalBindingTable {
         self.scopes.len()
     }
 
+    /// Registers of the bindings in open scopes, shadowed ones included, whose name `keep` accepts.
+    #[must_use]
+    pub fn regs_where(&self, mut keep: impl FnMut(&str) -> bool) -> HashSet<RegId> {
+        let mut s = HashSet::new();
+        for (name, e) in self.scopes.iter().flat_map(|scope| scope.iter()) {
+            let regs = match e.home {
+                BindingHome::Reg(r) | BindingHome::Closure(r) => [Some(r), None],
+                BindingHome::RegPair(r, p) => [Some(r), Some(p)],
+                BindingHome::EnvSlot(_) | BindingHome::StackSlot(_) => [None, None],
+            };
+            if regs[0].is_some() && keep(name) {
+                s.extend(regs.into_iter().flatten());
+            }
+        }
+        s
+    }
+
     /// #1215: Registers currently committed to any binding in the active scope stack.
     /// Does NOT include bindings in exited scopes (which are only in flat for fallback).
     /// Used by the enum-match pattern-binder pool filter so binders can't land on

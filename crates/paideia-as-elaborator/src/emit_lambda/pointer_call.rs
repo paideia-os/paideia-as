@@ -104,13 +104,13 @@ impl EmitWalker {
     pub(crate) fn emit_local_callee_call(
         &mut self,
         lambda: IrNodeId,
+        app: IrNodeId,
         name: &str,
         arg_ids: &[IrNodeId],
         arena: &IrArena,
     ) -> bool {
         let Some(target) = self.local_callee(name) else { return false };
-        let bound = self.state.local_bindings.live_regs();
-        let live: Vec<RegId> = abi::CALLER_SAVED_HOMES.into_iter().filter(|r| bound.contains(r)).collect();
+        let live = self.call_saves(Some(app), &abi::CALLER_SAVED_HOMES, arena);
         self.emit_pointer_call(lambda, target, None, &live, arg_ids, arena);
         true
     }

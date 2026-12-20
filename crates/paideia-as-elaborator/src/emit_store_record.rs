@@ -382,10 +382,9 @@ impl EmitWalker {
                             return;
                         }
                     };
-                    let arg_ids: Vec<IrNodeId> = app_children[1..].to_vec();
                     let lambda_id = IrNodeId::new(self.state.current_function)
                         .expect("current_function set by walker");
-                    self.emit_call_expr(lambda_id, target_name, &arg_ids, arena);
+                    self.emit_call_expr(lambda_id, rhs_id, target_name, arena);
                     paideia_as_ir::abi::RAX
                 }
             }
@@ -1069,11 +1068,9 @@ impl EmitWalker {
         target_name: &str,
         arena: &IrArena,
     ) -> RegId {
-        let app_children = arena.children(rhs_id);
-        let arg_ids: Vec<IrNodeId> = app_children[1..].to_vec();
         let lambda_id = IrNodeId::new(self.state.current_function)
             .expect("current_function set by walker");
-        self.emit_call_expr(lambda_id, target_name.to_string(), &arg_ids, arena);
+        self.emit_call_expr(lambda_id, rhs_id, target_name.to_string(), arena);
         paideia_as_ir::abi::RAX
     }
 

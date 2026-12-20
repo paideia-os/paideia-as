@@ -68,6 +68,7 @@ use paideia_as_diagnostics::{DiagnosticCode, Category, Severity};
 use std::collections::HashSet;
 
 use crate::emit_arg_moves::{ArgDst, ArgMove, ArgSrc};
+use crate::emit_pass_state::RspOwner;
 use crate::emit_walker::EmitWalker;
 use crate::stdlib_lowering::ArgConvention;
 
@@ -186,7 +187,7 @@ enum PayloadSrc {
 enum PosZeroPair {
     None,
     VarPair { disc: RegId, payload: RegId },
-    NestedApp { callee: String, nested_args: Vec<IrNodeId> },
+    NestedApp { callee: String, app: IrNodeId },
     LiteralCons { disc: i64, payload: PayloadSrc },
 }
 
@@ -219,12 +220,7 @@ impl EmitWalker {
                 // Look up call site info
                 if let Some(call_info) = arena.call_sites().get(arg_id) {
                     let callee_name = call_info.callee_name.clone();
-                    let nested_args = arena.children(arg_id)
-                        .iter()
-                        .skip(1)
-                        .copied()
-                        .collect();
-                    return PosZeroPair::NestedApp { callee: callee_name, nested_args };
+                    return PosZeroPair::NestedApp { callee: callee_name, app: arg_id };
                 }
                 PosZeroPair::None
             }
@@ -330,6 +326,8 @@ impl EmitWalker {
         // `None` — or an id with no entry — falls back to Slice B
         // byte-identical.
         app_id: Option<IrNodeId>,
+        // The App node of this call, for what is live after it (#1653).
+        site: Option<IrNodeId>,
     ) {
         // paideia-as#1305: `target_name` becomes mutable so a SysVRegs
         // recipe carrying `extern_target: Some(sym)` can rewrite the CALL
@@ -415,18 +413,14 @@ impl EmitWalker {
         // Track whether we've emitted the first instruction yet
         let mut first_emission = true;
 
-        // Issue #1163 (corrective): Compute scratch-save set BEFORE MS prelude emission
-        // to determine dynamic MS bump based on parity. This hoisting avoids dependency
-        // reordering and captures all caller-save registers that hold live bindings.
-        // #1220: filter against live_regs() (includes pair-binding payload_reg)
-        // rather than iter() (primary only). iter() left payload_regs unsaved
-        // across CALLs → silent clobber of the pair's payload.
-        let live = self.state.local_bindings.live_regs();
-        let caller_save_scratch = [abi::RCX, abi::RDX, abi::R8, abi::R9];
-        let scratch_save_set: Vec<RegId> = caller_save_scratch.iter()
-            .copied()
-            .filter(|r| live.contains(r))
-            .collect();
+        // Computed before the MS prelude, whose bump depends on the push parity (#1163).
+        // Hand-written asm around an `unsafe` statement aligned rsp for the registers saved
+        // before #1653, so those keep their set.
+        let homes: &[RegId] = match self.state.rsp_owner {
+            RspOwner::Author { .. } => &[abi::RCX, abi::RDX, abi::R8, abi::R9],
+            RspOwner::Compiler => abi::call_clobbered_homes(callee_abi),
+        };
+        let scratch_save_set = self.call_saves(site, homes, arena);
 
         // #1625: one pad aligns the CALL for every callee ABI. The shadow,
         // stack-arg and sret areas are 16-byte multiples, so only the bridge
@@ -1178,11 +1172,11 @@ impl EmitWalker {
         }
         first_emission = first.is_some();
         if pair_emission_ok
-            && let PosZeroPair::NestedApp { callee, nested_args } = &pos_zero_pair
+            && let PosZeroPair::NestedApp { callee, app } = &pos_zero_pair
         {
             // Recursive call to emit nested app; return value lands in RAX + RDX
             self.state.inflight_call_bytes += seq_bytes_in_flight;
-            self.emit_call_expr(lambda_node_id, callee.clone(), nested_args, arena);
+            self.emit_call_expr(lambda_node_id, *app, callee.clone(), arena);
             self.state.inflight_call_bytes -= seq_bytes_in_flight;
         }
 
@@ -1453,7 +1447,7 @@ impl EmitWalker {
             .and_then(|s| s.abi)
             .unwrap_or(CallingConvention::Sysv);
         self.emit_call_args_and_call(
-            lambda_node_id, target_name, arg_ids, arena, caller_abi, app_id,
+            lambda_node_id, target_name, arg_ids, arena, caller_abi, app_id, app_id,
         );
         self.emit_ret_after_call(lambda_node_id, callee_abi, arena);
     }
@@ -1469,16 +1463,17 @@ impl EmitWalker {
     pub(crate) fn emit_call_stmt(
         &mut self,
         lambda_node_id: IrNodeId,
+        app: IrNodeId,
         target_name: String,
-        arg_ids: &[IrNodeId],
         arena: &IrArena,
     ) {
-        if self.emit_local_callee_call(lambda_node_id, &target_name, arg_ids, arena) {
+        let arg_ids = arena.children(app).get(1..).unwrap_or(&[]);
+        if self.emit_local_callee_call(lambda_node_id, app, &target_name, arg_ids, arena) {
             return;
         }
         let caller_abi = self.state.lambda_abi_option(lambda_node_id.get());
         self.emit_call_args_and_call(
-            lambda_node_id, target_name, arg_ids, arena, caller_abi, None,
+            lambda_node_id, target_name, arg_ids, arena, caller_abi, None, Some(app),
         );
     }
 
@@ -1488,11 +1483,12 @@ impl EmitWalker {
     pub(crate) fn emit_call_expr(
         &mut self,
         lambda_node_id: IrNodeId,
+        app: IrNodeId,
         target_name: String,
-        arg_ids: &[IrNodeId],
         arena: &IrArena,
     ) {
-        if self.emit_local_callee_call(lambda_node_id, &target_name, arg_ids, arena) {
+        let arg_ids = arena.children(app).get(1..).unwrap_or(&[]);
+        if self.emit_local_callee_call(lambda_node_id, app, &target_name, arg_ids, arena) {
             return;
         }
         // #1260: Validate the callee is defined before emitting the call.
@@ -1544,7 +1540,7 @@ impl EmitWalker {
 
         let caller_abi = self.state.lambda_abi_option(lambda_node_id.get());
         self.emit_call_args_and_call(
-            lambda_node_id, target_name, arg_ids, arena, caller_abi, None,
+            lambda_node_id, target_name, arg_ids, arena, caller_abi, None, Some(app),
         );
     }
 }

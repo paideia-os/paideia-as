@@ -40,11 +40,6 @@ impl EmitWalker {
             );
         }
 
-        // Scratch register sequence for in-block let bindings.
-        // Exclude RAX since it's clobbered by function calls (used for return values).
-        // Use RCX, RDX, R8, R9 instead to avoid conflicts with call results.
-        let scratch_regs = [abi::RCX, abi::RDX, abi::R8, abi::R9]; // RCX, RDX, R8, R9
-
         // Walk all children: statements + optional tail.
         for (i, &child_id) in block_children.iter().enumerate() {
             if let Some(child_node) = arena.get(child_id) {
@@ -60,23 +55,15 @@ impl EmitWalker {
                         let rhs_idx = if let_children.len() > 1 { 1 } else { 0 };
                         if let Some(&rhs_id) = let_children.get(rhs_idx)
                             && let Some(rhs_node) = arena.get(rhs_id) {
-                                // Assign next scratch register if available.
-                                if self.state.scratch_count() >= scratch_regs.len() {
-                                    // Register pressure exceeded.
+                                let Some(scratch_reg) = self.alloc_let_reg(child_id, None, arena) else {
                                     self.push_typed_diag(
                                         t0527_code(),
-                                        format!(
-                                            "register pressure exceeded in Let-literal bindings: more than {} in-flight bindings",
-                                            scratch_regs.len()
-                                        ),
+                                        "register pressure exceeded in Let bindings: no free register among RCX, RDX, R8 and R9".to_string(),
                                     );
                                     // PA10-005 §3.2: Pop scope before early return
                                     self.state.local_bindings.pop_scope();
                                     return;
-                                }
-
-                                let scratch_reg = scratch_regs[self.state.scratch_count()];
-                                self.state.assign_scratch(scratch_reg);
+                                };
 
                                 // Get binding name from arena.binding_names()
                                 let binding_name = arena
@@ -192,30 +179,24 @@ impl EmitWalker {
                                             // (do NOT introduce an R10 sub-pool — softarch scope rule).
                                             // Only when pair_layout is Some.
                                             let payload_reg = if pair_layout.is_some() {
-                                                // Same allocator as scratch_reg — increment scratch_count.
-                                                let idx = self.state.scratch_count();
-                                                if idx >= scratch_regs.len() {
+                                                let Some(reg) = self.alloc_let_reg(child_id, Some(scratch_reg), arena) else {
                                                     self.push_typed_diag(t0527_code(), format!(
                                                         "let-App RHS scratch-pool exhausted (enum pair) for '{}'",
                                                         binding_name
                                                     ));
                                                     self.state.local_bindings.pop_scope();
                                                     return;
-                                                }
-                                                let reg = scratch_regs[idx];
-                                                self.state.assign_scratch(reg);
+                                                };
                                                 Some(reg)
                                             } else {
                                                 None
                                             };
 
-                                            let app_children = arena.children(rhs_id);
-                                            let arg_ids: Vec<IrNodeId> = app_children[1..].to_vec();
                                             // Use state.current_function (the enclosing lambda's id),
                                             // NOT child_id (the Let node id).
                                             let lambda_id = IrNodeId::new(self.state.current_function)
                                                 .expect("current_function set by walker");
-                                            self.emit_call_expr(lambda_id, meta.callee_name.clone(), &arg_ids, arena);
+                                            self.emit_call_expr(lambda_id, rhs_id, meta.callee_name.clone(), arena);
 
                                             // #1178 CRITICAL: emit payload capture FIRST (only if pair path AND payload_reg != RDX).
                                             if let Some(preg) = payload_reg
@@ -310,15 +291,13 @@ impl EmitWalker {
                                         .expect("EnumCons node must have EnumConsInfo");
                                     if !arena.children(rhs_id).is_empty() {
                                         // #1213: payload-carrying variant — allocate paired scratch register.
-                                        if self.state.scratch_count() >= scratch_regs.len() {
+                                        let Some(payload_reg) = self.alloc_let_reg(child_id, Some(scratch_reg), arena) else {
                                             self.push_typed_diag(t0527_code(), format!(
                                                 "register pressure exceeded: payload enum needs 2nd scratch (variant {})",
                                                 info.variant_index));
                                             self.state.local_bindings.pop_scope();
                                             return;
-                                        }
-                                        let payload_reg = scratch_regs[self.state.scratch_count()];
-                                        self.state.assign_scratch(payload_reg);
+                                        };
 
                                         // Rewire insert → insert_pair (primary reg stays scratch_reg for parity).
                                         self.state.local_bindings.insert_pair(
@@ -540,14 +519,12 @@ impl EmitWalker {
                                                 if cfg!(debug_assertions) {
                                                     eprintln!("[emit_block_body_arm] App (tail call) at index {}", i);
                                                 }
-                                                self.emit_call_expr(lambda_id, target_name.to_string(),
-                                                    &app_children[1..], arena);
+                                                self.emit_call_expr(lambda_id, child_id, target_name.to_string(), arena);
                                             } else {
                                                 if cfg!(debug_assertions) {
                                                     eprintln!("[emit_block_body_arm] App (statement call) at index {}", i);
                                                 }
-                                                self.emit_call_stmt(lambda_id, target_name.to_string(),
-                                                    &app_children[1..], arena);
+                                                self.emit_call_stmt(lambda_id, child_id, target_name.to_string(), arena);
                                             }
                                         }
                             }

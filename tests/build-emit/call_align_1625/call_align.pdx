@@ -40,6 +40,18 @@ module CallAlign = structure {
   pub let t6 : (u64, u64, u64, u64, u64, u64) -> i64 !{crypto, mem} @{paideia.crypto} =
     fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> ChaCha20Poly1305::seal(a, b, c, d, e, f)
 
+  // Parameters read after the call stay saved across it (#1627, #1653).
+  pub let w7_live : (u64, u64, u64, u64, u64, u64) -> u64 =
+    fn (a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> {
+      c7(a, b, c, d, e, f, 7u64)
+      a + b + c + d + e + f
+    }
+  pub let t3_live : (u64, u64, u64) -> u64 !{crypto, mem} @{paideia.crypto} =
+    fn (a: u64, b: u64, c: u64) -> {
+      Argon2id::derive(a, b, c)
+      c
+    }
+
   pub let ms1 : (u64) -> u64 = fn (x: u64) -> x @abi("ms")
   pub let sysv3 : (u64, u64, u64) -> u64 = fn (x: u64, y: u64, z: u64) -> x @abi("sysv")
   pub let bridge_ms : (u64) -> u64 = fn (a: u64) -> ms1(a)
