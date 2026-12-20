@@ -49,6 +49,7 @@ use paideia_as_parser::Parser;
 mod addr_of;
 mod addr_of_pass;
 mod callee_saved;
+mod const_fold;
 mod data_pass;
 mod diagnostics;
 mod elf;
@@ -439,6 +440,7 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
     );
 
     // Phase-5-m4-003 / Phase 14 PA14-r14-008: data table + ring buffer synthesis.
+    const_fold::fold_static_initialisers(&source_map, &mut lowering);
     data_pass::populate_data_table(&arena, &source_map, file, &mut lowering, &mut sink);
 
     // PA-r15-009b (#1032): populate jump tables after data table population.

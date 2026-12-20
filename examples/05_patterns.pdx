@@ -11,7 +11,6 @@ enum Choice {
 module Patterns = structure {
   // Tuple destructuring in let (irrefutable).
   let (a, b) = (10, 20)
-  let sum = a + b
 
   // Exhaustive match.
   let rank = fn (c: Choice) -> match c {

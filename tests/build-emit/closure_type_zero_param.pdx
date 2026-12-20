@@ -6,5 +6,5 @@
 module ClosureTypeZeroParam = structure {
   pub let f : || -> u64 = || 42u64
 
-  pub let result : u64 = f()
+  pub let result : () -> u64 !{} @{} = fn (_: ()) -> f()
 }

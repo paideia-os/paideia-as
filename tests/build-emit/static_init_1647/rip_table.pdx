@@ -1,0 +1,9 @@
+// The operand form names the same symbols as `&a`, but it used to compile to no table at all.
+module RipTable = structure {
+  pub let a : u64 = 1
+  pub let b : u64 = 2
+  pub let table : [u64; 2] = [
+    (rip + a),
+    (rip + b),
+  ]
+}

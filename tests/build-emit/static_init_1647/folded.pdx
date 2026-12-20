@@ -1,0 +1,18 @@
+// Every initialiser here is a constant expression, so each has exact bytes.
+module Folded = structure {
+  enum E { Some1(u64), None1 }
+  struct R { x: u64, y: u32 }
+  let BASE : u64 = 0x40
+  let COUNT : u64 = 3
+  pub let neg : u64 = -1
+  pub let inverted : u64 = ~0xF
+  pub let shifted : u64 = 1 << 11
+  pub let product : u64 = BASE * COUNT + 1
+  pub let chained : u64 = (product - 1) >> 2
+  pub let table : [u32; 4] = [-1, BASE, (COUNT | 4), 100 / 7]
+  pub let rec : R = R { x: BASE + 8, y: -2 }
+  pub let payload : E = E::Some1(COUNT % 2)
+  pub let alias : u64 = later
+  pub let later : u64 = 9
+  let nothing = ()
+}

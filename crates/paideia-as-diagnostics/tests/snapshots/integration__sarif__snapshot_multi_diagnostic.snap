@@ -2035,13 +2035,13 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
-                "text": "A module-level `let` with an array-literal initialiser emits one\npacked element per encodable child; it used to emit whatever it got with no\nreconciliation against the declared type. Two silent under-allocations were\npossible:\n\n  1. the initialiser list is shorter (or longer) than the declared `[T; N]`.\n     paideia-os `_frame_meta : [u64; 1024]` was written with 992 elements and\n     linked at 7936 bytes instead of 8192, leaving the last 32 slots aliasing\n     the next symbol in the section;\n  2. an element is not an encodable integer constant — a negative literal, a\n     named constant, an arithmetic expression — in which case the packing loop\n     skipped it entirely and the symbol came out short by that element.\n\nBoth are now rejected and the symbol is not emitted. Fix the initialiser to\nlist exactly N encodable constants, or use the repeat form `[v; N]` (see\nP0211), or declare the binding `uninit` to get an N-sized zeroed `.bss`\nreservation.\n\nScope: this guard fires only when at least one element encoded, i.e. when the\narray-literal path actually produced a partial symbol. An array in which\n*nothing* encodes — such as a table of symbol addresses — emits no data entry\nand therefore no symbol at all, so a use of it fails loudly at link time as an\nundefined symbol rather than silently reading short storage. That is a separate\ngap, not an arity mismatch.\n"
+                "text": "A module-level `let` with an array-literal initialiser emits one packed element\nper child. The build rejects two cases, in which the symbol would be too short:\n\n  1. the initialiser list is shorter (or longer) than the declared `[T; N]`.\n     paideia-os `_frame_meta : [u64; 1024]` was written with 992 elements and\n     linked at 7936 bytes instead of 8192, leaving the last 32 slots aliasing\n     the next symbol in the section;\n  2. an element is neither a constant (see T0582) nor `&symbol` in an 8-byte\n     slot. `(rip + symbol)` is an instruction operand, not a value: write\n     `&symbol` for the absolute address.\n\nFix the initialiser to list exactly N such elements, or use the repeat form\n`[v; N]` (see P0211), or declare the binding `uninit` to get an N-sized zeroed\n`.bss` reservation.\n"
               },
               "helpUri": "https://paideia-os.org/diagnostics/T0576",
               "id": "T0576",
               "name": "Array initialiser arity mismatch",
               "shortDescription": {
-                "text": "array literal element count does not match the storage the symbol declares"
+                "text": "array literal does not fill the storage the symbol declares"
               }
             },
             {
@@ -2112,6 +2112,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
               "name": "Bind-and-match on an enum larger than 16 bytes",
               "shortDescription": {
                 "text": "`x @ Variant` on a stack-form enum is not supported"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "A module-level `let` that is not a function is data, so its value must be known\nat build time: an integer or `bool` literal, the name of an immutable\nmodule-level `let` with such a value, or `- ~ + * & | ^ << >> / %` over those.\nArithmetic is 64-bit and wraps; `>>`, `/` and `%` fold only for non-negative\noperands, because signed and unsigned results differ otherwise. Strings,\narrays, records, enum values, `uninit` and `&function` have their own forms.\nSuch a binding used to get no storage and no diagnostic. Compute the value in a\nfunction instead, or write out the constant.\n"
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0582",
+              "id": "T0582",
+              "name": "Static initialiser is not a constant",
+              "shortDescription": {
+                "text": "a module-level `let` value cannot be computed at build time"
               }
             },
             {

@@ -10,7 +10,4 @@ module References = structure {
   // &mut T parameter form.
   let zero_ref: (&mut u64) -> () =
     fn (r: &mut u64) -> ()
-
-  // Reference type as field.
-  let null_ref: &u64 = null
 }

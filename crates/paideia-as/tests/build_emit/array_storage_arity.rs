@@ -115,40 +115,17 @@ fn short_array_initialiser_is_rejected_with_t0576() {
 
 #[test]
 fn unencodable_array_element_is_rejected_with_t0576() {
-    // `[u64; 4] = [1, 2, k, 4]` where `k` is a binding, not a constant: the
+    // `[u64; 4] = [1, 2, k, 4]` where `k` is mutable, not a constant: the
     // packing loop used to skip `k` and emit a 24-byte symbol.
     let out = run_build(build_emit("pa1309_array_arity_unencodable.pdx"));
     out.assert_diag("T0576");
 }
 
 #[test]
-fn array_with_no_encodable_elements_is_out_of_t0576_scope() {
-    // Issue #1310 scope boundary. When NOTHING encodes, the ArrayLit data
-    // branch never claimed the array — it emits no data entry and therefore no
-    // symbol, which is a *link*-time failure for any user, not a silent short
-    // read. paideia-os `_klog_files : [u64; 205] = [(rip + name_file_0), ...]`
-    // is the live instance. T0576 is deliberately scoped to partial emission
-    // and must not fire here; widening it would report an arity mismatch for
-    // an unimplemented element shape.
-    //
-    // This test pins the boundary in both directions: the build must succeed,
-    // and the symbol must be absent rather than present-and-undersized.
+fn array_with_no_encodable_elements_is_rejected_with_t0576() {
+    // Such an array used to get no symbol and no diagnostic.
     let out = run_build(build_emit("pa1310_array_all_unencodable.pdx"));
-    out.assert_ok();
-    assert!(
-        !out.stderr_contains("T0576"),
-        "T0576 must not fire when no element encodes:\n{}",
-        out.stderr
-    );
-
-    let bytes = out.artifact_bytes();
-    let file = object::File::parse(&*bytes).expect("object should parse the ELF");
-    assert!(
-        !file
-            .symbols()
-            .any(|s| s.name().unwrap_or("") == "all_unencodable"),
-        "the array emits no data entry, so no symbol should exist (see #1310)"
-    );
+    out.assert_diag("T0576");
 }
 
 #[test]

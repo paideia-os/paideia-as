@@ -82,7 +82,7 @@ under-allocations:
    elements — 62 rows of sixteen where the author intended 64. It linked at
    7936 bytes. Indices 992..1023 aliased the next symbol.
 2. **Unencodable element.** A named binding, an arithmetic expression, or a
-   negative literal (which parses as `ExprPrefix`, not `ExprLiteral`) matches
+   negative literal (which parses as `ExprPrefix`, not `ExprLiteral`) matched
    neither `if`, contributing no bytes and no diagnostic. `[u64; 4] = [1, 2, k, 4]`
    emitted 24 bytes.
 
@@ -96,17 +96,14 @@ StringLiteral truncate/pad path — or, when there is no type annotation, agains
 the number of elements actually written. Mismatch emits `T0576` and the entry is
 not pushed.
 
-**Scope — the guard requires that this branch actually claimed the array.**
-`T0576` fires only when at least one element encoded. An array in which
-*nothing* encodes is not a partially-emitted symbol; it is a shape this branch
-does not own. paideia-os `_klog_files : [u64; 205] = [(rip + name_file_0), ...]`
-is an array of symbol-address relocations: it produces no data entry, therefore
-no symbol, and `readelf` finds nothing under that name in the linked image. That
-is a real gap ([#1310](https://github.com/paideia-os/paideia-as/issues/1310)),
-but a materially different one — a reference to a missing symbol is an
-undefined-symbol *link* error, loud and immediate, whereas a short symbol is a
-silent runtime overwrite. Reporting an arity mismatch for an unimplemented
-element shape would also be a misleading message. The two cases stay separate.
+**Scope — every array (#1647).** The guard first fired only when some element
+encoded, so an array in which nothing encoded vanished from the object. It now
+covers both, and names the first bad element. Constant expressions and immutable
+module constants are folded to literals beforehand (`cmd_build/const_fold.rs`),
+and `&symbol` is an element in an 8-byte slot (#1310). `(rip + symbol)` is
+rejected: it spells a pc-relative operand, not the absolute address a data slot
+holds. The same rule covers scalars (`T0582`), record fields (`T0536`) and enum
+payloads (`T0555`).
 
 **Design choice — reject rather than zero-pad.** Padding a short initialiser to
 the declared length would produce a correctly sized symbol and hide the authoring

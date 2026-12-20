@@ -55,10 +55,8 @@ pub fn encode_ir_value_sized(arena: &IrArena, node_id: IrNodeId, width: u8) -> O
     let node = arena.get(node_id)?;
     match node.kind {
         IrKind::Literal => arena.literal_values().get(node_id).map(|v| pack_int_le(v, width)),
-        IrKind::Borrow => {
-            // Fnptr field: emit width bytes of zeros (placeholder for relocation)
-            Some(vec![0u8; width as usize])
-        }
+        // Zeros for the relocation, which is 8 bytes and would spill out of a narrower field.
+        IrKind::Borrow => (width == 8).then(|| vec![0u8; 8]),
         IrKind::ArrayLit | IrKind::RecordCons | IrKind::EnumCons | IrKind::InlineBytes => {
             // #1159: Composites carry their own size; check that encoded bytes match declared width.
             let bytes = encode_ir_value(arena, node_id)?;
@@ -134,6 +132,10 @@ pub fn encode_enum_cons(arena: &IrArena, enum_cons_id: IrNodeId) -> Option<Vec<u
 
     // Encode payload and place at payload_offset
     let payload_children = arena.children(enum_cons_id);
+    // Only a lone payload has a known width, so several could not be placed at their offsets.
+    if payload_children.len() > 1 {
+        return None;
+    }
     for &payload_id in payload_children {
         // Issue #1160: For Literal children, consult the primitive width table for tight-pack encoding.
         let payload_bytes = match arena.get(payload_id).map(|n| n.kind) {
@@ -146,15 +148,7 @@ pub fn encode_enum_cons(arena: &IrArena, enum_cons_id: IrNodeId) -> Option<Vec<u
             _ => encode_ir_value(arena, payload_id)?,
         };
         let offset = layout.payload_offset as usize;
-        if offset + payload_bytes.len() <= bytes.len() {
-            bytes[offset..offset + payload_bytes.len()].copy_from_slice(&payload_bytes);
-        } else {
-            // Payload extends beyond enum size; truncate to fit
-            let copyable = bytes.len() - offset;
-            if copyable > 0 {
-                bytes[offset..].copy_from_slice(&payload_bytes[..copyable]);
-            }
-        }
+        bytes.get_mut(offset..offset + payload_bytes.len())?.copy_from_slice(&payload_bytes);
     }
 
     Some(bytes)
@@ -411,6 +405,17 @@ pub fn first_unencodable_field(arena: &IrArena, record_id: IrNodeId) -> Option<I
             }
     }
     None
+}
+
+/// The first field of a record whose value does not encode at its declared width, with that width.
+#[must_use]
+pub fn first_misfit_field(arena: &IrArena, record_id: IrNodeId) -> Option<(IrNodeId, u8)> {
+    let layout = arena.finalised_record_layouts().get(*arena.record_layout_table().get(record_id)?)?;
+    let values = arena.children(record_id).iter().skip(1);
+    values
+        .zip(&layout.fields)
+        .map(|(&id, field)| (id, field.size))
+        .find(|&(id, width)| encode_ir_value_sized(arena, id, width).is_none())
 }
 
 #[cfg(test)]

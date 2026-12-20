@@ -1642,32 +1642,22 @@ deprecated = false
 severity = "error"
 category = "type"
 title = "Array initialiser arity mismatch"
-brief = "array literal element count does not match the storage the symbol declares"
+brief = "array literal does not fill the storage the symbol declares"
 description = """
-A module-level `let` with an array-literal initialiser emits one
-packed element per encodable child; it used to emit whatever it got with no
-reconciliation against the declared type. Two silent under-allocations were
-possible:
+A module-level `let` with an array-literal initialiser emits one packed element
+per child. The build rejects two cases, in which the symbol would be too short:
 
   1. the initialiser list is shorter (or longer) than the declared `[T; N]`.
      paideia-os `_frame_meta : [u64; 1024]` was written with 992 elements and
      linked at 7936 bytes instead of 8192, leaving the last 32 slots aliasing
      the next symbol in the section;
-  2. an element is not an encodable integer constant — a negative literal, a
-     named constant, an arithmetic expression — in which case the packing loop
-     skipped it entirely and the symbol came out short by that element.
+  2. an element is neither a constant (see T0582) nor `&symbol` in an 8-byte
+     slot. `(rip + symbol)` is an instruction operand, not a value: write
+     `&symbol` for the absolute address.
 
-Both are now rejected and the symbol is not emitted. Fix the initialiser to
-list exactly N encodable constants, or use the repeat form `[v; N]` (see
-P0211), or declare the binding `uninit` to get an N-sized zeroed `.bss`
-reservation.
-
-Scope: this guard fires only when at least one element encoded, i.e. when the
-array-literal path actually produced a partial symbol. An array in which
-*nothing* encodes — such as a table of symbol addresses — emits no data entry
-and therefore no symbol at all, so a use of it fails loudly at link time as an
-undefined symbol rather than silently reading short storage. That is a separate
-gap, not an arity mismatch.
+Fix the initialiser to list exactly N such elements, or use the repeat form
+`[v; N]` (see P0211), or declare the binding `uninit` to get an N-sized zeroed
+`.bss` reservation.
 """
 since = "0.21.0"
 deprecated = false
@@ -1768,6 +1758,24 @@ title = "Bind-and-match on an enum larger than 16 bytes"
 brief = "`x @ Variant` on a stack-form enum is not supported"
 description = "An outer binder (`x @ Variant`) is lowered only for register-form enums (16 bytes or less). A larger enum is matched through a pointer to its stack copy, which the binder cannot name yet. Drop the binder and refer to the scrutinee's own name, binding it with `let` first if it is an expression."
 since = "0.43.3"
+deprecated = false
+
+[diagnostic.T0582]
+severity = "error"
+category = "type"
+title = "Static initialiser is not a constant"
+brief = "a module-level `let` value cannot be computed at build time"
+description = """
+A module-level `let` that is not a function is data, so its value must be known
+at build time: an integer or `bool` literal, the name of an immutable
+module-level `let` with such a value, or `- ~ + * & | ^ << >> / %` over those.
+Arithmetic is 64-bit and wraps; `>>`, `/` and `%` fold only for non-negative
+operands, because signed and unsigned results differ otherwise. Strings,
+arrays, records, enum values, `uninit` and `&function` have their own forms.
+Such a binding used to get no storage and no diagnostic. Compute the value in a
+function instead, or write out the constant.
+"""
+since = "0.43.10"
 deprecated = false
 
 [diagnostic.P0282]
