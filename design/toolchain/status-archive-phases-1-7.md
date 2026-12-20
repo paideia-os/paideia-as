@@ -1,3 +1,5 @@
+> Archived 2026-12-20 (paideia-as#1640): the phase-by-phase log through Phase 7. STATUS.md now describes the present.
+
 # paideia-as Phase 7 status (in-flight, m2 active)
 
 **Phase 7 m2-001 (PA7C-m2-001) implementation in-flight.** Entry gate G8 requirements met; Phase 7 activates byte-emit closures (instruction payload materialization + IR shape completion for unsafe blocks) and self-hosting Tier 1 foundations. **PA7C-m2-001**: `Mnemonic::estimated_size(&[Operand]) -> u32` for offset tracking in unsafe-block emission; extended `register_name_to_regid` with 8/16/32-bit sub-registers (al/cl/dl/bl, ax/cx/dx/bx/si/di/bp/sp, eax/ecx/.../r15d); IrKind::RawInstruction + IrKind::Unsafe arms in emit_walker for unsafe-lambda elaboration + instruction-payload lookup; T0526 diagnostic for missing instruction-side-table entries; 7 integration fixtures (outb, hlt, cli, mov_reg_reg, mov_reg_imm, swapgs, sti_hlt) with iced-x86 round-trip tests. Encoder width-agnostic MOV dispatch noted; follow-up PA7C-m2-001a filed for width-aware sub-register encoding (use wide-register forms in fixtures for now). Workspace test total: 2660+ (added 41 new tests across IR + elaborator).

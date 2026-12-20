@@ -1,6 +1,6 @@
 # paideia-as
 
-**Current workspace version:** `v0.37.0` (paideia-fmt COMPLETE at FMT-17; paideia-as-unicode COMPLETE at UNI-16).
+**Current workspace version:** `v0.43.8` (checked by `crates/paideia-as/tests/readme_version.rs` against `Cargo.toml`; see `CHANGELOG.md`).
 
 `paideia-as` is the Rust-based toolchain for the
 [PaideiaOS](https://github.com/paideia-os/paideia-os) project —
@@ -234,11 +234,9 @@ dispatches write per-primitive scratch CHANGELOGs under
 bumps `workspace.version` at batch close
 (`feedback_paideia_as_parallel_changelog`).
 
-Current status: **`v0.37.0`** — paideia-fmt COMPLETE at FMT-17 and
-paideia-as-unicode COMPLETE at UNI-16; both subjects now carry
-only polish follow-ups, not regressions. All satellite crates
-listed in the table above are consumed by at least one downstream
-paideia-os component.
+Current status: the verifier era. v0.40–v0.43 (December 2026) added narrow ALU and keyword
+labels, the callee-saved verifier (B1711), strict symbol binding by default, aligned calls and
+parallel-move argument setup. `STATUS.md` lists what is open.
 
 ## Where to read next
 
