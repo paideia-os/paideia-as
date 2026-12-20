@@ -3180,6 +3180,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
             },
             {
               "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "A data access that binds to a function reads or writes its machine code, and a call that binds to data jumps into it. The linker rejects the link whatever the two bindings are, since a weak definition would otherwise give way silently. Rename one of the two definitions."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/B1712",
+              "id": "B1712",
+              "name": "symbol defined as code and as data",
+              "shortDescription": {
+                "text": "one input defines the name as a function and another as data"
+              }
+            },
+            {
+              "defaultConfiguration": {
                 "level": "warning"
               },
               "fullDescription": {

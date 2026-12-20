@@ -371,6 +371,15 @@ description = "Callers keep values in rbx, rbp and r12-r15 (plus rsi and rdi und
 since = "0.41.0"
 deprecated = false
 
+[diagnostic.B1712]
+severity = "error"
+category = "binary"
+title = "symbol defined as code and as data"
+brief = "one input defines the name as a function and another as data"
+description = "A data access that binds to a function reads or writes its machine code, and a call that binds to data jumps into it. The linker rejects the link whatever the two bindings are, since a weak definition would otherwise give way silently. Rename one of the two definitions."
+since = "0.43.12"
+deprecated = false
+
 [diagnostic.P0240]
 severity = "error"
 category = "parser"

@@ -11,12 +11,13 @@
 //! Diagnostic codes:
 //! - B1700: undefined symbol (no exporting PAX found)
 //! - B1701: unbound capability (no export matches an import)
+//! - B1712: one name defined as code in one input and as data in another
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticSink, Severity};
-use paideia_as_emitter_pax::{ExportsSection, ImportsSection, SectionType, SymBinding, SymTab};
+use paideia_as_emitter_pax::{ExportsSection, ImportsSection, SectionType, SymBinding, SymEntry, SymTab};
 
 use crate::parse::ParsedPax;
 
@@ -73,6 +74,31 @@ fn find_section_content_by_type(pax: &ParsedPax, ty: SectionType) -> Option<&[u8
     None
 }
 
+/// What a defined symbol names, from the type of the section it lives in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DefKind {
+    Code,
+    Data,
+}
+
+impl DefKind {
+    fn of(pax: &ParsedPax, entry: &SymEntry) -> Option<Self> {
+        let section = pax.section_table.sections.get(usize::try_from(entry.section_index).ok()?)?;
+        match section.ty {
+            SectionType::Code => Some(Self::Code),
+            SectionType::RoData | SectionType::Data | SectionType::Bss => Some(Self::Data),
+            _ => None,
+        }
+    }
+
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Code => "code",
+            Self::Data => "data",
+        }
+    }
+}
+
 /// Run the resolve phase across all parsed inputs.
 ///
 /// 1. Walk every input's SymTab; index defined symbols (section_index != 0xFFFFFFFF)
@@ -89,6 +115,9 @@ pub fn resolve_inputs(inputs: &[ParsedPax], sink: &mut dyn DiagnosticSink) -> Op
     let mut pax_files = vec![];
     let mut had_errors = false;
 
+    // First non-local definition of each name: its kind and input.
+    let mut def_kinds: HashMap<u64, (DefKind, usize)> = HashMap::new();
+
     // Phase 1: Index all defined symbols from all PAX files.
     for (pax_index, pax) in inputs.iter().enumerate() {
         if let Some(symtab_bytes) = find_section_content_by_type(pax, SectionType::Symtab)
@@ -99,6 +128,17 @@ pub fn resolve_inputs(inputs: &[ParsedPax], sink: &mut dyn DiagnosticSink) -> Op
                 if entry.section_index != 0xFFFFFFFF {
                     let hash = entry.blake3_name_hash;
                     let local_idx_u64 = local_idx as u64;
+
+                    // Weak or strong, a data access must never bind to code (#1612).
+                    if entry.binding != SymBinding::Local
+                        && let Some(kind) = DefKind::of(pax, entry)
+                    {
+                        let (first_kind, first_pax) = *def_kinds.entry(hash).or_insert((kind, pax_index));
+                        if first_kind != kind {
+                            had_errors = true;
+                            let _ = sink.emit(kind_mismatch(hash, (first_kind, &inputs[first_pax]), (kind, pax)));
+                        }
+                    }
 
                     // Strong symbols win over Weak
                     match global_symbol_table.bindings.get(&hash) {
@@ -245,6 +285,21 @@ pub fn resolve_inputs(inputs: &[ParsedPax], sink: &mut dyn DiagnosticSink) -> Op
     }
 }
 
+/// B1712: `hash` names code in one input and data in another.
+fn kind_mismatch(hash: u64, first: (DefKind, &ParsedPax), second: (DefKind, &ParsedPax)) -> Diagnostic {
+    let code = paideia_as_diagnostics::DiagnosticCode::new(Category::B, Severity::Error, 1712)
+        .expect("B1712 should be valid");
+    Diagnostic::error(code)
+        .message(format!(
+            "symbol {hash:#018x} is {} in {} but {} in {}",
+            first.0.noun(),
+            first.1.path.display(),
+            second.0.noun(),
+            second.1.path.display(),
+        ))
+        .finish()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,6 +407,47 @@ mod tests {
         }
 
         final_bytes
+    }
+
+    /// An input whose section 0 has type `kind` and defines `name_hash` there.
+    fn defining(kind: SectionType, binding: SymBinding, name_hash: u64, path: &str) -> crate::parse::ParsedPax {
+        let entry = SymEntry::new(0, 8, 0, binding, paideia_as_emitter_pax::SymVisibility::Default, 0, name_hash);
+        let bytes = SymTab { entries: vec![entry] }.to_bytes();
+        let mut section_table = SectionTable::new();
+        section_table.push(Section { ty: kind, ..Section::code(0, 0) });
+        section_table.push(Section { ty: SectionType::Symtab, ..Section::code(0, bytes.len() as u64) });
+        crate::parse::ParsedPax {
+            path: PathBuf::from(path),
+            header: PaxHeader::new(Architecture::X86_64),
+            section_table,
+            bytes,
+        }
+    }
+
+    #[test]
+    fn weak_data_meeting_a_function_of_its_name_is_an_error() {
+        let inputs = [
+            defining(SectionType::Data, SymBinding::Weak, 0xA0D1, "record.pax"),
+            defining(SectionType::Code, SymBinding::Global, 0xA0D1, "client.pax"),
+        ];
+        let mut sink = paideia_as_diagnostics::VecSink::new();
+        assert!(resolve_inputs(&inputs, &mut sink).is_none());
+        let codes: Vec<String> = sink.diagnostics().iter().map(|d| d.code().to_string()).collect();
+        assert_eq!(codes, ["B1712"]);
+        let msg = sink.diagnostics()[0].message().to_string();
+        assert!(msg.contains("data in record.pax") && msg.contains("code in client.pax"), "{msg}");
+    }
+
+    #[test]
+    fn same_kind_and_local_definitions_do_not_clash() {
+        let inputs = [
+            defining(SectionType::Code, SymBinding::Weak, 0xC0DE, "a.pax"),
+            defining(SectionType::Code, SymBinding::Global, 0xC0DE, "b.pax"),
+            defining(SectionType::Bss, SymBinding::Local, 0xC0DE, "c.pax"),
+        ];
+        let mut sink = paideia_as_diagnostics::VecSink::new();
+        assert!(resolve_inputs(&inputs, &mut sink).is_some());
+        assert_eq!(sink.count(), 0);
     }
 
     #[test]
