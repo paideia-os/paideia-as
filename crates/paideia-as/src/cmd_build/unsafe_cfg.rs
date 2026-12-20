@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use paideia_as_ir::instruction::{AluOp, Instruction, Mnemonic, Operand};
+use paideia_as_ir::instruction::Instruction;
+pub(super) use paideia_as_ir::rsp_flow::{first_operand_is_read_only, successors};
 use paideia_as_ir::{IrArena, IrNodeId};
 
 /// One function's instructions in emission order, with its local labels.
@@ -46,61 +47,4 @@ pub(super) fn fn_streams<'a>(
             FnStream { lambda_id, name, ids, instrs, labels }
         })
         .collect()
-}
-
-fn local_target(inst: &Instruction, labels: &HashMap<&str, usize>) -> Option<usize> {
-    match inst.operands.first() {
-        Some(Operand::LabelRef { name, addend: 0 }) => labels.get(name.as_str()).copied(),
-        _ => None,
-    }
-}
-
-/// Intra-function successors of instruction `i`; paths that leave the function have none.
-pub(super) fn successors(i: usize, instrs: &[&Instruction], labels: &HashMap<&str, usize>) -> Vec<usize> {
-    let inst = instrs[i];
-    let next = (i + 1 < instrs.len()).then_some(i + 1);
-    match inst.mnemonic {
-        Mnemonic::Ret
-        | Mnemonic::Iret
-        | Mnemonic::Iretq
-        | Mnemonic::Sysret
-        | Mnemonic::Ud2
-        | Mnemonic::FarJmp => Vec::new(),
-        // A non-local jmp is a tail call or jump table: the path leaves the function.
-        Mnemonic::Jmp => local_target(inst, labels).into_iter().collect(),
-        Mnemonic::Jcc(_) => next.into_iter().chain(local_target(inst, labels)).collect(),
-        _ => next.into_iter().collect(),
-    }
-}
-
-/// True when the mnemonic never writes its first operand (it only reads it, or the
-/// operand is a source like `div`'s divisor).
-pub(super) fn first_operand_is_read_only(inst: &Instruction) -> bool {
-    match inst.mnemonic {
-        Mnemonic::Imul => inst.operands.len() == 1,
-        Mnemonic::AluSized { op, .. } => op == AluOp::Test,
-        Mnemonic::MovCr { write } | Mnemonic::MovDr { write } => write,
-        Mnemonic::Vmovdqu { is_store } => is_store,
-        m => matches!(
-            m,
-            Mnemonic::Cmp
-                | Mnemonic::CmpSized { .. }
-                | Mnemonic::Test
-                | Mnemonic::Bt { .. }
-                | Mnemonic::Push
-                | Mnemonic::Call
-                | Mnemonic::Jmp
-                | Mnemonic::Jcc(_)
-                | Mnemonic::Out { .. }
-                | Mnemonic::Ltr
-                | Mnemonic::Invpcid
-                | Mnemonic::Mul
-                | Mnemonic::Div
-                | Mnemonic::Idiv
-                | Mnemonic::Ucomisd
-                | Mnemonic::Ucomiss
-                | Mnemonic::Comisd
-                | Mnemonic::Comiss
-        ),
-    }
 }

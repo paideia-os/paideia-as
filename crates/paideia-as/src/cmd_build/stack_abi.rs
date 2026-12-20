@@ -7,21 +7,18 @@
 use std::collections::{HashMap, HashSet};
 
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
-use paideia_as_ir::instruction::{InstrMode, Instruction, Mnemonic, Operand, RegId};
-use paideia_as_ir::{IrArena, IrNodeId, abi};
+use paideia_as_ir::{IrArena, IrNodeId};
+use paideia_as_ir::instruction::{Instruction, Mnemonic, RegId};
+pub(super) use paideia_as_ir::rsp_flow::{SPL, State, transfer, writes};
+use paideia_as_ir::rsp_flow::solve;
 
 use super::callee_saved;
-use super::unsafe_cfg::{first_operand_is_read_only, fn_streams, successors};
-
-/// Low-byte aliases of rsp/rbp in the `RegId` numbering.
-pub(super) const SPL: RegId = RegId(33);
-const BPL: RegId = RegId(34);
+use super::unsafe_cfg::fn_streams;
 
 /// One unsafe-bodied function to verify.
 pub(super) struct UnsafeFn {
     pub lambda_id: u32,
-    /// `off` at the first instruction: 0 after a `call`, 8 for an ISR whose CPU
-    /// frame carries an error code (the CPU aligns rsp before pushing the frame).
+    /// `off` at the first instruction; see `EmitPassState::entry_rsp_offset`.
     pub entry_off: i64,
     /// GPRs that must hold their entry value at `ret`; empty where no `ret` is expected (ISRs).
     pub callee_saved: &'static [RegId],
@@ -31,28 +28,6 @@ pub(super) struct UnsafeFn {
 pub(super) enum Finding {
     MisalignedCall { at: usize, off: i64 },
     UnbalancedRet { at: usize, off: i64 },
-}
-
-/// `None` = unknown. `frame` is `off` at the last `mov rbp, rsp` while rbp still holds it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct State {
-    pub off: Option<i64>,
-    pub frame: Option<i64>,
-}
-
-impl State {
-    pub(super) fn entry(entry_off: i64) -> State {
-        State { off: Some(entry_off), frame: None }
-    }
-
-    pub(super) fn join(self, other: State) -> State {
-        let agree = |a: Option<i64>, b: Option<i64>| if a == b { a } else { None };
-        State { off: agree(self.off, other.off), frame: agree(self.frame, other.frame) }
-    }
-
-    fn shift(self, delta: i64) -> State {
-        State { off: self.off.and_then(|o| o.checked_add(delta)), ..self }
-    }
 }
 
 /// Verify every function in `fns`; returns at most one diagnostic per (function, kind).
@@ -96,25 +71,7 @@ pub(super) fn verify(
 
 /// Forward dataflow over one function's instruction stream.
 pub(super) fn analyze(instrs: &[&Instruction], labels: &HashMap<&str, usize>, entry_off: i64) -> Vec<Finding> {
-    // Push width differs outside long mode; out of scope.
-    if instrs.is_empty() || instrs.iter().any(|i| i.mode != InstrMode::Mode64) {
-        return Vec::new();
-    }
-    let mut states: Vec<Option<State>> = vec![None; instrs.len()];
-    states[0] = Some(State { off: Some(entry_off), frame: None });
-    let mut work = vec![0usize];
-    while let Some(i) = work.pop() {
-        let Some(s) = states[i] else { continue };
-        let out = transfer(instrs[i], s);
-        for succ in successors(i, instrs, labels) {
-            let merged = states[succ].map_or(out, |old| old.join(out));
-            if states[succ] != Some(merged) {
-                states[succ] = Some(merged);
-                work.push(succ);
-            }
-        }
-    }
-
+    let states = solve(instrs, labels, entry_off);
     let mut call = None;
     let mut ret = None;
     for (at, (inst, s)) in instrs.iter().zip(&states).enumerate() {
@@ -132,51 +89,11 @@ pub(super) fn analyze(instrs: &[&Instruction], labels: &HashMap<&str, usize>, en
     call.into_iter().chain(ret).collect()
 }
 
-pub(super) fn transfer(inst: &Instruction, s: State) -> State {
-    use Operand::{MemSib, Reg};
-    const RSP: RegId = abi::RSP;
-    const RBP: RegId = abi::RBP;
-    match (&inst.mnemonic, inst.operands.as_slice()) {
-        (Mnemonic::Push | Mnemonic::Pushfq, _) => s.shift(8),
-        (Mnemonic::Popfq, _) => s.shift(-8),
-        (Mnemonic::Pop, [Reg(RSP)]) => State { off: None, ..s },
-        (Mnemonic::Pop, [Reg(RBP)]) => State { frame: None, ..s.shift(-8) },
-        (Mnemonic::Pop, _) => s.shift(-8),
-        (Mnemonic::Sub, [Reg(RSP), Operand::Imm64(v)]) => s.shift(*v),
-        (Mnemonic::Add, [Reg(RSP), Operand::Imm64(v)]) => {
-            v.checked_neg().map_or(State { off: None, ..s }, |d| s.shift(d))
-        }
-        (Mnemonic::Mov, [Reg(RSP), Reg(RBP)]) => State { off: s.frame, ..s },
-        (Mnemonic::Mov, [Reg(RBP), Reg(RSP)]) => State { frame: s.off, ..s },
-        (Mnemonic::Lea, [Reg(RSP), MemSib { base: RBP, index: None, disp, .. }]) => {
-            State { off: s.frame.map(|k| k - i64::from(*disp)), ..s }
-        }
-        (Mnemonic::Lea, [Reg(RSP), MemSib { base: RSP, index: None, disp, .. }]) => {
-            s.shift(-i64::from(*disp))
-        }
-        _ => State {
-            off: if writes(inst, [RSP, SPL]) { None } else { s.off },
-            frame: if writes(inst, [RBP, BPL]) { None } else { s.frame },
-        },
-    }
-}
-
-/// Conservative: treats the first register operand as written unless the
-/// mnemonic only reads it; exchanges write every register operand.
-pub(super) fn writes(inst: &Instruction, regs: [RegId; 2]) -> bool {
-    let hit = |op: &Operand| matches!(op, Operand::Reg(r) if regs.contains(r));
-    match inst.mnemonic {
-        _ if first_operand_is_read_only(inst) => false,
-        Mnemonic::Xchg | Mnemonic::LockXadd { .. } => inst.operands.iter().any(hit),
-        _ => inst.operands.first().is_some_and(hit),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paideia_as_ir::SmallVec;
-    use paideia_as_ir::instruction::{AluOp, IntWidth};
+    use paideia_as_ir::instruction::{AluOp, InstrMode, IntWidth, Operand};
+    use paideia_as_ir::{SmallVec, abi};
 
     fn ins(mnemonic: Mnemonic, ops: &[Operand]) -> Instruction {
         Instruction {

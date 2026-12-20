@@ -30,6 +30,20 @@ pub enum LoopContext {
 /// Emission-order base reserved per `(unsafe_ir_node_id, statement_index)` (#1270).
 pub type StmtExprOrderBase = HashMap<(u32, usize), u32>;
 
+/// Who owns rsp where a call sequence starts (#1625, #1617).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RspOwner {
+    /// Compiler-emitted code: the frame model gives the depth.
+    #[default]
+    Compiler,
+    /// A statement inside an `unsafe` body. `depth` is what the hand-written asm
+    /// holds below the return address there, when `rsp_flow` can follow it.
+    Author {
+        /// Bytes pushed since entry; `None` when unknown.
+        depth: Option<u32>,
+    },
+}
+
 /// Tracks emission state during IR traversal.
 ///
 /// Accumulates instructions keyed by IrNodeId and tracks byte offsets
@@ -320,10 +334,8 @@ pub struct EmitPassState {
     /// statement's real instructions, so they land in their true position.
     pub(crate) unsafe_stmt_expr_order_base: StmtExprOrderBase,
 
-    /// True while lowering statements inside an `unsafe` block: the
-    /// surrounding hand-written asm owns rsp, so call sites cannot derive
-    /// their alignment (#1625).
-    pub(crate) rsp_author_owned: bool,
+    /// Who owns rsp for the statement being lowered; see [`RspOwner`].
+    pub(crate) rsp_owner: RspOwner,
 
     /// Bytes pushed or reserved by enclosing call sequences whose CALL is
     /// still pending, e.g. around a nested call at argument position 0.
@@ -372,7 +384,7 @@ impl Default for EmitPassState {
             unsafe_stmt_expr_order_base: Default::default(),
             atomic_bindings: Default::default(),
             struct_field_endian: Default::default(),
-            rsp_author_owned: false,
+            rsp_owner: RspOwner::Compiler,
             inflight_call_bytes: 0,
         }
     }
@@ -581,6 +593,14 @@ impl EmitPassState {
     #[must_use]
     pub fn was_frame_prologue_emitted(&self, lambda_id: u32) -> bool {
         self.emitted_frame_prologue.contains(&lambda_id)
+    }
+
+    /// Bytes counted as pushed at `lambda_id`'s first instruction: 8 for an
+    /// ISR whose CPU frame carries an error code (the CPU aligns rsp before
+    /// pushing the frame), else 0.
+    #[must_use]
+    pub fn entry_rsp_offset(&self, lambda_id: u32) -> i64 {
+        if self.lambda_interrupt(lambda_id).is_some_and(|a| a.has_error_code) { 8 } else { 0 }
     }
 
     /// True if `push rbp` has run or will run before the next instruction

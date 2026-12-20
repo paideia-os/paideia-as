@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.43.8 — 2026-12-20 — frame padding counts every prologue push
+
+  * A call lowered inside an `unsafe` body pads from the rsp depth the hand-written asm holds at that statement (#1617). The MS shadow-space and SysV-bridge pads assumed nothing pushed since entry, so `push rbp; push r15; push r14; sub rsp, 40; call` was 8 off; plain calls got no pad. A call that was aligned keeps its bytes; where the depth is unknown the old pad stays.
+  * `paideia_as_ir::rsp_flow` holds the rsp dataflow. The B1709–B1711 verifiers and the call emitter share it, so the pad is the one B1709 checks.
+  * Tests: `build_emit::frame_pad_1617` (four shapes B1709 flagged, and a pre-padded MS call that keeps `sub rsp, 40`), `rsp_flow` unit tests.
+  * paideia-os objects are byte-identical: its B1709 rows are hand-written `call`s.
+
+Closes #1617.
+
 ## v0.43.7 — 2026-12-18 — REX for sil/dil/spl/bpl
 
   * `mov_b rsi, [rdx]` encoded `8a 32`, which is `mov dh, [rdx]`: rsi kept its value and bits 8–15 of rdx were overwritten (#1633). At 8 bits, ids 4–7 now always mean spl/bpl/sil/dil and get an empty REX (`40 8a 32`). ah/ch/dh/bh have their own ids, `RegId::AH`..`RegId::BH` (69–72), and `RegId::byte_reg` reads any id at 8 bits.

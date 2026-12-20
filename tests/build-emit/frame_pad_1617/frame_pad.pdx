@@ -1,0 +1,69 @@
+// paideia-as#1617: a call lowered inside an unsafe body pads from the asm's tracked rsp depth.
+// Every body starts with raw asm: a leading call statement lands outside the symbol.
+module FramePad = structure {
+  pub let ms1 : (u64) -> u64 = fn (x: u64) -> x @abi("ms")
+  pub let sysv3 : (u64, u64, u64) -> u64 = fn (x: u64, y: u64, z: u64) -> x @abi("sysv")
+  pub let c1 : (u64) -> u64 = fn (a: u64) -> a
+
+  pub let ms_after_frame : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "author frame, then an MS call",
+    block: {
+      push rbp;
+      mov rbp, rsp;
+      ms1(a);
+      mov rsp, rbp;
+      pop rbp;
+      ret
+    }
+  }
+
+  pub let sysv_after_push : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "odd push, then a SysV bridge call",
+    block: {
+      push rbx;
+      sysv3(a, a, a);
+      pop rbx;
+      ret
+    }
+  }
+
+  pub let plain_after_two_pushes : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "even pushes, then a plain call",
+    block: {
+      push rbx;
+      push r12;
+      c1(a);
+      pop r12;
+      pop rbx;
+      ret
+    }
+  }
+
+  pub let plain_in_loop : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the back edge agrees on the depth at the labelled call",
+    block: {
+      push rbx;
+      push r12;
+      mov rbx, rdi;
+      plain_in_loop_top:
+      c1(a);
+      sub rbx, 1;
+      jne plain_in_loop_top;
+      pop r12;
+      pop rbx;
+      ret
+    }
+  }
+
+  pub let ms_compensated : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "author already padded for the entry-parity bump",
+    block: {
+      push rbx;
+      sub rsp, 8;
+      ms1(a);
+      add rsp, 8;
+      pop rbx;
+      ret
+    }
+  }
+}

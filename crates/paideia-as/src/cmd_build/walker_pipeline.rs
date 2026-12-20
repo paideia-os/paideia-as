@@ -488,7 +488,7 @@ pub(super) fn run_walker_pipeline(
                     let isr = state.lambda_interrupt(lambda_id);
                     super::stack_abi::UnsafeFn {
                         lambda_id,
-                        entry_off: if isr.is_some_and(|a| a.has_error_code) { 8 } else { 0 },
+                        entry_off: state.entry_rsp_offset(lambda_id),
                         callee_saved: match (isr, state.lambda_abi(lambda_id)) {
                             (Some(_), _) => &[],
                             (None, paideia_as_ir::CallingConvention::Ms) => &paideia_as_ir::abi::MS_CALLEE_SAVED,

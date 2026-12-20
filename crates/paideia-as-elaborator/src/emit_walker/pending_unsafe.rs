@@ -8,6 +8,7 @@ use paideia_as_diagnostics::{Diagnostic, DiagnosticCode};
 use paideia_as_ir::{IrArena, IrKind, IrNodeId};
 
 use super::EmitWalker;
+use crate::emit_pass_state::RspOwner;
 
 impl EmitWalker {
     /// Phase 7 m4-003: Emit pending unsafe-block statement bodies.
@@ -21,8 +22,10 @@ impl EmitWalker {
         arena: &mut IrArena,
         typer: Option<&paideia_as_types::TypeInterner>,
     ) {
-        // Hand-written asm around these statements owns rsp (#1625).
-        let outer_owned = core::mem::replace(&mut self.state.rsp_author_owned, true);
+        // Hand-written asm around these statements owns rsp (#1625); calls pad
+        // from its tracked depth where known (#1617).
+        let depths = self.author_statement_depths(&pending, arena);
+        let outer_owner = core::mem::replace(&mut self.state.rsp_owner, RspOwner::Author { depth: None });
         for id_u32 in pending {
             let Some(unsafe_id) = IrNodeId::new(id_u32) else { continue };
 
@@ -70,6 +73,8 @@ impl EmitWalker {
                             .unsafe_stmt_expr_order_base
                             .get(&(id_u32, child_idx))
                             .copied();
+                        let depth = reserved_base.and_then(|base| depths.get(&base).copied());
+                        self.state.rsp_owner = RspOwner::Author { depth };
                         match reserved_base {
                             Some(reserved_base) => {
                                 let resume_from = self.state.next_emission_order;
@@ -109,7 +114,7 @@ impl EmitWalker {
         // inside an unsafe block — is silently dropped: never reaches
         // `resolve_var_operands` or the encoder, and .text simply omits it
         // with no diagnostic.
-        self.state.rsp_author_owned = outer_owned;
+        self.state.rsp_owner = outer_owner;
         self.sync_state_instructions_to_arena(arena);
     }
 

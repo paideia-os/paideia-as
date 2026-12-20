@@ -45,6 +45,7 @@ pub mod parallel_move;
 pub mod pretty;
 pub mod record_layout;
 pub mod return_record_layout;
+pub mod rsp_flow;
 pub mod section_attr;
 pub mod sret_frame_slots;
 pub mod side_table;

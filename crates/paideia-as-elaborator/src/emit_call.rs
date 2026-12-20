@@ -470,8 +470,8 @@ impl EmitWalker {
         } else {
             match self.call_align_pad(seq_pushes, arena) {
                 Some(pad) => pad,
-                // rsp is author-owned: cross-ABI calls keep the entry-parity
-                // assumption they always made; plain calls are left alone.
+                // Author-owned rsp that `rsp_flow` cannot follow: cross-ABI calls
+                // keep the entry-parity assumption; plain calls are left alone.
                 None if callee_abi == CallingConvention::Ms || !bridge_saves.is_empty() => {
                     abi::call_align_pad(8 + seq_pushes)
                 }
