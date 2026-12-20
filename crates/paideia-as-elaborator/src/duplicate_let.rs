@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use paideia_as_ast::{AstArena, ItemData, NodeId};
+use paideia_as_ast::{AstArena, ItemData, NodeId, NodeKind};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity, SourceMap, Span};
 
 use crate::lower_type::get_ident_text;
@@ -21,6 +21,8 @@ struct Binding {
     scope: NodeId,
     name: String,
     span: Span,
+    /// False for `let x = ()`: it has no bytes, so it never reaches the symbol table.
+    symbol: bool,
 }
 
 /// `M0316` for each `let`, public or private, whose name its own structure already binds.
@@ -28,7 +30,7 @@ struct Binding {
 pub fn check_duplicate_lets(ast: &AstArena, source_map: &SourceMap, root: NodeId) -> Vec<Diagnostic> {
     let mut first: HashMap<(NodeId, String), Span> = HashMap::new();
     let mut diags = Vec::new();
-    for Binding { scope, name, span } in bindings(ast, source_map, root) {
+    for Binding { scope, name, span, .. } in bindings(ast, source_map, root) {
         if let Some(&at) = first.get(&(scope, name.clone())) {
             let msg = format!("`{name}` is already bound in this structure, at line {}", line(source_map, at));
             diags.push(conflict(Category::M, M_DUPLICATE_LET, msg, span, at));
@@ -45,7 +47,10 @@ pub fn check_duplicate_lets(ast: &AstArena, source_map: &SourceMap, root: NodeId
 pub fn check_symbol_collisions(ast: &AstArena, source_map: &SourceMap, root: NodeId) -> Vec<Diagnostic> {
     let mut first: HashMap<String, (NodeId, Span)> = HashMap::new();
     let mut diags = Vec::new();
-    for Binding { scope, name, span } in bindings(ast, source_map, root) {
+    for Binding { scope, name, span, symbol } in bindings(ast, source_map, root) {
+        if !symbol {
+            continue;
+        }
         match first.get(&name) {
             Some(&(other, at)) if other != scope => {
                 let msg = format!(
@@ -90,11 +95,19 @@ fn collect(ast: &AstArena, source_map: &SourceMap, node: NodeId, scope: NodeId, 
                 collect(ast, source_map, item, node, out);
             }
         }
-        Some(ItemData::Let { name, .. }) => {
+        Some(ItemData::Let { name, value, .. }) => {
             if let (Ok(text), Some(n)) = (get_ident_text(ast, *name, source_map), ast.get(*name)) {
-                out.push(Binding { scope, name: text, span: n.span });
+                let symbol = !is_unit(ast, source_map, *value);
+                out.push(Binding { scope, name: text, span: n.span, symbol });
             }
         }
         _ => {}
     }
+}
+
+fn is_unit(ast: &AstArena, source_map: &SourceMap, value: NodeId) -> bool {
+    let Some(node) = ast.get(value).filter(|n| n.kind == NodeKind::ExprLiteral) else { return false };
+    let start = node.span.byte_start() as usize;
+    let text = source_map.content(node.span.file()).get(start..start + node.span.byte_len() as usize);
+    text.is_some_and(|t| t.chars().all(|c| matches!(c, '(' | ')') || c.is_whitespace()))
 }

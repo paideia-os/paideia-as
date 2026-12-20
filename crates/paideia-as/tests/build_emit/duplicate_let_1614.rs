@@ -53,3 +53,13 @@ fn one_name_in_two_modules_is_legal_source_but_cannot_be_emitted() {
         assert!(out.stderr_contains("`f` is also bound in another module of this file, at line 4"), "{}", out.stderr);
     }
 }
+
+#[test]
+fn a_unit_binding_has_no_symbol_to_collide() {
+    build("unit_twice.pdx").assert_ok();
+}
+
+#[test]
+fn functor_bodies_collide_like_structures() {
+    build("functors.pdx").assert_diag("error[B1703]");
+}

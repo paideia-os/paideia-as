@@ -1,0 +1,8 @@
+module Functors = structure {
+  module F = functor (X : S) -> structure {
+    pub let make : (u64) -> u64 !{} @{} = fn (x: u64) -> x
+  }
+  module G = functor (X : S) -> structure {
+    pub let make : (u64) -> u64 !{} @{} = fn (x: u64) -> x + 1
+  }
+}

@@ -1,0 +1,4 @@
+module UnitTwice = structure {
+  module A = structure { let nothing = () }
+  module B = structure { let nothing = () }
+}
