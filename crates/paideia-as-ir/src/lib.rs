@@ -13,6 +13,7 @@ pub mod addr_of;
 pub mod anf;
 mod arena;
 pub mod binding_name;
+pub mod block_label;
 pub mod borrow;
 pub mod call_meta;
 pub mod captures_table;

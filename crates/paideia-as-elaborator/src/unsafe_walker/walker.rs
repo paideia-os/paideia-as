@@ -13,6 +13,7 @@ use paideia_as_ir::record_layout::{RecordLayout, RecordTypeId};
 use paideia_as_ir::{IrArena, IrNodeId};
 
 use crate::LocalBindingTable;
+use super::block_labels::BlockLabels;
 use super::diag::{u_code, U_DUPLICATE_LABEL, U_UNSUPPORTED_STMT_IN_UNSAFE};
 
 /// #1270: number of `emission_order` ticks reserved for each `StmtExpr`
@@ -123,7 +124,7 @@ impl UnsafeWalker {
                                 {
                                     // Phase 6 m4-002: Two-pass processing for labels.
                                     // Pass 1: Collect all label declarations into a HashMap.
-                                    let mut labels: HashMap<String, u32> = HashMap::new();
+                                    let mut labels = BlockLabels::new(ir_node_id_u32);
                                     for &stmt_id in block {
                                         if let Some(ast_stmt_node) = ast.get(stmt_id)
                                             && ast_stmt_node.kind == NodeKind::StmtLabel {
@@ -143,7 +144,7 @@ impl UnsafeWalker {
                                                                         + span.byte_len())
                                                                         as usize];
                                                             // Check for duplicate label (U1609)
-                                                            if labels.contains_key(label_text) {
+                                                            if !labels.declare(label_text) {
                                                                 let diag = Diagnostic::error(u_code(
                                                                     U_DUPLICATE_LABEL,
                                                                 ))
@@ -155,20 +156,14 @@ impl UnsafeWalker {
                                                                 .finish();
                                                                 let _ = sink.emit(diag.clone());
                                                                 diags.push(diag);
-                                                            } else {
-                                                                // Store label with a placeholder byte offset (0 for now)
-                                                                labels.insert(
-                                                                    label_text.to_string(),
-                                                                    0,
-                                                                );
                                                             }
                                                         }
                                             }
                                     }
 
                                     // Collect labels from this unsafe block into all_labels
-                                    for (label_name, offset) in labels.iter() {
-                                        all_labels.insert(label_name.clone(), *offset);
+                                    for label_name in labels.scoped_names() {
+                                        all_labels.insert(label_name, 0);
                                     }
 
                                     // Pass 2: Process instructions and check label references.
@@ -192,7 +187,7 @@ impl UnsafeWalker {
                                                                     ..(span.byte_start()
                                                                         + span.byte_len())
                                                                         as usize];
-                                                            pending_labels.push(label_text.to_string());
+                                                            pending_labels.push(labels.scoped(label_text));
                                                         }
                                             } else if ast_stmt_node.kind
                                                 == NodeKind::StmtInstruction

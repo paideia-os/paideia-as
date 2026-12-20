@@ -1,0 +1,26 @@
+// paideia-as#1656: two functions declare `out`; each jump reaches its own.
+module SharedLabel = structure {
+  pub let first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "backward jump to its own label",
+    block: {
+      mov rax, rdi;
+      out:
+      add rax, 1;
+      cmp rax, 10;
+      jb out;
+      ret
+    }
+  }
+
+  pub let second : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "forward jump to its own label",
+    block: {
+      mov rax, rdi;
+      cmp rax, 5;
+      jae out;
+      xor rax, rax;
+      out:
+      ret
+    }
+  }
+}

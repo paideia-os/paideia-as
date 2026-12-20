@@ -21,6 +21,7 @@ use super::diag::{
     u_code, U_MALFORMED_OPERAND, U_SYMBOLREF_NOT_SUPPORTED, U_UNEXPECTED_OPERANDS,
     U_NARROW_REG_WIDENED, U_UNKNOWN_LABEL, U_UNKNOWN_MNEMONIC, U_UNRESOLVED_FIELD_OFFSET,
 };
+use super::block_labels::BlockLabels;
 use super::mnemonic_table::resolve_mnemonic;
 use super::operand::{parse_operand_from_ast, OperandError};
 use super::register::{get_register_name, register_name_width};
@@ -51,7 +52,7 @@ impl UnsafeWalker {
         sink: &mut dyn DiagnosticSink,
         source_map: &paideia_as_diagnostics::SourceMap,
         record_layouts: &HashMap<RecordTypeId, RecordLayout>,
-        labels: &HashMap<String, u32>,
+        labels: &BlockLabels,
         local_bindings: &LocalBindingTable,
         instr_mode: InstrMode,
         enabled_features: &HashSet<CpuFeature>,
@@ -218,7 +219,7 @@ impl UnsafeWalker {
         // Check each operand to see if it's a LabelRef and verify it exists in the labels map.
         for operand in &parsed_operands {
             if let Operand::LabelRef { name, .. } = operand
-                && !labels.contains_key(name) {
+                && !labels.owns(name) {
                     // U1610: Unknown label reference
                     let stmt_span = ast.get(stmt_id).map(|n| n.span).unwrap_or_else(|| {
                         paideia_as_diagnostics::Span::new(

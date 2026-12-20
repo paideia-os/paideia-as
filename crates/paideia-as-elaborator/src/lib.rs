@@ -218,5 +218,5 @@ pub use return_record_cons_pass::populate_return_record_cons_slots;
 pub use return_record_layout_pass::populate_return_record_layouts;
 pub use struct_registry::{StructRegistry, build_struct_registry};
 pub use two_phase::{TwoPhaseReservation, activate_reservation, reserve_two_phase_borrow};
-pub use unsafe_walker::{OperandError, UnsafeWalker, parse_operand_from_ast, resolve_mnemonic};
+pub use unsafe_walker::{BlockLabels, OperandError, UnsafeWalker, parse_operand_from_ast, resolve_mnemonic};
 pub use walker_pass_state::{PositionIndexWriter, WalkerPassState};

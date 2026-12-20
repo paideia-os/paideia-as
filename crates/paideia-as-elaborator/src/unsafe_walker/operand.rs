@@ -11,6 +11,7 @@ use paideia_as_ir::record_layout::{RecordLayout, RecordTypeId};
 
 use crate::LocalBindingTable;
 
+use super::block_labels::BlockLabels;
 use super::immediate::parse_immediate_from_literal;
 use super::memory::{parse_deref_operand, parse_memory_from_memref};
 use super::register::{get_register_name, parse_register_from_ident};
@@ -68,7 +69,7 @@ pub fn parse_operand_from_ast(
     record_layouts: &HashMap<RecordTypeId, RecordLayout>,
     mnemonic: Mnemonic,
     local_bindings: &LocalBindingTable,
-    labels: &HashMap<String, u32>,
+    labels: &BlockLabels,
 ) -> Result<Operand, OperandError> {
     let node = ast.get(operand_node).ok_or(OperandError::MalformedOperand(
         ast.get(operand_node).map(|n| n.span).unwrap_or_else(|| {
@@ -90,8 +91,8 @@ pub fn parse_operand_from_ast(
                         }
 
                         // Issue #900: Check if it's a local label reference before symbol fallback
-                        if supports_label_ref(mnemonic) && labels.contains_key(&name) {
-                            return Ok(Operand::LabelRef { name, addend: 0 });
+                        if supports_label_ref(mnemonic) && labels.contains(&name) {
+                            return Ok(Operand::LabelRef { name: labels.scoped(&name), addend: 0 });
                         }
                     }
 
@@ -122,8 +123,8 @@ pub fn parse_operand_from_ast(
                                 }
 
                                 // Issue #900: Check if it's a local label reference before symbol fallback
-                                if supports_label_ref(mnemonic) && labels.contains_key(&name) {
-                                    return Ok(Operand::LabelRef { name, addend: 0 });
+                                if supports_label_ref(mnemonic) && labels.contains(&name) {
+                                    return Ok(Operand::LabelRef { name: labels.scoped(&name), addend: 0 });
                                 }
                             }
 
@@ -179,8 +180,8 @@ pub fn parse_operand_from_ast(
                         if local_bindings.get(&name).is_some() {
                             return Ok(Operand::Var { name });
                         }
-                        if supports_label_ref(mnemonic) && labels.contains_key(&name) {
-                            return Ok(Operand::LabelRef { name, addend: 0 });
+                        if supports_label_ref(mnemonic) && labels.contains(&name) {
+                            return Ok(Operand::LabelRef { name: labels.scoped(&name), addend: 0 });
                         }
                     }
 

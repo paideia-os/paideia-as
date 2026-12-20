@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
 use paideia_as_encoder::stages_imm_via_r11;
 use paideia_as_ir::instruction::{AluOp, ByteReg, InstrMode, Instruction, IntWidth, Mnemonic, Operand, RegId};
-use paideia_as_ir::{IrArena, IrNodeId, abi};
+use paideia_as_ir::{IrArena, IrNodeId, abi, block_label};
 
 use super::unsafe_cfg::{fn_streams, successors};
 
@@ -248,8 +248,8 @@ fn render_op(op: &Operand) -> String {
             s + "]"
         }
         Operand::MemSeg { seg, inner } => format!("{}:{}", format!("{seg:?}").to_lowercase(), render_op(inner)),
-        Operand::SymbolRef { name, .. } | Operand::LabelRef { name, .. } => name.clone(),
-        Operand::MemRipRelSym { name, .. } => format!("[rip + {name}]"),
+        Operand::SymbolRef { name, .. } | Operand::LabelRef { name, .. } => block_label::written(name).to_string(),
+        Operand::MemRipRelSym { name, .. } => format!("[rip + {}]", block_label::written(name)),
         other => format!("{other:?}"),
     }
 }

@@ -47,6 +47,7 @@
 //! - `tests` — unit tests (unchanged).
 
 // --- Internal submodules ---
+mod block_labels;
 mod diag;
 mod immediate;
 mod memory;
@@ -71,6 +72,7 @@ pub use diag::{
     U_UNKNOWN_LABEL, U_UNKNOWN_MNEMONIC, U_UNRESOLVED_FIELD_OFFSET,
     U_UNSUPPORTED_STMT_IN_UNSAFE,
 };
+pub use block_labels::BlockLabels;
 pub use mnemonic_table::resolve_mnemonic;
 pub use operand::{parse_operand_from_ast, OperandError};
 pub use walker::{UnsafeWalkOutput, UnsafeWalker};
