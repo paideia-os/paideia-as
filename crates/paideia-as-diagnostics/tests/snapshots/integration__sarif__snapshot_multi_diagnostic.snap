@@ -1318,6 +1318,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
             },
             {
               "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
+                "text": "A structure binds each `let` name once, public or private: symbols are keyed by name, so a second binding would replace the first. Rename or delete one of them. Nested modules are separate scopes, and a `let` inside a function body may shadow. `build` still rejects one name in two modules of a file (B1703), because object symbols carry no module path."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/M0316",
+              "id": "M0316",
+              "name": "Name bound twice in one structure",
+              "shortDescription": {
+                "text": "a module-level `let` name is already bound in the same structure"
+              }
+            },
+            {
+              "defaultConfiguration": {
                 "level": "warning"
               },
               "fullDescription": {
@@ -3029,7 +3043,7 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
-                "text": "When emitting the ELF symbol table, one or more symbols violated layout invariants: (a) a symbol's range [st_value, st_value + st_size) exceeded its section's bounds, or (b) two symbols share the same name. Symbol names must be unique, and each symbol must fit within its containing section. This usually indicates a bug in the encoder or elaborator."
+                "text": "When emitting the ELF symbol table, one or more symbols violated layout invariants: (a) a symbol's range [st_value, st_value + st_size) exceeded its section's bounds, or (b) two symbols share the same name. Symbol names must be unique, and each symbol must fit within its containing section. The source causes (b) by binding one name in two modules of a file; the message then names both places. Any other case usually indicates a bug in the encoder or elaborator."
               },
               "helpUri": "https://paideia-os.org/diagnostics/B1703",
               "id": "B1703",

@@ -265,6 +265,12 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
         for d in paideia_as_elaborator::check_effect_cap_coupling(&arena, &source_map, root) {
             let _ = sink.emit(d);
         }
+        for d in paideia_as_elaborator::check_duplicate_lets(&arena, &source_map, root) {
+            let _ = sink.emit(d);
+        }
+        for d in paideia_as_elaborator::check_symbol_collisions(&arena, &source_map, root) {
+            let _ = sink.emit(d);
+        }
     }
 
     // PA-r17-010a (#1070): Build struct registry before lowering.

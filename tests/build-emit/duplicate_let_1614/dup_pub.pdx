@@ -1,0 +1,6 @@
+// `g` was compiled against the first `f`, then linked to the second.
+module DupPub = structure {
+  pub let f : (u64) -> u64 !{} @{} = fn (x: u64) -> x + 1
+  pub let g : (u64) -> u64 !{} @{} = fn (x: u64) -> f(x)
+  pub let f : (u64) -> u64 !{} @{} = fn (x: u64) -> x + 2
+}

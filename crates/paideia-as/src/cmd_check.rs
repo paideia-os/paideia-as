@@ -85,9 +85,17 @@ pub fn run(input: &Path, dump_ir: bool, sarif: Option<&Path>, quiet: bool) -> Ex
             &mut parser_sink,
         )
         .with_source_dir(input.parent().map(|p| p.to_path_buf()));
-        let _ = p.parse_source_file();
+        let root = p.parse_source_file().ok();
         for d in parser_sink.into_diagnostics() {
             let _ = sink.emit(d);
+        }
+        // A broken tree would only add noise.
+        if let Some(root) = root
+            && sink.error_count() == 0
+        {
+            for d in paideia_as_elaborator::check_duplicate_lets(&arena, &source_map, root) {
+                let _ = sink.emit(d);
+            }
         }
     }
 

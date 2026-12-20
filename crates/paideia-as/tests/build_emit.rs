@@ -28,6 +28,7 @@ mod build_emit {
     pub mod frame_pad_1617;
     pub mod unsafe_stmt_entry_1641;
     pub mod reproducible_1643;
+    pub mod duplicate_let_1614;
     pub mod parallel_move_1629;
     pub mod pointer_call_1631;
     pub mod bss_array_length_const;

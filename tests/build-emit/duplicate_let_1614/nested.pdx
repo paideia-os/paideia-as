@@ -1,0 +1,10 @@
+// `A.call_f` names `A.f`, but the object could hold only one symbol `f`.
+module Nested = structure {
+  module A = structure {
+    pub let f : (u64) -> u64 !{} @{} = fn (x: u64) -> x + 1
+    pub let call_f : (u64) -> u64 !{} @{} = fn (x: u64) -> f(x)
+  }
+  module B = structure {
+    pub let f : (u64) -> u64 !{} @{} = fn (x: u64) -> x + 2
+  }
+}
