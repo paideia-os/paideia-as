@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.43.12 — 2026-12-20 — parameters survive calls and lets; labels belong to their block
+
+  * A call saves every caller-saved register whose binding is read after it, match guards included, and only those; a block `let` never takes a live parameter's register (T0527 when none is free). Before, RDI/RSI were lost across calls and a `let` could overwrite a parameter: the kernel's `buddy_init` stored the wrong range base and `idt_word0` built its type byte from address bits (#1653, #1654).
+  * Instruction ids derived inside the emit walker no longer collide with the unsafe walker's, which handed one function's instructions to another (#1652).
+  * `@abi("ms")` functions read parameters 5 and up; B1708 refuses `@no_frame` with MS stack parameters (#1630).
+  * Labels are scoped to their `unsafe` block, so functions may share a label name; the kernel's screen-reader objects jumped into another function (#1656). `[rip + label]` resolves to the block's label without a relocation (#1619).
+  * Each ISR's save, body and restore sit inside its own symbol (#1644).
+  * -O1 rewrites follow program order and never delete or straddle a function entry or label target; tailcall Pattern E keeps its push, fuse-load-store keeps the load and a store whose address the load overwrote (#1646).
+  * The PAX linker rejects a name defined as code and as data (B1712) (#1612).
+  * Tests: runtime `derived_ids_1652_value`, `ms_stack_params_1630_value`, `call_liveness_1653_value`; build_emit `block_labels_1656`, `label_address_1619`, `interrupt_layout_1644`, `optimize_layout_1646`, `derived_ids_1652`, `let_pool_spent_t0527`; `binding_liveness`, peephole, tailcall and B1712 units. paideia-os: 7 `src/` objects and 2 satellite objects change.
+
+Closes #1652. Closes #1630. Closes #1653. Closes #1654. Closes #1656. Closes #1619. Closes #1644. Closes #1646. Closes #1612.
+
 ## v0.43.11 — 2026-12-20 — reproducible objects, no duplicate names, no silent initialisers
 
   * Objects that use `match` or `@interrupt` are byte-identical from run to run, and T0557, T0539, S0904 and B1703 report in a fixed order (#1643).
