@@ -550,8 +550,7 @@ impl EmitWalker {
                 };
 
                 // Virtual ID: record_cons_id * 10 + field_idx to sort in order.
-                let inst_id = IrNodeId::new(record_cons_id.get() * 10 + field_idx as u32)
-                    .expect("virtual id");
+                let inst_id = self.derived_id(record_cons_id, 10, field_idx as u32);
                 // #1526 (PAS-DEBT-B4-004): encode_mov now accepts [MemSib, Imm64]
                 // (Fix #1240 plus this issue's true-imm64 lowering), so
                 // estimated_bytes reports the encoder's real byte count and
@@ -582,8 +581,7 @@ impl EmitWalker {
                 };
 
                 // Virtual ID: record_cons_id * 10 + field_idx to sort in order.
-                let inst_id = IrNodeId::new(record_cons_id.get() * 10 + field_idx as u32)
-                    .expect("virtual id");
+                let inst_id = self.derived_id(record_cons_id, 10, field_idx as u32);
                 self.emit_inst(inst_id, inst);
             }
         }

@@ -34,7 +34,7 @@ impl EmitWalker {
         body_id: IrNodeId,
         arena: &IrArena,
     ) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 2, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -69,7 +69,7 @@ impl EmitWalker {
                 emission_order: 0,
             };
             self.emit_inst(main_id, mov_inst);
-            let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+            let ret_id = self.derived_id(lambda_node_id, 2, 1);
             self.emit_ret(ret_id, arena);
             return;
         }
@@ -94,7 +94,7 @@ impl EmitWalker {
 
         self.emit_inst(main_id, mov_inst);
 
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 2, 1);
         self.emit_ret(ret_id, arena);
     }
 
@@ -109,7 +109,7 @@ impl EmitWalker {
     ///
     /// v0.21-001 (#1277): ABI-aware source register selection.
     pub(crate) fn emit_bitnot_lambda(&mut self, lambda_node_id: IrNodeId, arena: &IrArena) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 3).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 3, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -142,10 +142,10 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let not_id = IrNodeId::new(lambda_node_id.get() * 3 + 1).expect("not instr virtual id");
+        let not_id = self.derived_id(lambda_node_id, 3, 1);
         self.emit_inst(not_id, not_inst);
 
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 3 + 2).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 3, 2);
         self.emit_ret(ret_id, arena);
     }
 
@@ -182,7 +182,7 @@ impl EmitWalker {
         shape: CastShape,
         arena: &IrArena,
     ) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 2, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let dst = abi::RAX;
@@ -207,7 +207,7 @@ impl EmitWalker {
             self.emit_inst(main_id, inst);
         }
 
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 2, 1);
         self.emit_ret(ret_id, arena);
     }
 
@@ -215,7 +215,7 @@ impl EmitWalker {
     ///
     /// v0.21-001 (#1277): ABI-aware source register (RDI for SysV, RCX for MS x64).
     pub(crate) fn emit_double_lambda(&mut self, lambda_node_id: IrNodeId, arena: &IrArena) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 2, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -241,7 +241,7 @@ impl EmitWalker {
 
         self.emit_inst(main_id, lea_inst);
 
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 2, 1);
         self.emit_ret(ret_id, arena);
     }
 }

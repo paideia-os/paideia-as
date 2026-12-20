@@ -32,6 +32,7 @@ mod build_emit {
     pub mod static_init_1647;
     pub mod parallel_move_1629;
     pub mod pointer_call_1631;
+    pub mod derived_ids_1652;
     pub mod bss_array_length_const;
     pub mod bss_reloc;
     pub mod call_sym;

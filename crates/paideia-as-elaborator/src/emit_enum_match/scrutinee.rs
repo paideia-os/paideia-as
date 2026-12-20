@@ -220,7 +220,7 @@ impl EmitWalker {
         }
 
         // Stack form: emit mov rax, [rdi+0] (3 bytes: 48 8B 07)
-        let disc_load_id = IrNodeId::new(enum_disc_id.get() * 10).expect("disc load id");
+        let disc_load_id = self.derived_id(enum_disc_id, 10, 0);
         let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
         operands.push(Operand::Reg(abi::RAX)); // RAX
         operands.push(Operand::MemSib {

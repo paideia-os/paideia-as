@@ -115,11 +115,10 @@ fn match_all_wildcard_no_cmp() {
 #[test]
 fn match_cmp_rax_0_imm8_form() {
     // cmp rax, 0 → 48 83 F8 00 (4 bytes for imm8 form)
-    let walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
 
-    // Extract cmp instruction (match_id * 100 + 0 * 10)
-    let _match_id = IrNodeId::new(1).unwrap(); // First (and only) match allocated
-    let cmp_id = IrNodeId::new(100).unwrap();
+    // The first (and only) match is node 1; arm 0's cmp.
+    let cmp_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 0);
     let cmp_inst = walker
         .state()
         .instructions
@@ -138,9 +137,9 @@ fn match_cmp_rax_0_imm8_form() {
 #[test]
 fn match_cmp_rax_128_imm32_form() {
     // cmp rax, 128 → encoder produces 48 81 F8 80 00 00 00 (7 bytes, r/m form)
-    let walker = build_and_walk_match(0, vec![(128, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(0, vec![(128, false, None), (1, true, None)]);
 
-    let cmp_id = IrNodeId::new(100).unwrap();
+    let cmp_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 0);
     let cmp_inst = walker
         .state()
         .instructions
@@ -159,9 +158,9 @@ fn match_cmp_rax_128_imm32_form() {
 #[test]
 fn match_jne_rel32() {
     // jne rel32 should be 6 bytes: 0F 85 XX XX XX XX
-    let walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(0, vec![(0, false, None), (1, true, None)]);
 
-    let jne_id = IrNodeId::new(100 + 1).unwrap();
+    let jne_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 1);
     let jne_inst = walker
         .state()
         .instructions
@@ -176,9 +175,9 @@ fn match_jne_rel32() {
 #[test]
 fn match_discriminant_load_rdi_0() {
     // Stack form (size > 16): mov rax, [rdi+0] → 48 8B 07 (3 bytes)
-    let walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
+    let disc_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 101, 900);
     let disc_load_inst = walker
         .state()
         .instructions
@@ -196,13 +195,13 @@ fn match_discriminant_load_rdi_0() {
 #[test]
 fn match_payload_load_rdi_8_w64() {
     // #1084 (follow-up): Register form (size=16): NO memory load, direct rebind to RDX
-    let walker = build_and_walk_match(
+    let mut walker = build_and_walk_match(
         8,  // payload_size=8 → layout.size=16 (register form)
         vec![(0, false, Some("x".to_string())), (1, true, None)],
     );
 
     // Assert: NO memory load instruction emitted for register form
-    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
+    let payload_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 2);
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(
         payload_load_inst.is_none(),
@@ -219,9 +218,9 @@ fn match_payload_load_rdi_8_w64() {
 #[test]
 fn match_reg_form_omits_disc_load() {
     // Register form (size ≤ 16): discriminant load NOT emitted
-    let walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
+    let disc_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 101, 900);
     let disc_load_inst = walker.state().instructions.get(disc_load_id);
     assert!(disc_load_inst.is_none());
 }
@@ -229,9 +228,9 @@ fn match_reg_form_omits_disc_load() {
 #[test]
 fn match_stack_form_emits_disc_load() {
     // Stack form (size > 16): discriminant load IS emitted
-    let walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(16, vec![(0, false, None), (1, true, None)]);
 
-    let disc_load_id = IrNodeId::new(100 + 900).unwrap();
+    let disc_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 101, 900);
     let disc_load_inst = walker.state().instructions.get(disc_load_id);
     assert!(disc_load_inst.is_some());
 }
@@ -269,13 +268,13 @@ fn match_estimated_offset_advances_correctly() {
 #[test]
 fn match_arm_with_u64_payload_binder_emits_load() {
     // #1084 (follow-up): Register form with payload_binder: NO memory load, direct rebind
-    let walker = build_and_walk_match(
+    let mut walker = build_and_walk_match(
         8,  // payload_size=8 → layout.size=16 (register form)
         vec![(0, false, Some("x".to_string())), (1, true, None)],
     );
 
     // Assert: NO memory load for register form (payload already in RDX)
-    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
+    let payload_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 2);
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(
         payload_load_inst.is_none(),
@@ -286,9 +285,9 @@ fn match_arm_with_u64_payload_binder_emits_load() {
 #[test]
 fn match_arm_no_payload_binder_no_load() {
     // Arm without payload_binder should not emit payload load
-    let walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
+    let mut walker = build_and_walk_match(8, vec![(0, false, None), (1, true, None)]);
 
-    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
+    let payload_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 2);
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(payload_load_inst.is_none());
 }
@@ -296,9 +295,9 @@ fn match_arm_no_payload_binder_no_load() {
 #[test]
 fn match_arm_default_no_payload_load() {
     // Default arm should not emit payload load
-    let walker = build_and_walk_match(8, vec![(0, true, Some("x".to_string()))]);
+    let mut walker = build_and_walk_match(8, vec![(0, true, Some("x".to_string()))]);
 
-    let payload_load_id = IrNodeId::new(100 + 2).unwrap();
+    let payload_load_id = walker.derived_id(IrNodeId::new(1).unwrap(), 100, 2);
     let payload_load_inst = walker.state().instructions.get(payload_load_id);
     assert!(payload_load_inst.is_none());
 }

@@ -1,0 +1,33 @@
+// #1652: `g1`'s instructions had ids computed from its node id (`lambda * 2`, `+ 1`). The unsafe
+// walker allocates `sel`'s instruction nodes after the walk, two of them at those ids, and `g1`'s
+// `lea; ret` replaced them: `sel(1, 6)` returned 2. The clash needs this exact node count.
+module DerivedIds = structure {
+  let f1 : (u64) -> u64 = fn(x : u64) -> x + 1
+  let f2 : (u64) -> u64 = fn(x : u64) -> x + 2
+  let f3 : (u64) -> u64 = fn(x : u64) -> x + 3
+  let f4 : (u64) -> u64 = fn(x : u64) -> x + 4
+  pub let m : (u64, u64) -> u64 = fn(a : u64, b : u64) -> match a {
+    1u64 => b
+    _ => 0u64
+  }
+  let g1 : (u64) -> u64 = fn(x : u64) -> x + 1
+  let g2 : (u64) -> u64 = fn(x : u64) -> x + 2
+  pub let sel : (u64, u64) -> u64 !{} @{} = fn (a: u64, b: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "returns its second argument",
+    block: {
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rdi;
+      mov rax, rsi;
+      ret
+    }
+  }
+  pub let entry : () -> u64 = fn () -> sel(1, 6)
+}

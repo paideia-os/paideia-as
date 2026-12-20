@@ -164,8 +164,8 @@ fn emit_walker_lambda_identity_emits_mov_rax_rdi_ret() {
 
     // Phase-5-m1-003: instructions are stored at virtual node IDs
     // (lambda_id*2, lambda_id*2+1) to ensure proper sorting.
-    let main_id = IrNodeId::new(lambda_id.get() * 2).expect("main instr id");
-    let ret_id = IrNodeId::new(lambda_id.get() * 2 + 1).expect("ret instr id");
+    let main_id = f.walker.derived_id(lambda_id, 2, 0);
+    let ret_id = f.walker.derived_id(lambda_id, 2, 1);
 
     let inst = f.instruction(main_id);
     assert_eq!(inst.mnemonic, Mnemonic::Mov);
@@ -209,9 +209,9 @@ fn emit_walker_lambda_bitnot_emits_mov_rax_rdi_not_rax_ret() {
     walker.walk(&mut arena);
 
     // The 3-instruction bitnot emitter keys on lambda*3 + {0,1,2}.
-    let mov_id = IrNodeId::new(lambda_id.get() * 3).expect("mov instr id");
-    let not_id = IrNodeId::new(lambda_id.get() * 3 + 1).expect("not instr id");
-    let ret_id = IrNodeId::new(lambda_id.get() * 3 + 2).expect("ret instr id");
+    let mov_id = walker.derived_id(lambda_id, 3, 0);
+    let not_id = walker.derived_id(lambda_id, 3, 1);
+    let ret_id = walker.derived_id(lambda_id, 3, 2);
 
     // mov rax, rdi
     let mov_inst = walker
@@ -273,8 +273,8 @@ fn emit_walker_lambda_cast_emits_movsx_rax_edi_ret() {
     walker.walk(&mut arena);
 
     // The 2-instruction cast emitter keys on lambda*2 + {0,1}.
-    let movsx_id = IrNodeId::new(lambda_id.get() * 2).expect("movsx instr id");
-    let ret_id = IrNodeId::new(lambda_id.get() * 2 + 1).expect("ret instr id");
+    let movsx_id = walker.derived_id(lambda_id, 2, 0);
+    let ret_id = walker.derived_id(lambda_id, 2, 1);
 
     // movsx rax, edi
     let movsx_inst = walker
@@ -408,7 +408,7 @@ fn emit_cast_lambda_with_shape_narrowing_emits_single_mov_then_ret() {
     let mut walker = EmitWalker::new();
     walker.emit_cast_lambda_with_shape(lambda_id, shape(8, 4, true, false), &arena);
 
-    let mov_id = IrNodeId::new(lambda_id.get() * 2).expect("mov instr id");
+    let mov_id = walker.derived_id(lambda_id, 2, 0);
     let mov = walker
         .state()
         .instructions
@@ -436,11 +436,11 @@ fn emit_cast_lambda_with_shape_same_width_emits_only_ret() {
     walker.emit_cast_lambda_with_shape(lambda_id, shape(8, 8, true, false), &arena);
 
     // No conversion instruction at node*2.
-    let conv_id = IrNodeId::new(lambda_id.get() * 2).expect("conv id");
+    let conv_id = walker.derived_id(lambda_id, 2, 0);
     assert!(walker.state().instructions.get(conv_id).is_none());
 
     // ret present at node*2+1; offset is just 1 byte.
-    let ret_id = IrNodeId::new(lambda_id.get() * 2 + 1).expect("ret id");
+    let ret_id = walker.derived_id(lambda_id, 2, 1);
     assert_eq!(
         walker.state().instructions.get(ret_id).map(|i| i.mnemonic),
         Some(Mnemonic::Ret)
@@ -484,8 +484,8 @@ fn emit_walker_lambda_double_emits_lea_rdi_rdi_ret() {
 
     // Verify instructions were emitted for the lambda (lea + ret).
     // Phase-5-m1-003: instructions are now stored at virtual node IDs (lambda_id*2, lambda_id*2+1)
-    let main_id = IrNodeId::new(lambda_id.get() * 2).expect("main instr id");
-    let ret_id = IrNodeId::new(lambda_id.get() * 2 + 1).expect("ret instr id");
+    let main_id = walker.derived_id(lambda_id, 2, 0);
+    let ret_id = walker.derived_id(lambda_id, 2, 1);
 
     let inst = walker
         .state()
@@ -563,8 +563,8 @@ fn emit_walker_lambda_add_one_emits_lea_rdi_1_ret() {
 
     // Verify instructions were emitted for the lambda (lea + ret).
     // Phase-5-m1-003: instructions are now stored at virtual node IDs (lambda_id*2, lambda_id*2+1)
-    let main_id = IrNodeId::new(lambda_id.get() * 2).expect("main instr id");
-    let ret_id = IrNodeId::new(lambda_id.get() * 2 + 1).expect("ret instr id");
+    let main_id = walker.derived_id(lambda_id, 2, 0);
+    let ret_id = walker.derived_id(lambda_id, 2, 1);
 
     let inst = walker
         .state()

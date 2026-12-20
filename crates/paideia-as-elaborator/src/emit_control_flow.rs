@@ -65,7 +65,7 @@ impl EmitWalker {
         // Emit TEST instruction: test rdi, rdi (3 bytes: 48 85 FF)
         // Phase 7 m1-001 minimum: assume condition is in rdi (first argument).
         // Full type-directed encoding (cmp vs test) deferred to phase 8.
-        let test_id = IrNodeId::new(branch_node_id.get() * 3).expect("test instr id");
+        let test_id = self.derived_id(branch_node_id, 3, 0);
         let mut test_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         test_operands.push(Operand::Reg(abi::RDI)); // rdi
         test_operands.push(Operand::Reg(abi::RDI)); // rdi
@@ -87,7 +87,7 @@ impl EmitWalker {
         } else {
             &end_label
         };
-        let jz_id = IrNodeId::new(branch_node_id.get() * 3 + 1).expect("jz instr id");
+        let jz_id = self.derived_id(branch_node_id, 3, 1);
         let mut jz_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         jz_operands.push(Operand::LabelRef {
             name: target_label.clone(),
@@ -114,7 +114,7 @@ impl EmitWalker {
 
         if let Some(_else_id) = else_id {
             // Else branch exists: emit jmp to end_label after then_block.
-            let jmp_id = IrNodeId::new(branch_node_id.get() * 3 + 2).expect("jmp instr id");
+            let jmp_id = self.derived_id(branch_node_id, 3, 2);
             let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
             jmp_operands.push(Operand::LabelRef {
                 name: end_label.clone(),
@@ -191,7 +191,7 @@ impl EmitWalker {
 
         // Emit TEST instruction: test rdi, rdi (3 bytes: 48 85 FF)
         // Phase 7 m1-002 minimum: assume condition is in rdi (first argument).
-        let test_id = IrNodeId::new(while_node_id.get() * 4).expect("test instr id");
+        let test_id = self.derived_id(while_node_id, 4, 0);
         let mut test_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         test_operands.push(Operand::Reg(abi::RDI)); // rdi
         test_operands.push(Operand::Reg(abi::RDI)); // rdi
@@ -208,7 +208,7 @@ impl EmitWalker {
         self.emit_inst(test_id, test_inst);
 
         // Emit conditional jump (jnz): Jump if NOT zero to exit_label.
-        let jnz_id = IrNodeId::new(while_node_id.get() * 4 + 1).expect("jnz instr id");
+        let jnz_id = self.derived_id(while_node_id, 4, 1);
         let mut jnz_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         jnz_operands.push(Operand::LabelRef {
             name: exit_label.clone(),
@@ -231,7 +231,7 @@ impl EmitWalker {
         // After body, emit unconditional jump back to top_label.
 
         // Emit unconditional jump (jmp) to top_label (5 bytes: E9 XX XX XX XX)
-        let jmp_id = IrNodeId::new(while_node_id.get() * 4 + 2).expect("jmp instr id");
+        let jmp_id = self.derived_id(while_node_id, 4, 2);
         let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         jmp_operands.push(Operand::LabelRef {
             name: top_label,
@@ -296,7 +296,7 @@ impl EmitWalker {
         // After body, emit unconditional jump back to top_label.
 
         // Emit unconditional jump (jmp) to top_label (5 bytes: E9 XX XX XX XX)
-        let jmp_id = IrNodeId::new(loop_node_id.get() * 4).expect("jmp instr id");
+        let jmp_id = self.derived_id(loop_node_id, 4, 0);
         let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         jmp_operands.push(Operand::LabelRef {
             name: top_label,

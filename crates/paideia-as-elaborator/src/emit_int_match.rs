@@ -244,8 +244,7 @@ impl EmitWalker {
                 // #1241: Route default_label through label_to_instr; register_label captured a
                 // pre-Unsafe-body estimated_offset that drifts once UnsafeWalker prepends
                 // deferred bodies at encode time. Mirrors #1120's fix for end_label.
-                let default_nop_id = IrNodeId::new(match_node_id.get() * 100 + 996)
-                    .expect("default anchor NOP virtual id");
+                let default_nop_id = self.derived_id(match_node_id, 101, 996);
                 self.emit_inst(default_nop_id, Instruction {
                     mnemonic: Mnemonic::Nop,
                     operands: SmallVec::new(),
@@ -267,8 +266,7 @@ impl EmitWalker {
             // #1241: Route arm_label through label_to_instr; register_label captured a
             // pre-Unsafe-body estimated_offset that drifts once UnsafeWalker prepends
             // deferred bodies at encode time. Mirrors #1120's fix for end_label.
-            let arm_nop_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 8)
-                .expect("arm anchor NOP virtual id");
+            let arm_nop_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 8);
             self.emit_inst(arm_nop_id, Instruction {
                 mnemonic: Mnemonic::Nop,
                 operands: SmallVec::new(),
@@ -297,8 +295,7 @@ impl EmitWalker {
                 // SINGLE-ALT PATH: preserve exact original emission (single cmp/jne).
                 // This keeps identical byte-for-byte output for existing non-or fixtures.
                 let pv = alts[0];
-                let cmp_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10)
-                    .expect("cmp id");
+                let cmp_id = self.derived_id(match_node_id, 100, idx as u32 * 10);
                 let mut cmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                 cmp_operands.push(Operand::Reg(abi::RAX)); // RAX
                 cmp_operands.push(Operand::Imm64(pv));
@@ -313,8 +310,7 @@ impl EmitWalker {
                 });
 
                 // Emit jne to next arm or default
-                let jne_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 1)
-                    .expect("jne id");
+                let jne_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 1);
                 let mut jne_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                 jne_operands.push(Operand::LabelRef {
                     name: next_label.clone(),
@@ -335,8 +331,7 @@ impl EmitWalker {
                 let last_idx = alts.len() - 1;
                 for (a_idx, &pv) in alts.iter().enumerate() {
                     // cmp rax, imm(pv) — IrNodeId: match_id*1000 + idx*100 + a_idx*2 + 0
-                    let cmp_id = IrNodeId::new(match_node_id.get() * 1000 + idx as u32 * 100 + a_idx as u32 * 2)
-                        .expect("multi-alt cmp id");
+                    let cmp_id = self.derived_id(match_node_id, 1000, (idx as u32) << 16 | (a_idx as u32) << 1);
                     let mut cmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                     cmp_operands.push(Operand::Reg(abi::RAX));
                     cmp_operands.push(Operand::Imm64(pv));
@@ -351,8 +346,7 @@ impl EmitWalker {
 
                     // if a_idx == last_idx: jne next_label — IrNodeId: match_id*1000 + idx*100 + a_idx*2 + 1
                     // else: je body_label — IrNodeId: match_id*1000 + idx*100 + a_idx*2 + 1
-                    let jcc_id = IrNodeId::new(match_node_id.get() * 1000 + idx as u32 * 100 + a_idx as u32 * 2 + 1)
-                        .expect("multi-alt jcc id");
+                    let jcc_id = self.derived_id(match_node_id, 1000, (idx as u32) << 16 | (a_idx as u32) << 1 | 1);
                     let mut jcc_operands: SmallVec<[Operand; 3]> = SmallVec::new();
 
                     if a_idx == last_idx {
@@ -393,8 +387,7 @@ impl EmitWalker {
                 // #1241: Route body_label through label_to_instr; register_label captured a
                 // pre-Unsafe-body estimated_offset that drifts once UnsafeWalker prepends
                 // deferred bodies at encode time. Mirrors #1120's fix for end_label.
-                let body_nop_id = IrNodeId::new(match_node_id.get() * 1000 + idx as u32 * 100 + 98)
-                    .expect("body anchor NOP virtual id");
+                let body_nop_id = self.derived_id(match_node_id, 1001, idx as u32);
                 self.emit_inst(body_nop_id, Instruction {
                     mnemonic: Mnemonic::Nop,
                     operands: SmallVec::new(),
@@ -461,8 +454,7 @@ impl EmitWalker {
                 self.emit_guard_expression(guard_ir_id, arena);
 
                 // test rax, rax
-                let test_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 6)
-                    .expect("guard test id");
+                let test_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 6);
                 let mut test_ops: SmallVec<[Operand; 3]> = SmallVec::new();
                 test_ops.push(Operand::Reg(abi::RAX));
                 test_ops.push(Operand::Reg(abi::RAX));
@@ -476,8 +468,7 @@ impl EmitWalker {
                 });
 
                 // jz next_label (if guard is false, jump to next arm)
-                let jz_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 7)
-                    .expect("guard jz id");
+                let jz_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 7);
                 let mut jz_ops: SmallVec<[Operand; 3]> = SmallVec::new();
                 jz_ops.push(Operand::LabelRef {
                     name: next_label.clone(),
@@ -499,8 +490,7 @@ impl EmitWalker {
             }
 
             // Emit jmp to end
-            let jmp_id = IrNodeId::new(match_node_id.get() * 100 + idx as u32 * 10 + 3)
-                .expect("jmp id");
+            let jmp_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 3);
             let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
             jmp_operands.push(Operand::LabelRef {
                 name: end_label.clone(),
@@ -526,8 +516,7 @@ impl EmitWalker {
         // #1241: Use insert_label with the NOP anchor id instead of register_label,
         // which would capture a post-NOP estimated_offset (off-by-one).
         if !default_arm_registered {
-            let default_nop_id = IrNodeId::new(match_node_id.get() * 100 + 997)
-                .expect("default nop id");
+            let default_nop_id = self.derived_id(match_node_id, 101, 997);
             let nop_operands: SmallVec<[Operand; 3]> = SmallVec::new();
 
             self.emit_inst(default_nop_id, Instruction {
@@ -545,8 +534,7 @@ impl EmitWalker {
         // End: NOP anchor at end_label
         // #1241: Use insert_label with the NOP anchor id instead of register_label,
         // which would capture a post-NOP estimated_offset (off-by-one).
-        let end_nop_id = IrNodeId::new(match_node_id.get() * 100 + 999)
-            .expect("end nop id");
+        let end_nop_id = self.derived_id(match_node_id, 101, 999);
         let end_nop_operands: SmallVec<[Operand; 3]> = SmallVec::new();
 
         self.emit_inst(end_nop_id, Instruction {

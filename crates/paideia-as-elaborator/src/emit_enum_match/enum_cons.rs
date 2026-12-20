@@ -95,8 +95,7 @@ impl EmitWalker {
             PassingConvention::RegisterPair => {
                 // Register form: RAX = discriminant, RDX = payload (if any)
                 // Emit 1: mov rax, <variant_index>
-                let disc_id = IrNodeId::new(enum_cons_id.get() * 10)
-                    .expect("virtual disc id");
+                let disc_id = self.derived_id(enum_cons_id, 10, 0);
                 let mut disc_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                 disc_operands.push(Operand::Reg(abi::RAX));  // RAX
                 disc_operands.push(Operand::Imm64(variant_index));
@@ -112,8 +111,7 @@ impl EmitWalker {
 
                 // Emit 2 only if payload_size > 0
                 if layout_payload_size > 0 {
-                    let payload_id = IrNodeId::new(enum_cons_id.get() * 10 + 1)
-                        .expect("virtual payload id");
+                    let payload_id = self.derived_id(enum_cons_id, 10, 1);
                     let children = arena.children(enum_cons_id);
                     let payload_child_id = children.first().copied();
 
@@ -168,8 +166,7 @@ impl EmitWalker {
             PassingConvention::Indirect => {
                 // Indirect form: [rdi+0] = disc, [rdi+disc_size] = payload
                 // Emit 1: mov [rdi+0], <disc>
-                let disc_id = IrNodeId::new(enum_cons_id.get() * 10)
-                    .expect("virtual disc id");
+                let disc_id = self.derived_id(enum_cons_id, 10, 0);
                 let mut disc_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                 disc_operands.push(Operand::MemSib {
                     base: abi::RDI,  // RDI (return slot pointer)
@@ -190,8 +187,7 @@ impl EmitWalker {
 
                 if layout_payload_size > 0 {
                     // Emit 2: mov [rdi+disc_size], payload_value or reg
-                    let payload_id = IrNodeId::new(enum_cons_id.get() * 10 + 1)
-                        .expect("virtual payload id");
+                    let payload_id = self.derived_id(enum_cons_id, 10, 1);
                     let children = arena.children(enum_cons_id);
                     let payload_val = children.first().map(|&c| arena.literal_values().get(c).unwrap_or(0))
                         .unwrap_or(0);

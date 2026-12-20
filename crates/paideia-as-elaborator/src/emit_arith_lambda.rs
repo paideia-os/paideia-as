@@ -28,7 +28,7 @@ impl EmitWalker {
             return;
         };
 
-        let main_id = IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 2, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         // PA19-r19-006: Resolve the calling convention and get the first argument register.
@@ -60,7 +60,7 @@ impl EmitWalker {
 
         // Ret: c3 (1 byte)
         // Emit ret as a separate instruction with node_id * 2 + 1 to sort right after
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 2, 1);
         self.emit_ret(ret_id, arena);
     }
 
@@ -75,7 +75,7 @@ impl EmitWalker {
     /// When arg0 is already in RCX (MS x64), the mov rcx, rcx is retained for
     /// structural uniformity; the encoder collapses it to no-op semantics.
     pub(crate) fn emit_shl_const_var_lambda(&mut self, lambda_node_id: IrNodeId, const_val: i64, arena: &IrArena) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 4).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 4, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -111,7 +111,7 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let mov2_id = IrNodeId::new(lambda_node_id.get() * 4 + 1).expect("mov2 instr virtual id");
+        let mov2_id = self.derived_id(lambda_node_id, 4, 1);
         self.emit_inst(mov2_id, mov2_inst);
 
         // Shl rax, cl: 48 d3 e0 (3 bytes)
@@ -128,11 +128,11 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let shl_id = IrNodeId::new(lambda_node_id.get() * 4 + 2).expect("shl instr virtual id");
+        let shl_id = self.derived_id(lambda_node_id, 4, 2);
         self.emit_inst(shl_id, shl_inst);
 
         // Ret: c3 (1 byte)
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 4 + 3).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 4, 3);
         self.emit_ret(ret_id, arena);
     }
 
@@ -152,7 +152,7 @@ impl EmitWalker {
             return;
         };
 
-        let main_id = IrNodeId::new(lambda_node_id.get() * 3).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 3, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -188,11 +188,11 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let shl_id = IrNodeId::new(lambda_node_id.get() * 3 + 1).expect("shl instr virtual id");
+        let shl_id = self.derived_id(lambda_node_id, 3, 1);
         self.emit_inst(shl_id, shl_inst);
 
         // Ret: c3 (1 byte)
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 3 + 2).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 3, 2);
         self.emit_ret(ret_id, arena);
     }
 
@@ -206,7 +206,7 @@ impl EmitWalker {
     /// mov rcx, rdx sequence is safe: the arg0→RAX move runs first, so RCX
     /// is free to receive arg1 before SHL uses CL.
     pub(crate) fn emit_shl_var_lambda(&mut self, lambda_node_id: IrNodeId, arena: &IrArena) {
-        let main_id = IrNodeId::new(lambda_node_id.get() * 4).expect("main instr virtual id");
+        let main_id = self.derived_id(lambda_node_id, 4, 0);
         self.record_lambda_entry(lambda_node_id, main_id);
 
         let cc = self.state.lambda_abi(lambda_node_id.get());
@@ -243,7 +243,7 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let mov2_id = IrNodeId::new(lambda_node_id.get() * 4 + 1).expect("mov2 instr virtual id");
+        let mov2_id = self.derived_id(lambda_node_id, 4, 1);
         self.emit_inst(mov2_id, mov2_inst);
 
         // Shl rax, cl: 48 d3 e0 (3 bytes)
@@ -260,11 +260,11 @@ impl EmitWalker {
                     emission_order: 0,
         };
 
-        let shl_id = IrNodeId::new(lambda_node_id.get() * 4 + 2).expect("shl instr virtual id");
+        let shl_id = self.derived_id(lambda_node_id, 4, 2);
         self.emit_inst(shl_id, shl_inst);
 
         // Ret: c3 (1 byte)
-        let ret_id = IrNodeId::new(lambda_node_id.get() * 4 + 3).expect("ret virtual id");
+        let ret_id = self.derived_id(lambda_node_id, 4, 3);
         self.emit_ret(ret_id, arena);
     }
 }

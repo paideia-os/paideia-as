@@ -168,6 +168,19 @@ impl EmitWalker {
         IrNodeId::new(id).expect("synthetic id must be non-zero")
     }
 
+    /// The id of instruction `slot` of `family` that the lowering of `base` emits. Equal triples
+    /// name one instruction, so a re-emission replaces it. Arena ids are never handed out: the
+    /// unsafe walker allocates nodes after this walk, and an id computed from `base` landed on
+    /// them (#1652).
+    pub(crate) fn derived_id(&mut self, base: IrNodeId, family: u32, slot: u32) -> IrNodeId {
+        if let Some(&id) = self.state.derived_ids.get(&(base.get(), family, slot)) {
+            return id;
+        }
+        let id = self.alloc_synthetic_id();
+        self.state.derived_ids.insert((base.get(), family, slot), id);
+        id
+    }
+
     /// Phase 15 m2-002: Get the current instruction mode (Mode64 if stack is empty).
     /// Will be used in m2-002b for scope-aware mode propagation.
     pub(crate) fn current_mode(&self) -> InstrMode {

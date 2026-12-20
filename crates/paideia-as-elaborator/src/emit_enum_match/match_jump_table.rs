@@ -101,8 +101,7 @@ impl EmitWalker {
         // PA-r15-009c: Use match_id * 1000 + N numbering so discriminant load (0)
         // sorts before dispatch sequence (1-4) and arm end jumps (100+).
         if layout_size > 16 {
-            let disc_load_id = IrNodeId::new(match_node_id.get() * 1000)
-                .expect("disc load id");
+            let disc_load_id = self.derived_id(match_node_id, 1002, 0);
             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
             operands.push(Operand::Reg(abi::RAX)); // RAX
             operands.push(Operand::MemSib {
@@ -131,7 +130,7 @@ impl EmitWalker {
 
         // 1. sub rax, min_arm
         if dispatch_meta.min_arm != 0 {
-            let sub_id = IrNodeId::new(match_node_id.get() * 1000 + 1).expect("sub id");
+            let sub_id = self.derived_id(match_node_id, 1002, 1);
             let mut sub_operands: SmallVec<[Operand; 3]> = SmallVec::new();
             sub_operands.push(Operand::Reg(abi::RAX));
             sub_operands.push(Operand::Imm64(dispatch_meta.min_arm));
@@ -147,7 +146,7 @@ impl EmitWalker {
         }
 
         // 2. cmp rax, range
-        let cmp_id = IrNodeId::new(match_node_id.get() * 1000 + 2).expect("cmp id");
+        let cmp_id = self.derived_id(match_node_id, 1002, 2);
         let mut cmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         cmp_operands.push(Operand::Reg(abi::RAX));
         cmp_operands.push(Operand::Imm64(dispatch_meta.range as i64 - 1));
@@ -162,7 +161,7 @@ impl EmitWalker {
         });
 
         // 3. ja _default_<match_id>
-        let ja_id = IrNodeId::new(match_node_id.get() * 1000 + 3).expect("ja id");
+        let ja_id = self.derived_id(match_node_id, 1002, 3);
         let mut ja_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         ja_operands.push(Operand::LabelRef {
             name: default_label.clone(),
@@ -179,7 +178,7 @@ impl EmitWalker {
         });
 
         // 4. jmp [_jt_<match_id> + rax*8]
-        let jmp_id = IrNodeId::new(match_node_id.get() * 1000 + 4).expect("jmp id");
+        let jmp_id = self.derived_id(match_node_id, 1002, 4);
         let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
         jmp_operands.push(Operand::MemSymIndexed {
             name: jt_name,
@@ -226,8 +225,7 @@ impl EmitWalker {
 
             // Emit NOP anchor for arm label (jump table entries will jump here)
             // PA-r15-009c: Use M*1000 + 100 + idx*10 to sort before arm body instructions
-            let arm_nop_id = IrNodeId::new(match_node_id.get() * 1000 + 100 + idx as u32 * 10)
-                .expect("arm anchor NOP virtual id");
+            let arm_nop_id = self.derived_id(match_node_id, 1003, idx as u32 * 10);
             self.emit_inst(arm_nop_id, Instruction {
                 mnemonic: Mnemonic::Nop,
                 operands: SmallVec::new(),
@@ -244,8 +242,7 @@ impl EmitWalker {
                     IrKind::Action => self.emit_block_body_arm(arm_id, arena, None),
                     IrKind::Literal => {
                         if let Some(value) = arena.literal_values().get(arm_id) {
-                            let mov_id = IrNodeId::new(match_node_id.get() * 1000 + 100 + idx as u32 * 10 + 4)
-                                .expect("literal arm mov id");
+                            let mov_id = self.derived_id(match_node_id, 1003, idx as u32 * 10 + 4);
                             self.emit_mov_literal_to_reg_with_id(mov_id, abi::RAX, value);
                         }
                     }
@@ -253,8 +250,7 @@ impl EmitWalker {
                         if let Some(var_name) = arena.binding_names().get(arm_id)
                             && let Some(var_reg) = self.state.local_bindings.get(var_name)
                                 && var_reg != abi::RAX {
-                                    let mov_id = IrNodeId::new(match_node_id.get() * 1000 + 100 + idx as u32 * 10 + 3)
-                                        .expect("var arm mov id");
+                                    let mov_id = self.derived_id(match_node_id, 1003, idx as u32 * 10 + 3);
                                     let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
                                     operands.push(Operand::Reg(abi::RAX));
                                     operands.push(Operand::Reg(var_reg));
@@ -276,8 +272,7 @@ impl EmitWalker {
 
             // Emit jmp end
             // PA-r15-009c: Use 100 + idx*10 + 5 to sort after dispatch sequence (0-4)
-            let jmp_end_id = IrNodeId::new(match_node_id.get() * 1000 + 100 + idx as u32 * 10 + 5)
-                .expect("jmp end id");
+            let jmp_end_id = self.derived_id(match_node_id, 1003, idx as u32 * 10 + 5);
             let mut jmp_end_operands: SmallVec<[Operand; 3]> = SmallVec::new();
             jmp_end_operands.push(Operand::LabelRef {
                 name: end_label.clone(),
@@ -296,8 +291,7 @@ impl EmitWalker {
 
         // Register default label if no explicit default arm was present
         if !default_arm_registered {
-            let default_nop_id = IrNodeId::new(match_node_id.get() * 1000 + 998)
-                .expect("match default anchor NOP virtual id");
+            let default_nop_id = self.derived_id(match_node_id, 1002, 998);
             self.emit_inst(default_nop_id, Instruction {
                 mnemonic: Mnemonic::Nop,
                 operands: SmallVec::new(),
@@ -313,8 +307,7 @@ impl EmitWalker {
         // instead of register_label (which captures walker-time estimated_offset).
         // Anchor the label to a 1-byte NOP whose IrNodeId is high enough to sort
         // after every arm-end jmp (M*1000 + 5..M*1000 + arm_count*10+5).
-        let nop_id = IrNodeId::new(match_node_id.get() * 1000 + 999)
-            .expect("match end anchor NOP virtual id");
+        let nop_id = self.derived_id(match_node_id, 1002, 999);
         let nop_inst = Instruction {
             mnemonic: Mnemonic::Nop,
             operands: SmallVec::new(),

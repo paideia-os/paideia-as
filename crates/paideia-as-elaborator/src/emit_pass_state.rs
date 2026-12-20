@@ -186,6 +186,9 @@ pub struct EmitPassState {
     /// arena id (2^31) so a monotonic bump can't wrap into the arena range.
     pub(crate) next_synthetic_id: u32,
 
+    /// Synthetic id of each `(base, family, slot)` instruction a lowering names after a node.
+    pub(crate) derived_ids: HashMap<(u32, u32, u32), IrNodeId>,
+
     /// #1139: Per-lambda local_bindings snapshot. Maps lambda_id to the
     /// local_bindings table captured after register_nested_lambda_params.
     /// Used by resolve_var_operands to resolve Var operands against the
@@ -370,6 +373,7 @@ impl Default for EmitPassState {
             emitted_store_ids: Default::default(),
             next_emission_order: 1,
             next_synthetic_id: 2_000_000_000,
+            derived_ids: Default::default(),
             per_lambda_bindings: Default::default(),
             instr_to_lambda: Default::default(),
             t0575_rejects: Default::default(),

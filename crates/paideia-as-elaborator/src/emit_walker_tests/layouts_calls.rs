@@ -759,7 +759,7 @@ fn emit_walker_m3_004_cap_mint_4_stores_from_arg_regs() {
     // Verify 4 instructions were emitted.
     let mut insts = Vec::new();
     for i in 0..4 {
-        let inst_id = IrNodeId::new(record_cons_id.get() * 10 + i).expect("virtual id");
+        let inst_id = walker.derived_id(record_cons_id, 10, i);
         if let Some(inst) = walker.state().instructions.get(inst_id) {
             insts.push((i, inst.clone()));
         }
@@ -849,7 +849,7 @@ fn emit_walker_m3_004_cap_mint_with_arg_registers() {
     let arg_regs = [abi::RSI, abi::RDX, abi::RCX, abi::R8]; // RSI, RDX, RCX, R8
     for (field_idx, &expected_reg) in arg_regs.iter().enumerate() {
         let inst_id =
-            IrNodeId::new(record_cons_id.get() * 10 + field_idx as u32).expect("virtual id");
+            walker.derived_id(record_cons_id, 10, field_idx as u32);
         let inst = walker
             .state()
             .instructions
@@ -1129,7 +1129,7 @@ fn emit_walker_pa7_001_2_stmt_body_let_y_1_y_plus_1() {
     );
 
     // Verify a ret instruction was emitted.
-    let ret_id = IrNodeId::new(block_id.get() * 2).expect("ret id");
+    let ret_id = walker.derived_id(block_id, 2, 0);
     if let Some(ret_inst) = walker.state().instructions.get(ret_id) {
         assert_eq!(ret_inst.mnemonic, Mnemonic::Ret);
     }
@@ -1170,7 +1170,7 @@ fn emit_walker_pa8_m3_001_in_block_typed_let_emits_mov_sized() {
     walker.walk_with_typer(&mut arena, &typer);
 
     // The block-body let-literal keys its instruction at let_id * 3.
-    let inst_id = IrNodeId::new(let_id.get() * 3).expect("in-block let instr id");
+    let inst_id = walker.derived_id(let_id, 3, 0);
     let inst = walker
         .state()
         .instructions
@@ -1203,7 +1203,7 @@ fn emit_walker_pa8_m3_001_in_block_untyped_let_keeps_generic_mov() {
     let mut walker = EmitWalker::new();
     walker.walk(&mut arena); // no typer
 
-    let inst_id = IrNodeId::new(let_id.get() * 3).expect("in-block let instr id");
+    let inst_id = walker.derived_id(let_id, 3, 0);
     let inst = walker
         .state()
         .instructions
@@ -1296,7 +1296,7 @@ fn emit_walker_pa7_001_empty_body_returns_nothing() {
     );
 
     // Verify only ret was emitted (1 byte: c3).
-    let ret_id = IrNodeId::new(block_id.get() * 2).expect("ret id");
+    let ret_id = walker.derived_id(block_id, 2, 0);
     if let Some(ret_inst) = walker.state().instructions.get(ret_id) {
         assert_eq!(ret_inst.mnemonic, Mnemonic::Ret);
     }
@@ -1465,7 +1465,7 @@ fn emit_walker_branch_simple_if_no_else() {
     walker.walk(&mut arena);
 
     // Verify test instruction was emitted (3 bytes: 48 85 FF).
-    let test_id = IrNodeId::new(branch_id.get() * 3).expect("test instr id");
+    let test_id = walker.derived_id(branch_id, 3, 0);
     let test_inst = walker
         .state()
         .instructions
@@ -1477,7 +1477,7 @@ fn emit_walker_branch_simple_if_no_else() {
     assert_eq!(test_inst.operands[1], Operand::Reg(abi::RDI)); // rdi
 
     // Verify jz instruction was emitted (6 bytes: 0F 84 XX XX XX XX).
-    let jz_id = IrNodeId::new(branch_id.get() * 3 + 1).expect("jz instr id");
+    let jz_id = walker.derived_id(branch_id, 3, 1);
     let jz_inst = walker
         .state()
         .instructions
@@ -1531,7 +1531,7 @@ fn emit_walker_branch_if_else() {
     walker.walk(&mut arena);
 
     // Verify test instruction.
-    let test_id = IrNodeId::new(branch_id.get() * 3).expect("test instr id");
+    let test_id = walker.derived_id(branch_id, 3, 0);
     let test_inst = walker
         .state()
         .instructions
@@ -1540,7 +1540,7 @@ fn emit_walker_branch_if_else() {
     assert_eq!(test_inst.mnemonic, Mnemonic::Test);
 
     // Verify jz instruction jumps to else_label (not end_label).
-    let jz_id = IrNodeId::new(branch_id.get() * 3 + 1).expect("jz instr id");
+    let jz_id = walker.derived_id(branch_id, 3, 1);
     let jz_inst = walker
         .state()
         .instructions
@@ -1559,7 +1559,7 @@ fn emit_walker_branch_if_else() {
     }
 
     // Verify jmp instruction was emitted (5 bytes: E9 XX XX XX XX).
-    let jmp_id = IrNodeId::new(branch_id.get() * 3 + 2).expect("jmp instr id");
+    let jmp_id = walker.derived_id(branch_id, 3, 2);
     let jmp_inst = walker
         .state()
         .instructions
@@ -1670,7 +1670,7 @@ fn emit_walker_while_simple_loop() {
 
     // Verify instructions were emitted for the while loop.
     // Test instruction at while_id * 4
-    let test_id = IrNodeId::new(while_id.get() * 4).expect("test instr id");
+    let test_id = walker.derived_id(while_id, 4, 0);
     let test_inst = walker
         .state()
         .instructions
@@ -1682,7 +1682,7 @@ fn emit_walker_while_simple_loop() {
     assert_eq!(test_inst.operands[1], Operand::Reg(abi::RDI)); // rdi
 
     // JNZ instruction at while_id * 4 + 1
-    let jnz_id = IrNodeId::new(while_id.get() * 4 + 1).expect("jnz instr id");
+    let jnz_id = walker.derived_id(while_id, 4, 1);
     let jnz_inst = walker
         .state()
         .instructions
@@ -1692,7 +1692,7 @@ fn emit_walker_while_simple_loop() {
     assert_eq!(jnz_inst.operands.len(), 1);
 
     // JMP instruction at while_id * 4 + 2
-    let jmp_id = IrNodeId::new(while_id.get() * 4 + 2).expect("jmp instr id");
+    let jmp_id = walker.derived_id(while_id, 4, 2);
     let jmp_inst = walker
         .state()
         .instructions
@@ -1725,10 +1725,10 @@ fn emit_walker_while_with_break() {
     walker.walk(&mut arena);
 
     // Verify instructions were emitted.
-    let test_id = IrNodeId::new(while_id.get() * 4).expect("test instr id");
+    let test_id = walker.derived_id(while_id, 4, 0);
     assert!(walker.state().instructions.get(test_id).is_some());
 
-    let jnz_id = IrNodeId::new(while_id.get() * 4 + 1).expect("jnz instr id");
+    let jnz_id = walker.derived_id(while_id, 4, 1);
     let jnz_inst = walker
         .state()
         .instructions

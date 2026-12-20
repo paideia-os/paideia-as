@@ -134,8 +134,7 @@ impl EmitWalker {
                                         };
 
                                         // Use virtual ID: child_id * 3 + offset to ensure proper sorting
-                                        let inst_id = IrNodeId::new(child_id.get() * 3)
-                                            .expect("let literal instr id");
+                                        let inst_id = self.derived_id(child_id, 3, 0);
                                         self.emit_inst(inst_id, inst);
                                     }
                                 }
@@ -239,8 +238,7 @@ impl EmitWalker {
                                                         mode: self.current_mode(),
                                                         emission_order: 0,
                                                     };
-                                                    let payload_inst_id = IrNodeId::new(1_210_000 + child_id.get())
-                                                        .expect("let-app payload capture id");
+                                                    let payload_inst_id = self.derived_id(child_id, 1_210_000, 0);
                                                     self.emit_inst(payload_inst_id, inst);
                                                 }
 
@@ -258,8 +256,7 @@ impl EmitWalker {
                                                     mode: self.current_mode(),
                                                     emission_order: 0,
                                                 };
-                                                let inst_id = IrNodeId::new(1_200_000 + child_id.get())
-                                                    .expect("let-app materialize id");
+                                                let inst_id = self.derived_id(child_id, 1_200_000, 0);
                                                 self.emit_inst(inst_id, inst);
                                             }
 
@@ -322,8 +319,9 @@ impl EmitWalker {
                                         let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
                                         ops.push(Operand::Reg(scratch_reg));
                                         ops.push(Operand::Reg(abi::RAX));
+                                        let id = self.derived_id(child_id, 1_300_000, 0);
                                         self.emit_inst(
-                                            IrNodeId::new(1_300_000 + child_id.get()).expect("let-match materialize id"),
+                                            id,
                                             Instruction {
                                                 mnemonic: Mnemonic::Mov,
                                                 operands: ops,
@@ -356,8 +354,9 @@ impl EmitWalker {
                                             binding_name.clone(), scratch_reg, payload_reg);
 
                                         // Emit discriminant load.
+                                        let id = self.derived_id(child_id, 1_310_000, 0);
                                         self.emit_mov_literal_to_reg_with_id(
-                                            IrNodeId::new(1_310_000 + child_id.get()).expect("let-enum disc id"),
+                                            id,
                                             scratch_reg,
                                             info.variant_index as i64,
                                         );
@@ -368,8 +367,9 @@ impl EmitWalker {
                                         match arena.get(payload_child_id).map(|n| n.kind) {
                                             Some(IrKind::Literal) => {
                                                 let val = arena.literal_values().get(payload_child_id).unwrap_or(0);
+                                                let id = self.derived_id(child_id, 1_320_000, 0);
                                                 self.emit_mov_literal_to_reg_with_id(
-                                                    IrNodeId::new(1_320_000 + child_id.get()).expect("let-enum payload id"),
+                                                    id,
                                                     payload_reg,
                                                     val,
                                                 );
@@ -390,8 +390,9 @@ impl EmitWalker {
                                         self.state
                                             .local_bindings
                                             .insert(binding_name.clone(), scratch_reg);
+                                        let id = self.derived_id(child_id, 1_310_000, 0);
                                         self.emit_mov_literal_to_reg_with_id(
-                                            IrNodeId::new(1_310_000 + child_id.get()).expect("let-enum materialize id"),
+                                            id,
                                             scratch_reg,
                                             info.variant_index as i64,
                                         );
@@ -412,9 +413,9 @@ impl EmitWalker {
                                         let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
                                         ops.push(Operand::Reg(scratch_reg));
                                         ops.push(Operand::Reg(abi::RAX));
+                                        let id = self.derived_id(child_id, 1_330_000, 0);
                                         self.emit_inst(
-                                            IrNodeId::new(1_330_000 + child_id.get())
-                                                .expect("let-closure-cons materialize id"),
+                                            id,
                                             Instruction {
                                                 mnemonic: Mnemonic::Mov,
                                                 operands: ops,
@@ -503,8 +504,7 @@ impl EmitWalker {
                                             mode: self.current_mode(),
                                             emission_order: 0,
                                         };
-                                        let inst_id = IrNodeId::new(child_id.get() * 3 + 2)
-                                            .expect("final var mov id");
+                                        let inst_id = self.derived_id(child_id, 3, 2);
                                         self.emit_inst(inst_id, inst);
                                     }
                         } else {
@@ -554,7 +554,7 @@ impl EmitWalker {
                         // Emit TEST instruction: test rax, rax (3 bytes)
                         // Assume condition result is in RAX from prior expression evaluation.
                         let test_id =
-                            IrNodeId::new(child_id.get() * 3).expect("branch test instr id");
+                            self.derived_id(child_id, 3, 0);
                         let mut test_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                         test_operands.push(Operand::Reg(abi::RAX)); // rax
                         test_operands.push(Operand::Reg(abi::RAX)); // rax
@@ -577,7 +577,7 @@ impl EmitWalker {
                             &end_label
                         };
                         let jz_id =
-                            IrNodeId::new(child_id.get() * 3 + 1).expect("branch jz instr id");
+                            self.derived_id(child_id, 3, 1);
                         let mut jz_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                         jz_operands.push(Operand::LabelRef {
                             name: target_label.clone(),
@@ -622,7 +622,7 @@ impl EmitWalker {
                         // If else branch exists, emit jmp to end_label
                         if let Some(else_id) = else_id {
                             let jmp_id =
-                                IrNodeId::new(child_id.get() * 3 + 2).expect("branch jmp instr id");
+                                self.derived_id(child_id, 3, 2);
                             let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                             jmp_operands.push(Operand::LabelRef {
                                 name: end_label.clone(),
@@ -771,7 +771,7 @@ impl EmitWalker {
 
         // For now, emit a simple ret instruction at the end.
         // The final expression should be in RAX before this.
-        let ret_id = IrNodeId::new(block_id.get() * 2).expect("ret virtual id");
+        let ret_id = self.derived_id(block_id, 2, 0);
         self.emit_ret(ret_id, arena);
     }
 }

@@ -285,7 +285,7 @@ impl EmitWalker {
                                 // Emit width-appropriate immediate load into RAX
                                 // For W32 fields, use MovSized{W32} to emit 5-byte mov eax, imm32
                                 // For W64 fields, use generic Mov to emit 10-byte movabs rax, imm64
-                                let mov_id = IrNodeId::new(store_id.get() * 2).expect("mov instr virtual id");
+                                let mov_id = self.derived_id(store_id, 2, 0);
                                 let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
                                 operands.push(Operand::Reg(abi::RAX));
                                 operands.push(Operand::Imm64(imm_val));
@@ -317,7 +317,7 @@ impl EmitWalker {
                                 self.emit_inst(mov_id, mov_inst);
 
                                 // Emit RIP-relative write using a different virtual ID
-                                let write_id = IrNodeId::new(store_id.get() * 2 + 1).expect("write instr virtual id");
+                                let write_id = self.derived_id(store_id, 2, 1);
                                 self.emit_mem_write_via_rip_sym(
                                     write_id,
                                     abi::RAX,

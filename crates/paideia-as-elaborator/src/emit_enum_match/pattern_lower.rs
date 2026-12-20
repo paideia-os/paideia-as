@@ -88,7 +88,7 @@ impl EmitWalker {
                     return;
                 }
                 let dest_reg = pool[idx];
-                let load_id = IrNodeId::new(arm_id.get() * 1000 + *slot + 1).unwrap_or(arm_id);
+                let load_id = self.derived_id(arm_id, 1000, *slot + 1);
                 *slot += 1;
 
                 // Emit width-correct load via the unified dispatch.

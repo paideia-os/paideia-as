@@ -698,8 +698,7 @@ impl EmitWalker {
                                         }
                                 }
 
-                                let iid = IrNodeId::new(lambda_node_id.get() * 16 + (i as u32) + 1)
-                                    .expect("stdlib recipe virtual id");
+                                let iid = self.alloc_synthetic_id();
 
                                 // Register this instruction's label bindings BEFORE emit_inst
                                 for (local_name, idx) in &recipe.labels {
@@ -1218,8 +1217,7 @@ impl EmitWalker {
                         }
                 }
 
-                let iid = IrNodeId::new(lambda_node_id.get() * 16 + 100 + (i as u32) + 1)
-                    .expect("stdlib SysVRegs recipe virtual id");
+                let iid = self.alloc_synthetic_id();
 
                 // Register this instruction's label bindings BEFORE emit_inst
                 for (local_name, idx) in &recipe.labels {

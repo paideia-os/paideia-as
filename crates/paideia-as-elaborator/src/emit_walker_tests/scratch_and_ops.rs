@@ -51,14 +51,14 @@ fn pa7c_m2_002_let_literal_assigns_first_scratch_reg() {
         "Binding 'x' should map to RCX"
     );
 
-    // Verify 1 Mov instruction was emitted (plus the final Ret from emit_block_body)
+    // The block's ret used to share an id with this mov and replaced it (#1652).
     let mut mov_count = 0;
     for (_, inst) in walker.state().instructions.entries().iter() {
-        if inst.mnemonic == Mnemonic::Mov {
+        if inst.mnemonic == Mnemonic::Mov && inst.operands[0] == Operand::Reg(abi::RCX) {
             mov_count += 1;
         }
     }
-    assert_eq!(mov_count, 1, "Should have emitted 1 Mov instruction");
+    assert_eq!(mov_count, 1, "Should have emitted 1 Mov into RCX");
 }
 
 /// Test 2: Three Lets (a, b, c) with Literal RHS assign distinct scratch regs.
@@ -1180,7 +1180,7 @@ fn build_and_walk_enum_cons(
     walker.walk(&mut arena);
 
     // Extract discriminant instruction (enum_cons_id * 10)
-    let disc_id = IrNodeId::new(enum_cons_id.get() * 10).unwrap();
+    let disc_id = walker.derived_id(enum_cons_id, 10, 0);
     let disc_inst = walker
         .state()
         .instructions
@@ -1189,7 +1189,7 @@ fn build_and_walk_enum_cons(
         .expect("visit_enum_cons should have emitted discriminant instruction");
 
     // Extract payload instruction (enum_cons_id * 10 + 1) if present
-    let payload_id = IrNodeId::new(enum_cons_id.get() * 10 + 1).unwrap();
+    let payload_id = walker.derived_id(enum_cons_id, 10, 1);
     let payload_inst = walker
         .state()
         .instructions
@@ -1391,8 +1391,8 @@ fn enum_cons_variant_index_0_with_var_payload() {
         .insert(EnumTypeId(1), EnumLayout::new(8));
     walker.walk(&mut arena);
 
-    let disc_id = IrNodeId::new(enum_cons_id.get() * 10).unwrap();
-    let payload_id = IrNodeId::new(enum_cons_id.get() * 10 + 1).unwrap();
+    let disc_id = walker.derived_id(enum_cons_id, 10, 0);
+    let payload_id = walker.derived_id(enum_cons_id, 10, 1);
     let disc_inst = walker
         .state()
         .instructions

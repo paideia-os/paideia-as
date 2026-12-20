@@ -563,7 +563,7 @@ impl EmitWalker {
                         }
                         if let Some(value) = arena.literal_values().get(body_id) {
                             let main_id =
-                                IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+                                self.derived_id(lambda_node_id, 2, 0);
                             self.record_lambda_entry(lambda_node_id, main_id);
 
                             // Emit: mov rax, imm64
@@ -583,7 +583,7 @@ impl EmitWalker {
                             self.emit_inst(main_id, mov_inst);
 
                             // Emit: ret
-                            let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1).expect("ret virtual id");
+                            let ret_id = self.derived_id(lambda_node_id, 2, 1);
                             self.emit_ret(ret_id, arena);
                         }
                     }
@@ -593,7 +593,7 @@ impl EmitWalker {
                             eprintln!("[emit_identity_lambda] Lambda {}", lambda_node_id.get());
                         }
                         let main_id =
-                            IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+                            self.derived_id(lambda_node_id, 2, 0);
                         self.record_lambda_entry(lambda_node_id, main_id);
                         self.emit_identity_lambda(lambda_node_id, body_id, arena);
                     }
@@ -613,12 +613,10 @@ impl EmitWalker {
                         // dispatch does NOT re-emit it.
                         if let Some(field_name) = arena.module_field_refs().get(body_id) {
                             let name_owned = field_name.to_string();
-                            let main_id = IrNodeId::new(lambda_node_id.get() * 2)
-                                .expect("main instr virtual id");
+                            let main_id = self.derived_id(lambda_node_id, 2, 0);
                             self.record_lambda_entry(lambda_node_id, main_id);
                             self.emit_module_field_read(main_id, abi::RAX, name_owned);
-                            let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1)
-                                .expect("ret virtual id");
+                            let ret_id = self.derived_id(lambda_node_id, 2, 1);
                             self.emit_ret(ret_id, arena);
                             return;
                         }
@@ -640,12 +638,12 @@ impl EmitWalker {
                                         };
 
                                         if let Some((offset, size, signed)) = field_info {
-                                            let main_id = IrNodeId::new(lambda_node_id.get()*2).unwrap();
+                                            let main_id = self.derived_id(lambda_node_id, 2, 0);
                                             self.record_lambda_entry(lambda_node_id, main_id);
                                             self.emit_mem_read_via_rip_sym(
                                                 main_id, abi::RAX,
                                                 name.to_string(), offset, size, signed);
-                                            let ret_id = IrNodeId::new(lambda_node_id.get()*2 + 1).unwrap();
+                                            let ret_id = self.derived_id(lambda_node_id, 2, 1);
                                             self.emit_ret(ret_id, arena);
                                         }
                                     }
@@ -659,7 +657,7 @@ impl EmitWalker {
                             eprintln!("[emit_bitnot_lambda] Lambda {}", lambda_node_id.get());
                         }
                         let main_id =
-                            IrNodeId::new(lambda_node_id.get() * 3).expect("main instr virtual id");
+                            self.derived_id(lambda_node_id, 3, 0);
                         self.record_lambda_entry(lambda_node_id, main_id);
                         self.emit_bitnot_lambda(lambda_node_id, arena);
                     }
@@ -673,7 +671,7 @@ impl EmitWalker {
                             eprintln!("[emit_cast_lambda] Lambda {}", lambda_node_id.get());
                         }
                         let main_id =
-                            IrNodeId::new(lambda_node_id.get() * 2).expect("main instr virtual id");
+                            self.derived_id(lambda_node_id, 2, 0);
                         self.record_lambda_entry(lambda_node_id, main_id);
                         self.emit_cast_lambda(lambda_node_id, arena);
                     }
@@ -970,8 +968,7 @@ impl EmitWalker {
                                                         );
                                                     }
                                                     let main_id =
-                                                        IrNodeId::new(lambda_node_id.get() * 4)
-                                                            .expect("main instr virtual id");
+                                                        self.derived_id(lambda_node_id, 4, 0);
                                                     self.record_lambda_entry(
                                                         lambda_node_id,
                                                         main_id,
@@ -985,8 +982,7 @@ impl EmitWalker {
                                                         );
                                                     }
                                                     let main_id =
-                                                        IrNodeId::new(lambda_node_id.get() * 2)
-                                                            .expect("main instr virtual id");
+                                                        self.derived_id(lambda_node_id, 2, 0);
                                                     self.record_lambda_entry(
                                                         lambda_node_id,
                                                         main_id,
@@ -1019,8 +1015,7 @@ impl EmitWalker {
                                                                     );
                                                                 }
                                                                 let main_id =
-                                                                    IrNodeId::new(lambda_node_id.get() * 3)
-                                                                        .expect("main instr virtual id");
+                                                                    self.derived_id(lambda_node_id, 3, 0);
                                                                 self.record_lambda_entry(
                                                                     lambda_node_id,
                                                                     main_id,
@@ -1045,8 +1040,7 @@ impl EmitWalker {
                                                                     );
                                                                 }
                                                                 let main_id =
-                                                                    IrNodeId::new(lambda_node_id.get() * 2)
-                                                                        .expect("main instr virtual id");
+                                                                    self.derived_id(lambda_node_id, 2, 0);
                                                                 self.record_lambda_entry(
                                                                     lambda_node_id,
                                                                     main_id,
@@ -1084,8 +1078,7 @@ impl EmitWalker {
                                                                 );
                                                             }
                                                             let main_id =
-                                                                IrNodeId::new(lambda_node_id.get() * 4)
-                                                                    .expect("main instr virtual id");
+                                                                self.derived_id(lambda_node_id, 4, 0);
                                                             self.record_lambda_entry(
                                                                 lambda_node_id,
                                                                 main_id,
@@ -1102,8 +1095,7 @@ impl EmitWalker {
                                                                 // Out of range; skip emission (B1704 will fire for missing symbol)
                                                             } else {
                                                                 let main_id =
-                                                                    IrNodeId::new(lambda_node_id.get() * 2)
-                                                                        .expect("main instr virtual id");
+                                                                    self.derived_id(lambda_node_id, 2, 0);
                                                                 self.record_lambda_entry(
                                                                     lambda_node_id,
                                                                     main_id,
@@ -1261,8 +1253,7 @@ impl EmitWalker {
                         self.state.mark_match_emitted(body_id.get());
 
                         // Emit ret at a high ID so it sorts after all match instructions
-                        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1)
-                            .expect("ret virtual id for match-lambda");
+                        let ret_id = self.derived_id(lambda_node_id, 2, 1);
                         self.emit_ret(ret_id, arena);
                     }
                     // #1116: Store-bodied lambda `fn (v: u64) -> counter = v`
@@ -1287,8 +1278,7 @@ impl EmitWalker {
                         self.state.mark_store_emitted(body_id.get());
 
                         // Emit ret at a high ID so it sorts after the store instruction.
-                        let ret_id = IrNodeId::new(lambda_node_id.get() * 2 + 1)
-                            .expect("ret virtual id for store-lambda");
+                        let ret_id = self.derived_id(lambda_node_id, 2, 1);
                         self.emit_ret(ret_id, arena);
                     }
                     // #1224: Bare-tail enum-constructor body `fn(x: T) -> Enum::Variant(x)`.

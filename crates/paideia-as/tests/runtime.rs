@@ -23,6 +23,7 @@ mod runtime {
     mod ms_call_saves_rcx_value;
     mod parallel_move_call_args_value;
     mod pointer_call_r11_value;
+    mod derived_ids_1652_value;
     mod four_arg_call_saves_rcx_value;
     mod movb_low_byte_1633_value;
     mod two_let_with_tail_binop_value;
