@@ -438,6 +438,51 @@ mod tests {
         assert!(msg.contains("data in record.pax") && msg.contains("code in client.pax"), "{msg}");
     }
 
+    fn clash_codes(inputs: &[crate::parse::ParsedPax]) -> (bool, Vec<String>) {
+        let mut sink = paideia_as_diagnostics::VecSink::new();
+        let ok = resolve_inputs(inputs, &mut sink).is_some();
+        (ok, sink.diagnostics().iter().map(|d| d.code().to_string()).collect())
+    }
+
+    #[test]
+    fn every_binding_pair_of_data_and_code_is_an_error() {
+        use SymBinding::{Global, Weak};
+        for (data_b, code_b) in [(Global, Weak), (Weak, Weak), (Global, Global), (Weak, Global)] {
+            for data_first in [true, false] {
+                let d = defining(SectionType::Bss, data_b, 0xBEEF, "d.pax");
+                let c = defining(SectionType::Code, code_b, 0xBEEF, "c.pax");
+                let inputs = if data_first { [d, c] } else { [c, d] };
+                let (ok, codes) = clash_codes(&inputs);
+                assert!(!ok && codes == ["B1712"], "{data_b:?}/{code_b:?} data_first={data_first}: {codes:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn local_data_beside_a_function_of_its_name_is_fine() {
+        let inputs = [
+            defining(SectionType::Data, SymBinding::Local, 0x10CA, "a.pax"),
+            defining(SectionType::Code, SymBinding::Global, 0x10CA, "b.pax"),
+            defining(SectionType::Code, SymBinding::Local, 0x10CB, "a.pax"),
+            defining(SectionType::Data, SymBinding::Local, 0x10CB, "b.pax"),
+        ];
+        assert_eq!(clash_codes(&inputs), (true, vec![]));
+    }
+
+    #[test]
+    fn a_third_input_of_either_kind_is_judged_against_the_first() {
+        let inputs = [
+            defining(SectionType::Code, SymBinding::Global, 0x3, "f1.pax"),
+            defining(SectionType::Code, SymBinding::Weak, 0x3, "f2.pax"),
+            defining(SectionType::RoData, SymBinding::Weak, 0x3, "d.pax"),
+        ];
+        let mut sink = paideia_as_diagnostics::VecSink::new();
+        assert!(resolve_inputs(&inputs, &mut sink).is_none());
+        assert_eq!(sink.count(), 1);
+        let msg = sink.diagnostics()[0].message().to_string();
+        assert!(msg.contains("code in f1.pax") && msg.contains("data in d.pax"), "{msg}");
+    }
+
     #[test]
     fn same_kind_and_local_definitions_do_not_clash() {
         let inputs = [

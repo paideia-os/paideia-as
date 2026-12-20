@@ -219,6 +219,10 @@ fn try_fuse_load_store(
         }
         _ => return None,
     };
+    // The load rewrote its own address register: the store goes elsewhere.
+    if matches!(mem, Operand::MemSib { base, index, .. } if base == reg || *index == Some(*reg)) {
+        return None;
+    }
     if inst1.mnemonic != Mnemonic::Mov || inst1.operands.len() != 2 {
         return None;
     }
@@ -495,6 +499,17 @@ mod tests {
         for id in [entry, push, target] {
             assert!(arena.instructions().get(id).is_some(), "i{} removed", id.get());
         }
+    }
+
+    #[test]
+    fn fuse_load_store_leaves_a_store_through_the_loaded_register() {
+        let mut arena = IrArena::new();
+        let mem = Operand::MemSib { base: RegId(0), index: None, scale: crate::instruction::Scale::X1, disp: 0 };
+        insert(&mut arena, 1, mk(Mnemonic::Mov, &[Operand::Reg(RegId(0)), mem.clone()]));
+        let store = insert(&mut arena, 2, mk(Mnemonic::Mov, &[mem, Operand::Reg(RegId(0))]));
+        let mut sink = OptDiagSink::new();
+        assert!(!PeepholePass.apply(&mut arena, IrNodeId::new(1).unwrap(), &mut sink));
+        assert!(arena.instructions().get(store).is_some());
     }
 
     #[test]
