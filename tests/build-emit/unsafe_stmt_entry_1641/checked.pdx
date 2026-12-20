@@ -1,0 +1,45 @@
+// paideia-as#1641: the stack-ABI checks see a body that starts with a statement in full.
+module Checked = structure {
+  pub let clean : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "nothing to report",
+    block: {
+      leaf(a);
+      ret
+    }
+  }
+
+  pub let misaligned : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "B1709: the raw call has no pad",
+    block: {
+      leaf(a);
+      call leaf;
+      ret
+    }
+  }
+
+  pub let unbalanced : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "B1710",
+    block: {
+      leaf(a);
+      push rax;
+      ret
+    }
+  }
+
+  pub let clobbers : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "B1711",
+    block: {
+      leaf(a);
+      mov rbx, rax;
+      ret
+    }
+  }
+
+  pub let leaf : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "callee",
+    block: {
+      mov rax, rdi;
+      ret
+    }
+  }
+}

@@ -1,5 +1,4 @@
 // paideia-as#1617: a call lowered inside an unsafe body pads from the asm's tracked rsp depth.
-// Every body starts with raw asm: a leading call statement lands outside the symbol.
 module FramePad = structure {
   pub let ms1 : (u64) -> u64 = fn (x: u64) -> x @abi("ms")
   pub let sysv3 : (u64, u64, u64) -> u64 = fn (x: u64, y: u64, z: u64) -> x @abi("sysv")

@@ -113,11 +113,8 @@ pub struct EmitPassState {
     /// offsets based on instruction offsets from the encoder's offset_map.
     pub(crate) label_to_instr: HashMap<String, IrNodeId>,
 
-    /// PA8-m1-002b: Unsafe lambda IR node id → index in pending_unsafe_blocks.
-    /// Maps each unsafe-bodied lambda to its position in the pending list,
-    /// allowing us to look up its first instruction from UnsafeWalker's
-    /// first_instrs vec.
-    pub(crate) unsafe_lambda_to_pending_idx: HashMap<u32, usize>,
+    /// Lambda IR node ids whose whole body is `unsafe`.
+    pub(crate) unsafe_bodied_lambdas: HashSet<u32>,
 
     /// PA8-m1-002b: Unsafe body IR node id → lambda IR node id.
     /// Used to track which lambda has which unsafe body during the walk.
@@ -358,7 +355,7 @@ impl Default for EmitPassState {
             scratch_assignment: Default::default(),
             labels: Default::default(),
             label_to_instr: Default::default(),
-            unsafe_lambda_to_pending_idx: Default::default(),
+            unsafe_bodied_lambdas: Default::default(),
             unsafe_body_to_lambda: Default::default(),
             local_bindings: Default::default(),
             mode_stack: Default::default(),
@@ -497,11 +494,6 @@ impl EmitPassState {
         self.pending_unsafe_blocks.is_empty()
     }
 
-    /// Iterate the queued unsafe-block ids in insertion order.
-    pub fn iter_pending_unsafe(&self) -> std::slice::Iter<'_, u32> {
-        self.pending_unsafe_blocks.iter()
-    }
-
     /// Drain and return the pending unsafe blocks.
     pub fn take_pending_unsafe(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.pending_unsafe_blocks)
@@ -513,12 +505,6 @@ impl EmitPassState {
     /// out lambdas absent from this set.
     pub fn mark_lambda_emitted(&mut self, lambda_id: u32) {
         self.emitted_lambdas.insert(lambda_id);
-    }
-
-    /// Look up the lambda associated with an unsafe body.
-    #[must_use]
-    pub fn unsafe_body_lambda(&self, body_id: u32) -> Option<u32> {
-        self.unsafe_body_to_lambda.get(&body_id).copied()
     }
 
     // ── Lambda ABI tracking (PA19-r19-006) ────────────────────────────────
@@ -797,23 +783,10 @@ impl EmitPassState {
         &self.lambda_first_instr
     }
 
-    /// Install the first-instruction id for `lambda_id`.
-    pub fn insert_lambda_first_instr(&mut self, lambda_id: u32, first_instr: IrNodeId) {
-        self.lambda_first_instr.insert(lambda_id, first_instr);
-    }
-
-    /// Read-only view of the unsafe-lambda → pending-block-index map.
-    /// Populated during the walk, consumed by `cmd_build` when it
-    /// projects post-encoding byte offsets back onto unsafe lambdas.
+    /// Lambda IR node ids whose whole body is `unsafe`.
     #[must_use]
-    pub fn unsafe_lambda_to_pending_idx(&self) -> &HashMap<u32, usize> {
-        &self.unsafe_lambda_to_pending_idx
-    }
-
-    /// Record that `lambda_id` corresponds to pending unsafe-block
-    /// index `idx`.
-    pub fn insert_unsafe_lambda_pending_idx(&mut self, lambda_id: u32, idx: usize) {
-        self.unsafe_lambda_to_pending_idx.insert(lambda_id, idx);
+    pub fn unsafe_bodied_lambdas(&self) -> &HashSet<u32> {
+        &self.unsafe_bodied_lambdas
     }
 
     /// Read-only view of the emitted instructions, keyed by IR node id.

@@ -26,6 +26,7 @@ mod build_emit {
     pub mod bridge_thunk;
     pub mod call_align_1625;
     pub mod frame_pad_1617;
+    pub mod unsafe_stmt_entry_1641;
     pub mod parallel_move_1629;
     pub mod bss_array_length_const;
     pub mod bss_reloc;

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.43.9 — 2026-12-20 — a function's symbol covers a leading statement
+
+  * An `unsafe` body that starts with a call or store statement kept that statement's code outside its symbol: `{ ms1(a); ret }` was a bare `ret` (#1641). Each unsafe-bodied function's entry is now the first instruction of its finished stream, so the kind of the first statement does not matter. A body of store statements alone no longer gets B1704 and a zero-size symbol. The PE writer uses the same entries.
+  * A label before a store statement bound after the store, so a branch back to it skipped the store. The label's marker has its own emission slot.
+  * `tools/build-satellite-runtime.sh` also installs the archive at `target/release/`, where paideia-os links it.
+  * Tests: `build_emit::unsafe_stmt_entry_1641`. paideia-os `src/` and satellite objects are byte-identical.
+
+Closes #1641.
+
 ## v0.43.8 — 2026-12-20 — frame padding counts every prologue push
 
   * A call lowered inside an `unsafe` body pads from the rsp depth the hand-written asm holds at that statement (#1617). The MS shadow-space and SysV-bridge pads assumed nothing pushed since entry, so `push rbp; push r15; push r14; sub rsp, 40; call` was 8 off; plain calls got no pad. A call that was aligned keeps its bytes; where the depth is unknown the old pad stays.

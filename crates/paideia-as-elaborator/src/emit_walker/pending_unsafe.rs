@@ -4,6 +4,8 @@
 //! path that lowers action statements collected inside `unsafe { ... }`
 //! blocks (issue #1088) plus its co-located `push_typed_diag_u1614` sink.
 
+use std::collections::HashMap;
+
 use paideia_as_diagnostics::{Diagnostic, DiagnosticCode};
 use paideia_as_ir::{IrArena, IrKind, IrNodeId};
 
@@ -116,6 +118,25 @@ impl EmitWalker {
         // with no diagnostic.
         self.state.rsp_owner = outer_owner;
         self.sync_state_instructions_to_arena(arena);
+        self.record_unsafe_entries(arena);
+    }
+
+    /// Set each unsafe-bodied function's entry to the first instruction it lays
+    /// out. Raw asm, lowered statements and ISR prologues come from different
+    /// passes, so only the finished stream knows which one leads (#1641).
+    fn record_unsafe_entries(&mut self, arena: &IrArena) {
+        let mut first: HashMap<u32, (u32, IrNodeId)> = HashMap::new();
+        for (&id, inst) in arena.instructions().iter() {
+            let Some(&lambda) = self.state.instr_to_lambda.get(&id) else { continue };
+            if self.state.unsafe_bodied_lambdas.contains(&lambda) {
+                // The text emitter's sort key.
+                let key = (inst.emission_order, id);
+                first.entry(lambda).and_modify(|k| *k = key.min(*k)).or_insert(key);
+            }
+        }
+        for (lambda, (_, id)) in first {
+            self.state.lambda_first_instr.insert(lambda, id);
+        }
     }
 
     /// Helper to push U1614 diagnostic with span (internal use).

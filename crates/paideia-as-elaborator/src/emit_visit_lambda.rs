@@ -1205,26 +1205,8 @@ impl EmitWalker {
                     }
                     // Phase 7 m2-001 (PA7C-m2-001): Unsafe block body `unsafe { ... }`
                     IrKind::Unsafe => {
-                        // PA8-m1-002: For Unsafe bodies, we record the offset here as backup,
-                        // but UnsafeWalker will also record it when it emits instructions.
-                        // This ensures backward compatibility if UnsafeWalker doesn't emit anything.
-
-                        // PA8-m1-002b: Check if the unsafe body has already been queued.
-                        // (This can happen if the Unsafe node's ID is lower than the Lambda's ID.)
-                        // If so, find its position in pending_unsafe_blocks and record it.
-                        for (idx, &pending_node_id) in
-                            self.state.iter_pending_unsafe().enumerate()
-                        {
-                            if pending_node_id == body_id.get() {
-                                self.state
-                                    .unsafe_lambda_to_pending_idx
-                                    .insert(lambda_node_id.get(), idx);
-                                break;
-                            }
-                        }
-
-                        // For future reference: if the Unsafe node hasn't been queued yet,
-                        // we'll record the mapping when the walk loop encounters it.
+                        // `emit_pending_unsafe_bodies` records the entry once the body is emitted.
+                        self.state.unsafe_bodied_lambdas.insert(lambda_node_id.get());
                         self.state
                             .unsafe_body_to_lambda
                             .insert(body_id.get(), lambda_node_id.get());

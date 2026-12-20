@@ -85,7 +85,7 @@ fn mov_reg_imm_mnemonic(reg_name: &str) -> Mnemonic {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -203,7 +203,7 @@ fn test_lgdt_memory_operand() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -270,7 +270,7 @@ fn test_unknown_mnemonic_foozle() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -356,7 +356,7 @@ fn test_malformed_operand_incomplete_memory() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -466,7 +466,7 @@ fn parse_instruction_with_imm(
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -651,7 +651,7 @@ fn parse_ljmp_instruction(
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -811,7 +811,7 @@ fn test_lgdt_rip_relative_symbol() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -984,7 +984,7 @@ fn mov_b_unscaled_two_register_sib_parses() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -1140,7 +1140,7 @@ fn test_local_label_backward_jump() {
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
 
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -1231,7 +1231,7 @@ fn test_local_label_forward_jump() {
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
 
-    let (_unsafe_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -1320,7 +1320,7 @@ fn test_undefined_label_as_symbol_ref() {
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
 
-    let (_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -1459,7 +1459,7 @@ fn call_multi_segment_path_flattens_to_last_segment() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],
@@ -1576,7 +1576,7 @@ fn lea_multi_segment_path_flattens_to_last_segment() {
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_labels, _label_to_instr, _first_instrs, _diags) = UnsafeWalker::run(
+    let (_labels, _label_to_instr, _diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],

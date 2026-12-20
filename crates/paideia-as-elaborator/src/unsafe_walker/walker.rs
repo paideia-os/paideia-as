@@ -36,12 +36,10 @@ pub(super) const STMT_EXPR_ORDER_RESERVE: u32 = 4096;
 /// then inserts an `Instruction` keyed by the statement's IrNodeId.
 pub struct UnsafeWalker;
 
-/// [`UnsafeWalker::run`] result: labels, label → instruction map, each block's first
-/// instruction, and diagnostics.
+/// [`UnsafeWalker::run`] result: labels, label → instruction map, and diagnostics.
 pub type UnsafeWalkOutput = (
     HashMap<String, u32>,
     HashMap<String, IrNodeId>,
-    Vec<Option<IrNodeId>>,
     Vec<Diagnostic>,
 );
 
@@ -90,7 +88,6 @@ impl UnsafeWalker {
         let mut diags = Vec::new();
         let mut all_labels: HashMap<String, u32> = HashMap::new();
         let mut label_to_instr: HashMap<String, paideia_as_ir::IrNodeId> = HashMap::new();
-        let mut first_instrs: Vec<Option<IrNodeId>> = Vec::new();
 
         // Track which ExprUnsafe we've processed to avoid N×M cross-product.
         // Each pending IR node ID corresponds to exactly one ExprUnsafe in source order.
@@ -180,7 +177,6 @@ impl UnsafeWalker {
                                     // they ALL alias to it (same byte offset). This lets back-to-back labels
                                     // (`label1: label2: mov ...;`) both resolve.
                                     let mut pending_labels: Vec<String> = Vec::new();
-                                    let mut block_first_instr: Option<IrNodeId> = None;
                                     for (stmt_idx, &stmt_id) in block.iter().enumerate() {
                                         if let Some(ast_stmt_node) = ast.get(stmt_id) {
                                             if ast_stmt_node.kind == NodeKind::StmtLabel {
@@ -220,11 +216,6 @@ impl UnsafeWalker {
                                                     next_emission_order,
                                                 );
 
-                                                // Track first instruction of this unsafe block
-                                                if block_first_instr.is_none() {
-                                                    block_first_instr = instr_ir_node;
-                                                }
-
                                                 // Alias every pending label to this instruction.
                                                 match instr_ir_node {
                                                     Some(instr_id) => {
@@ -258,16 +249,12 @@ impl UnsafeWalker {
                                                 // so labels resolve correctly; emit_pending_unsafe_bodies
                                                 // resumes emission_order from this reserved base when it
                                                 // later lowers the statement's actual instructions.
-                                                let reserved_base = *next_emission_order;
-                                                *next_emission_order += STMT_EXPR_ORDER_RESERVE;
-                                                stmt_expr_order_base
-                                                    .insert((ir_node_id_u32, stmt_idx), reserved_base);
-
+                                                //
                                                 // Only materialize a physical 1-byte NOP marker when
                                                 // there's a label that actually needs a resolvable
                                                 // target here. The common case — a call/field-write
                                                 // with no preceding label — needs the emission_order
-                                                // reservation above (so its real instructions land in
+                                                // reservation below (so its real instructions land in
                                                 // the right position) but does NOT need an extra byte
                                                 // in `.text` (see #1146's redundant-load-elimination
                                                 // tests, which assert exact byte counts).
@@ -293,19 +280,24 @@ impl UnsafeWalker {
                                                         encoding_hint: None,
                                                         byte_offset_in_text: None,
                                                         mode: instr_mode,
-                                                        emission_order: reserved_base,
+                                                        emission_order: *next_emission_order,
                                                     };
+                                                    // Its own slot: sharing the statement's base ties on
+                                                    // node id, and a store's id sorts before the marker's (#1641).
+                                                    *next_emission_order += 1;
                                                     arena.instructions_mut().insert(marker_id, marker_inst);
                                                     if let Some(lambda_id) = owning_lambda_id {
                                                         instr_to_lambda.insert(marker_id, lambda_id);
-                                                    }
-                                                    if block_first_instr.is_none() {
-                                                        block_first_instr = Some(marker_id);
                                                     }
                                                     for label_name in pending_labels.drain(..) {
                                                         label_to_instr.insert(label_name, marker_id);
                                                     }
                                                 }
+
+                                                let reserved_base = *next_emission_order;
+                                                *next_emission_order += STMT_EXPR_ORDER_RESERVE;
+                                                stmt_expr_order_base
+                                                    .insert((ir_node_id_u32, stmt_idx), reserved_base);
 
                                                 if cfg!(debug_assertions) {
                                                     eprintln!(
@@ -349,8 +341,6 @@ impl UnsafeWalker {
                                             }
                                         }
                                     }
-                                    // Record the first instruction for this unsafe block
-                                    first_instrs.push(block_first_instr);
                                 }
                                 // After processing this unsafe block, break and move to the next pending ID.
                                 break;
@@ -361,6 +351,6 @@ impl UnsafeWalker {
             unsafe_block_idx += 1;
         }
 
-        (all_labels, label_to_instr, first_instrs, diags)
+        (all_labels, label_to_instr, diags)
     }
 }

@@ -1,0 +1,119 @@
+// paideia-as#1641: the symbol covers the whole body whatever its first statement is.
+// Every function is unsafe-bodied, so .text follows source order and `call_first` is at 0.
+module StmtEntry = structure {
+  pub let mut cell : u64 = 0
+  struct Point { x: u32, y: u32 }
+
+  pub let call_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a call statement, then raw asm",
+    block: {
+      leaf(a);
+      ret
+    }
+  }
+
+  pub let ms_call_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a bridged call statement, then raw asm",
+    block: {
+      ms_leaf(a);
+      ret
+    }
+  }
+
+  pub let two_calls_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "several statements before any raw asm",
+    block: {
+      leaf(a);
+      leaf(a);
+      ret
+    }
+  }
+
+  pub let store_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a store statement, then raw asm",
+    block: {
+      cell = a;
+      ret
+    }
+  }
+
+  pub let calls_only : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "statements only: the last call does not return",
+    block: {
+      leaf(a);
+      leaf(a);
+    }
+  }
+
+  pub let field_store_only : (*Point, u32) -> () = fn (p: *Point, v: u32) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a lone store statement",
+    block: {
+      (*p).x = v;
+    }
+  }
+
+  pub let label_then_call : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the label binds before the call",
+    block: {
+      ltc_top:
+      leaf(a);
+      jne ltc_top;
+      ret
+    }
+  }
+
+  pub let label_then_store : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the label binds before the store",
+    block: {
+      lts_top:
+      cell = a;
+      jne lts_top;
+      ret
+    }
+  }
+
+  pub let label_then_store_mid : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the same, past the entry",
+    block: {
+      push rax;
+      ltsm_top:
+      cell = a;
+      jne ltsm_top;
+      pop rax;
+      ret
+    }
+  }
+
+  pub let raw_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "control",
+    block: {
+      push rbx;
+      leaf(a);
+      pop rbx;
+      ret
+    }
+  }
+
+  pub let caller : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "the PE writer resolves this call to the symbol's offset",
+    block: {
+      jmp ms_call_first
+    }
+  }
+
+  pub let leaf : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "SysV callee",
+    block: {
+      mov rax, rdi;
+      ret
+    }
+  }
+
+  pub let ms_leaf : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "MS callee",
+    block: {
+      mov rax, rcx;
+      ret
+    }
+  } @abi("ms")
+}

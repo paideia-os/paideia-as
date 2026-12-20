@@ -364,7 +364,7 @@ pub(super) fn run_walker_pipeline(
         // Issue #1270: also thread the StmtExpr order-base reservation map.
         let (instr_to_lambda_ref, emission_order_ref, stmt_expr_order_base_ref) =
             emit_walker.state_mut().unsafe_walker_refs();
-        let (unsafe_labels, label_to_instr, first_instrs, unsafe_diags) = UnsafeWalker::run(
+        let (unsafe_labels, label_to_instr, unsafe_diags) = UnsafeWalker::run(
             &mut lowering.ir,
             arena,
             pending,
@@ -388,38 +388,6 @@ pub(super) fn run_walker_pipeline(
         // Store label_to_instr mapping for use in label offset computation after encoding
         // (We'll use this to resolve label offsets based on instruction offsets from offset_map)
         emit_walker.state_mut().set_label_to_instr(label_to_instr);
-
-        // PA8-m1-002b: Wire first_instrs back to lambda_first_instr for unsafe lambdas.
-        // first_instrs[i] is the first instruction of the i-th pending unsafe block.
-        // We look up which lambda corresponds to that pending index via unsafe_lambda_to_pending_idx.
-        //
-        // paideia-as#1278 phase 2: for lambdas marked `@interrupt(...)`,
-        // the ISR entry point is the very first `push rax` of the 13-push
-        // spill (already recorded at `emit_interrupt_prologue` time via
-        // `record_lambda_entry`), NOT the first raw instruction of the
-        // unsafe body. Overwriting `lambda_first_instr` with the body's
-        // first instruction here would land the ELF symbol INSIDE the
-        // spill chain — the CPU's IDT dispatch would skip the spill and
-        // iretq would pop random values off the stack. Skip the overwrite
-        // for interrupt lambdas so the prologue's record stands.
-        {
-            let pending_idx_map: Vec<_> = emit_walker
-                .state()
-                .unsafe_lambda_to_pending_idx()
-                .iter()
-                .map(|(&lambda_id, &idx)| (lambda_id, idx))
-                .collect();
-            for (lambda_id, idx) in pending_idx_map {
-                if emit_walker.state().lambda_interrupt(lambda_id).is_some() {
-                    continue;
-                }
-                if let Some(Some(first_instr)) = first_instrs.get(idx) {
-                    emit_walker
-                        .state_mut()
-                        .insert_lambda_first_instr(lambda_id, *first_instr);
-                }
-            }
-        }
 
         // Phase 7 m4-003: Emit pending unsafe-block statement bodies.
         // Issue #1088: After UnsafeWalker processes raw instructions and labels,
@@ -482,8 +450,8 @@ pub(super) fn run_walker_pipeline(
         {
             let state = emit_walker.state();
             let fns: Vec<super::stack_abi::UnsafeFn> = state
-                .unsafe_lambda_to_pending_idx()
-                .keys()
+                .unsafe_bodied_lambdas()
+                .iter()
                 .map(|&lambda_id| {
                     let isr = state.lambda_interrupt(lambda_id);
                     super::stack_abi::UnsafeFn {

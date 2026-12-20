@@ -8,9 +8,10 @@
 # NOT built by `cargo build --workspace` at the repo root and must
 # be built by this script.
 #
-# Output: `crates/paideia-satellite-runtime/target/release/libpaideia_satellite_runtime.a`
-# (satellite host tools — mkfs.pdxfs / mount.pdxfs / umount.pdxfs —
-# link against this archive on the final `ld -nostdlib` line).
+# Output: `target/release/libpaideia_satellite_runtime.a` at the repo root, the
+# path paideia-os links satellites and host tools against. cargo writes the archive
+# to the crate's own `target/release/`; this script installs a copy at the root, by
+# rename so a concurrent link never reads half an archive.
 #
 # Usage: `bash tools/build-satellite-runtime.sh` from the repo root.
 
@@ -33,4 +34,13 @@ if [[ ! -f "${ARCHIVE}" ]]; then
     exit 3
 fi
 
+INSTALLED="${REPO_ROOT}/target/release/libpaideia_satellite_runtime.a"
+mkdir -p "$(dirname "${INSTALLED}")"
+TMP="$(mktemp "${INSTALLED}.XXXXXX")"
+trap 'rm -f "${TMP}"' EXIT
+cp "${ARCHIVE}" "${TMP}"
+chmod 644 "${TMP}"
+mv -f "${TMP}" "${INSTALLED}"
+
 echo "=== built: ${ARCHIVE} ==="
+echo "=== installed: ${INSTALLED} ==="

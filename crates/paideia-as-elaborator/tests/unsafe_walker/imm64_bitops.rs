@@ -106,7 +106,7 @@ fn elaborate_bitop_with_imm64(
     let record_layouts = HashMap::new();
     let local_bindings = LocalBindingTable::new();
     let mut next_emission_order = 1u32;
-    let (_unsafe_labels, _label_to_instr, _first_instrs, mut diags) = UnsafeWalker::run(
+    let (_unsafe_labels, _label_to_instr, mut diags) = UnsafeWalker::run(
         &mut ir,
         &ast,
         vec![ir_unsafe.get()],

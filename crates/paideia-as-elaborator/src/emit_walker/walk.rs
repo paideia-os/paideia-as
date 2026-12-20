@@ -544,17 +544,7 @@ impl EmitWalker {
                         IrKind::Unsafe => {
                             // Record unsafe node for later processing by UnsafeWalker (m3).
                             // We do not inspect block contents here.
-                            let pending_idx = self.state.pending_unsafe_count();
                             self.state.push_pending_unsafe(node_id.get());
-
-                            // PA8-m1-002b: If this Unsafe body was referenced by a lambda,
-                            // record the pending index for that lambda.
-                            if let Some(lambda_id) =
-                                self.state.unsafe_body_lambda(node_id.get())
-                            {
-                                self.state
-                                    .insert_unsafe_lambda_pending_idx(lambda_id, pending_idx);
-                            }
 
                             // #1139: also record stmt-position Unsafes (visit_lambda's IrKind::Unsafe
                             // arm only covers Lambda→Unsafe body form). current_function was last set

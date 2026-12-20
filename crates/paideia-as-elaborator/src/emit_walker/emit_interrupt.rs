@@ -80,11 +80,8 @@ impl EmitWalker {
         // Body-shape arms in `visit_lambda` use `record_lambda_entry`
         // (or_insert) and `arm_pending_first_instr_unless_claimed` — both
         // gated on the absence of an existing entry — so recording here
-        // makes those calls no-ops. `cmd_build`'s post-`UnsafeWalker` wire
-        // that would otherwise unconditionally overwrite this entry with
-        // the unsafe body's first instruction is explicitly skipped for
-        // interrupt-marked lambdas (see the `lambda_interrupt(...).is_some()`
-        // guard around `insert_lambda_first_instr` in cmd_build.rs).
+        // makes those calls no-ops. `record_unsafe_entries` picks the same
+        // push: it has the lowest emission order the ISR owns.
         if let Some(push_id) = first_push_id {
             self.record_lambda_entry(lambda_id, push_id);
         }
