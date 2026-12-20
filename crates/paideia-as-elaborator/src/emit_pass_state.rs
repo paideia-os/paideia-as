@@ -8,7 +8,7 @@
 //! layout helpers that operate purely on the state without touching walker
 //! bookkeeping.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use paideia_as_ast::Endianness;
 use paideia_as_ir::instruction::{CpuFeature, InstrMode, InstructionSideTable, RegId};
@@ -256,7 +256,8 @@ pub struct EmitPassState {
     ///   * `emit_interrupt_epilogues` — post-pass that emits the 13-pop
     ///     restore + optional `add rsp, 8` errcode-skip + `iretq` for every
     ///     interrupt lambda that has not already had its epilogue emitted.
-    pub(crate) lambda_interrupt: HashMap<u32, InterruptAttr>,
+    ///     Ordered, because epilogues are emitted in this map's order.
+    pub(crate) lambda_interrupt: BTreeMap<u32, InterruptAttr>,
 
     /// paideia-as#1278 phase 2: Lambda IR node ids for which the ISR
     /// epilogue (13-pop + optional errcode-skip + `iretq`) has already been

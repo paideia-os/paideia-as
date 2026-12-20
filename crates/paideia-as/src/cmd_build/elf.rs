@@ -1,7 +1,7 @@
 //! ELF64 object emit path: instruction encoding, symbol/reloc emission, sink drain, file write.
 //! Split out of `cmd_build.rs` (2026-07-08).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -112,7 +112,8 @@ pub(super) fn build_elf_object(
     let label_to_instr = emit_walker.state().label_to_instr();
     let direct_labels = emit_walker.state().labels();
     let offset_map = &emit_result.offset_map;
-    let mut resolved_labels: HashMap<String, u32> = HashMap::new();
+    // Ordered: the match-label symbols below are added in this map's order.
+    let mut resolved_labels: BTreeMap<String, u32> = BTreeMap::new();
 
     // First, add direct labels (populated by register_label during emit)
     for (label_name, offset) in direct_labels {

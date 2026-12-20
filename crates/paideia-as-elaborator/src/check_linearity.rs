@@ -15,7 +15,7 @@
 //! as symbol proxies (phase-2-m1 minimum) and will transition to structured
 //! symbol/binding payloads in phase-3 when the IR carries real symbol names.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use paideia_as_ast::{AstArena, ExprData, NodeId, NodeKind};
 use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, Severity};
@@ -308,8 +308,8 @@ impl LinearityWalker {
     /// This method is called from `post_visit(Match)` after all arms have been
     /// visited and their snapshots collected in `match_arm_snapshots`.
     fn check_multi_arm_consume(&self, arm_contexts: &[LinearityCtx], ctx: &mut WalkerCtx<'_>) {
-        // Collect all symbols used across all arms.
-        let mut symbol_arm_usage: HashMap<Symbol, Vec<usize>> = HashMap::new();
+        // Collect all symbols used across all arms; ordered, so S0904 fires in one order.
+        let mut symbol_arm_usage: BTreeMap<Symbol, Vec<usize>> = BTreeMap::new();
 
         for (arm_idx, arm_ctx) in arm_contexts.iter().enumerate() {
             if let Some(innermost) = arm_ctx.scopes_ref().last() {
@@ -1364,6 +1364,23 @@ mod tests {
             1,
             "expected exactly one S0904 for affine consumed in two arms"
         );
+    }
+
+    #[test]
+    fn s0904_fires_in_symbol_order() {
+        let mut arm = LinearityCtx::new();
+        for sym in 0..16 {
+            arm.bind(sym, LinClass::Affine, span(sym * 10));
+            arm.use_(sym);
+        }
+        let sm = paideia_as_diagnostics::SourceMap::new();
+        let mut sink = paideia_as_diagnostics::VecSink::new();
+        let mut ctx = WalkerCtx::new(&sm, &mut sink);
+        LinearityWalker::new().check_multi_arm_consume(&[arm.clone(), arm], &mut ctx);
+
+        let starts: Vec<u32> =
+            sink.diagnostics().iter().map(|d| d.primary_span().expect("span").byte_start()).collect();
+        assert_eq!(starts, (0..16).map(|s| s * 10).collect::<Vec<u32>>());
     }
 
     #[test]

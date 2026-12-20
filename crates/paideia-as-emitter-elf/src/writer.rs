@@ -633,7 +633,9 @@ impl ElfWriter {
         }
 
         // Check (a): Each symbol's range must fit within its section.
-        for (sym_name, (entry, _sym_id)) in &self.symbols {
+        // In the order added, so the symbol named in the error does not vary between runs.
+        for sym_name in &self.symbol_names_added {
+            let Some((entry, _sym_id)) = self.symbols.get(sym_name) else { continue };
             // Skip undefined symbols (they have no defined section).
             if entry.offset.is_none() {
                 continue;
@@ -1109,6 +1111,19 @@ mod tests {
             }
             _ => panic!("expected SymbolLayoutInvalid error"),
         }
+    }
+
+    #[test]
+    fn symbol_layout_error_names_the_first_symbol_added() {
+        let mut writer = ElfWriter::new(Arch::X86_64, Kind::Relocatable);
+        writer.add_text_bytes(&[0; 10]);
+        for i in 0..16 {
+            writer.add_symbol(SymbolEntry::func(format!("bad_{i}"), 5, 20)).expect("add_symbol");
+        }
+        let Err(crate::EmitterError::SymbolLayoutInvalid { message }) = writer.finalize() else {
+            panic!("finalize should reject the ranges");
+        };
+        assert!(message.contains("`bad_0`"), "{message}");
     }
 
     #[test]

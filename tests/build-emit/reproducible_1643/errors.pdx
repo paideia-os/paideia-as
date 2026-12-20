@@ -1,0 +1,9 @@
+// Two error lists, each of several entries: T0557 per enum, T0539 per unknown field.
+module Errors = structure {
+  enum A { P(Nope1), Q }
+  enum B { R(Nope2), S }
+  enum C { T(Nope3), U }
+  enum D { V(Nope4), W }
+  struct Rec { a: u64 }
+  pub let s : Rec = Rec { a: 1, f: 2, e: 3, d: 4, c: 5 }
+}

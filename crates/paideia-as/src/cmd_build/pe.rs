@@ -109,11 +109,10 @@ pub(super) fn build_pe_object(
     // buffer is what we hand to the section. Order relative to #1291 patches is
     // irrelevant — label fixups and text→data reloc sites touch disjoint bytes.
     {
-        use std::collections::HashMap as StdHashMap;
         let label_to_instr = emit_walker.state().label_to_instr();
         let direct_labels = emit_walker.state().labels();
         let offset_map = &emit_result.offset_map;
-        let mut resolved_labels: StdHashMap<String, u32> = StdHashMap::new();
+        let mut resolved_labels = std::collections::BTreeMap::new();
 
         // First, add direct labels populated by register_label during emit.
         for (label_name, offset) in direct_labels {

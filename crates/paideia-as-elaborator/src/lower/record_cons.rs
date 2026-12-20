@@ -109,8 +109,10 @@ pub(super) fn record_cons_children(
             }
         }
 
-        // 3. Residual entries in literal_map are unknown fields
-        for (unknown_name, (name_node, _value_node)) in literal_map.into_iter() {
+        // 3. Residual entries in literal_map are unknown fields; report them in source order.
+        let mut unknown: Vec<(String, (NodeId, NodeId))> = literal_map.into_iter().collect();
+        unknown.sort_unstable_by_key(|&(_, (name_node, _))| name_node);
+        for (unknown_name, (name_node, _value_node)) in unknown {
             if let Some(node) = ast.get(name_node)
                 && let Ok(code) = DiagnosticCode::new(Category::T, Severity::Error, 539) {
                     let diag = Diagnostic::error(code)
@@ -126,9 +128,7 @@ pub(super) fn record_cons_children(
     } else {
         // Struct has no declared fields (likely due to registration failure).
         // Use literal order as fallback and don't emit canonicalization diagnostics.
-        for (_name_node, value_node) in literal_map.into_values() {
-            ordered_values.push(value_node);
-        }
+        ordered_values.extend(fields.iter().map(|&(_, value_node)| value_node));
     }
 
     // 4. Assemble IR children: [type_name_node, ordered_values...]

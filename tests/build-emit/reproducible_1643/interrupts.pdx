@@ -1,0 +1,7 @@
+// Plain and error-code stubs have different tails, so their order shows in the bytes.
+module Interrupts = structure {
+  pub let isr_a : () -> () !{} @{} = fn () -> 1 @interrupt("40")
+  pub let isr_b : () -> () !{} @{} = fn () -> 2 @interrupt_error("41")
+  pub let isr_c : () -> () !{} @{} = fn () -> 3 @interrupt("42")
+  pub let isr_d : () -> () !{} @{} = fn () -> 4 @interrupt_error("43")
+}

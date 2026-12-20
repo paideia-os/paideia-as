@@ -6,7 +6,7 @@
 use paideia_as_ast::{AstArena, EnumVariant, ItemData, NodeId, NodeKind};
 use paideia_as_diagnostics::{DiagnosticSink, SourceMap};
 use paideia_as_ir::enum_layout::EnumTypeId;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Registry of enum declarations indexed by name, mapping to EnumTypeId
 /// and storing variant descriptors (name, payload type nodes).
@@ -15,7 +15,8 @@ pub struct EnumRegistry {
     /// Map from enum name to EnumTypeId.
     pub by_name: HashMap<String, EnumTypeId>,
     /// Map from EnumTypeId to list of (variant_name, payload_type_nodes).
-    pub variants: HashMap<EnumTypeId, Vec<(String, Vec<NodeId>)>>,
+    /// Ordered, because layout diagnostics are emitted in this map's order.
+    pub variants: BTreeMap<EnumTypeId, Vec<(String, Vec<NodeId>)>>,
 }
 
 impl EnumRegistry {
@@ -23,7 +24,7 @@ impl EnumRegistry {
     pub fn empty() -> Self {
         Self {
             by_name: HashMap::new(),
-            variants: HashMap::new(),
+            variants: BTreeMap::new(),
         }
     }
 

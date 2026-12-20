@@ -50,7 +50,7 @@ use super::BuildError;
 pub(super) fn patch_label_fixups(
     buffer: &mut [u8],
     label_fixups: &[LabelFixup],
-    labels: &std::collections::HashMap<String, u32>,
+    labels: &std::collections::BTreeMap<String, u32>,
 ) -> Result<(), BuildError> {
     for fixup in label_fixups {
         match labels.get(&fixup.label_name) {
