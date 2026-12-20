@@ -35,6 +35,34 @@ pub use unroll::UnrollPass;
 use crate::IrArena;
 use crate::node::IrNodeId;
 
+/// Instruction ids in program order: the `(emission_order, id)` order the
+/// text emitter lays them out in. Ids alone are not program order (#1646).
+#[must_use]
+pub fn layout_order(arena: &IrArena) -> Vec<IrNodeId> {
+    let mut order: Vec<(u32, IrNodeId)> =
+        arena.instructions().iter().map(|(id, inst)| (inst.emission_order, *id)).collect();
+    order.sort_unstable();
+    order.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Splits `order` into runs that control enters only at their first
+/// instruction; a rewrite window must not cross from one run into the next.
+#[must_use]
+pub fn fallthrough_runs<'a>(arena: &IrArena, order: &'a [IrNodeId]) -> Vec<&'a [IrNodeId]> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for (k, id) in order.iter().enumerate().skip(1) {
+        if arena.is_control_entry(*id) {
+            runs.push(&order[start..k]);
+            start = k;
+        }
+    }
+    if start < order.len() {
+        runs.push(&order[start..]);
+    }
+    runs
+}
+
 /// A single optimization pass.
 pub trait OptPass {
     /// The canonical pass name (matches the annotation token).

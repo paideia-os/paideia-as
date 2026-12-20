@@ -1,0 +1,42 @@
+// paideia-as#1646: -O1 rewrites follow program order and keep entries and label targets.
+module Peep = structure {
+  pub let raw_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a call statement between push and pop",
+    block: {
+      push rbx;
+      leaf(a);
+      pop rbx;
+      ret
+    }
+  }
+
+  pub let mov_first : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a removable instruction at entry",
+    block: {
+      mov rax, rax;
+      leaf(a);
+      ret
+    }
+  }
+
+  pub let jump_to_nop : (u64) -> u64 = fn (a: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a removable instruction at a label",
+    block: {
+      mov rax, rdi;
+      cmp rax, 1;
+      je jtn_same;
+      add rax, 1;
+      jtn_same:
+      mov rax, rax;
+      ret
+    }
+  }
+
+  pub let leaf : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "SysV callee",
+    block: {
+      mov rax, rdi;
+      ret
+    }
+  }
+}

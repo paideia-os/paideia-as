@@ -158,6 +158,10 @@ pub struct IrArena {
     /// Instructions the elaborator synthesized to stage an imm64 through r11
     /// (the `mov r11, imm64` and the op reading it). The r11-liveness check treats them as transparent.
     r11_stage_instrs: HashSet<IrNodeId>,
+    /// Instructions control reaches other than by falling through: function
+    /// entries and label targets. Optimisers must not delete one or rewrite
+    /// a window that spans one (#1646).
+    control_entries: HashSet<IrNodeId>,
     /// Side-table: integer-scrutinee match metadata indexed by Match node ID.
     /// Issue #1210: populated by populate_int_match_meta for integer-scrutinee matches;
     /// consumed by visit_int_match to route around the enum-only pipeline.
@@ -265,6 +269,7 @@ impl IrArena {
             public_lets: HashSet::new(),
             stmt_lets: HashSet::new(),
             r11_stage_instrs: HashSet::new(),
+            control_entries: HashSet::new(),
             int_match_scrutinee: IntMatchScrutineeTable::new(),
             lambda_param_enum_types: LambdaParamEnumTypeTable::new(),
             call_sites: CallSideTable::new(),
@@ -818,6 +823,17 @@ impl IrArena {
     #[must_use]
     pub fn is_r11_stage(&self, id: IrNodeId) -> bool {
         self.r11_stage_instrs.contains(&id)
+    }
+
+    /// Mark `id` as a place control enters: a function entry or label target.
+    pub fn mark_control_entry(&mut self, id: IrNodeId) {
+        self.control_entries.insert(id);
+    }
+
+    /// Whether control can reach `id` other than from the instruction before it.
+    #[must_use]
+    pub fn is_control_entry(&self, id: IrNodeId) -> bool {
+        self.control_entries.contains(&id)
     }
 
     /// Borrow the integer-scrutinee match side-table (read-only).

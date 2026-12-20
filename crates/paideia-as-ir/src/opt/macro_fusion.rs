@@ -33,9 +33,7 @@ impl OptPass for MacroFusionPass {
     fn apply(&self, arena: &mut IrArena, _root: IrNodeId, sink: &mut OptDiagSink) -> bool {
         let mut rewrote = 0;
 
-        // Collect all instruction node IDs and sort them.
-        let mut ids: Vec<IrNodeId> = arena.instructions().entries().keys().copied().collect();
-        ids.sort_by_key(|id| id.get());
+        let ids = super::layout_order(arena);
 
         // For each adjacent (Cmp, Jcc) pair, emit a fusion-flagged EncodingHint
         // on the Cmp's instruction record.

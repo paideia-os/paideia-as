@@ -34,7 +34,7 @@ pub enum PeepholeRewrite {
     StrengthReduceMul,
     /// `div r_pow2` → `shr rax, log2(imm)`; deferred: needs data-flow across `mov r,imm; xor rdx,rdx; div r`.
     StrengthReduceDiv,
-    /// `mov r, [m]; mov [m], r` → eliminate.
+    /// `mov r, [m]; mov [m], r` → drop the store; the load still defines `r`.
     FuseLoadStore,
     /// `jmp L` to the next instruction → eliminate; deferred: needs a label→position side table.
     CollapseJumpToNext,
@@ -101,6 +101,17 @@ enum Pending {
         dst: RegId,
         src: RegId,
     },
+}
+
+impl Pending {
+    /// The instructions this rewrite deletes.
+    fn removed(&self) -> &[IrNodeId] {
+        match self {
+            Self::Remove { ids, .. } => ids,
+            Self::ReplacePushPopWithMov { pop_id, .. } => std::slice::from_ref(pop_id),
+            Self::ReplaceCmpWithTest { .. } | Self::ReplaceImulWithShl { .. } => &[],
+        }
+    }
 }
 
 /// Try `mov r, r` → eliminate.
@@ -189,7 +200,7 @@ fn try_strength_reduce_mul(
     })
 }
 
-/// Try `mov r, [m]; mov [m], r` → eliminate.
+/// Try `mov r, [m]; mov [m], r` → drop the store.
 fn try_fuse_load_store(
     table: &crate::instruction::InstructionSideTable,
     ids: &[IrNodeId],
@@ -216,7 +227,7 @@ fn try_fuse_load_store(
             if r2 == reg && mem == &inst1.operands[0] =>
         {
             Some(Pending::Remove {
-                ids: SmallVec::from_slice(&[ids[0], ids[1]]),
+                ids: SmallVec::from_slice(&[ids[1]]),
                 name: PeepholeRewrite::FuseLoadStore,
             })
         }
@@ -303,16 +314,18 @@ impl OptPass for PeepholePass {
     }
 
     fn apply(&self, arena: &mut IrArena, _function_root: IrNodeId, sink: &mut OptDiagSink) -> bool {
-        let mut ids: Vec<IrNodeId> = {
-            let table = arena.instructions();
-            table.entries().keys().copied().collect()
-        };
-        if ids.is_empty() {
-            return false;
+        let order = super::layout_order(arena);
+        let mut changed = false;
+        for run in super::fallthrough_runs(arena, &order) {
+            changed |= Self::rewrite_run(arena, run, sink);
         }
-        // IrNodeIds are handed out sequentially → sort preserves program order.
-        ids.sort_by_key(|id| id.get());
+        changed
+    }
+}
 
+impl PeepholePass {
+    /// The peephole rewrites over one fallthrough run, in program order.
+    fn rewrite_run(arena: &mut IrArena, ids: &[IrNodeId], sink: &mut OptDiagSink) -> bool {
         let mut changed = false;
         let mut i = 0;
         while i < ids.len() {
@@ -329,6 +342,8 @@ impl OptPass for PeepholePass {
                     .or_else(|| try_combine_push_pop(table, remaining))
                     .or_else(|| try_compare_to_test(table, remaining))
             };
+            // A function entry or label target keeps its instruction.
+            let pending = pending.filter(|p| !p.removed().iter().any(|id| arena.is_control_entry(*id)));
 
             match pending {
                 None => {
@@ -448,6 +463,50 @@ mod tests {
         let node = IrNodeId::new(id).unwrap();
         arena.instructions_mut().insert(node, inst);
         node
+    }
+
+    fn insert_at(arena: &mut IrArena, id: u32, order: u32, mut inst: Instruction) -> IrNodeId {
+        inst.emission_order = order;
+        insert(arena, id, inst)
+    }
+
+    #[test]
+    fn push_pop_pair_is_matched_in_program_order_not_id_order() {
+        let mut arena = IrArena::new();
+        let push = insert_at(&mut arena, 1, 0, mk(Mnemonic::Push, &[Operand::Reg(RegId(3))]));
+        let pop = insert_at(&mut arena, 2, 2, mk(Mnemonic::Pop, &[Operand::Reg(RegId(3))]));
+        let call = mk(Mnemonic::Call, &[Operand::SymbolRef { name: "leaf".into(), addend: 0 }]);
+        insert_at(&mut arena, 3, 1, call);
+        let mut sink = OptDiagSink::new();
+        assert!(!PeepholePass.apply(&mut arena, IrNodeId::new(1).unwrap(), &mut sink));
+        assert!(arena.instructions().get(push).is_some() && arena.instructions().get(pop).is_some());
+    }
+
+    #[test]
+    fn control_entries_are_kept_and_not_fused_across() {
+        let mut arena = IrArena::new();
+        let entry = insert(&mut arena, 1, mk(Mnemonic::Mov, &[Operand::Reg(RegId(0)), Operand::Reg(RegId(0))]));
+        let push = insert(&mut arena, 2, mk(Mnemonic::Push, &[Operand::Reg(RegId(3))]));
+        let target = insert(&mut arena, 3, mk(Mnemonic::Pop, &[Operand::Reg(RegId(3))]));
+        arena.mark_control_entry(entry);
+        arena.mark_control_entry(target);
+        let mut sink = OptDiagSink::new();
+        assert!(!PeepholePass.apply(&mut arena, IrNodeId::new(1).unwrap(), &mut sink));
+        for id in [entry, push, target] {
+            assert!(arena.instructions().get(id).is_some(), "i{} removed", id.get());
+        }
+    }
+
+    #[test]
+    fn fuse_load_store_keeps_the_load() {
+        let mut arena = IrArena::new();
+        let mem = Operand::MemDisp { disp: 0x1000 };
+        let load = insert(&mut arena, 1, mk(Mnemonic::Mov, &[Operand::Reg(RegId(0)), mem.clone()]));
+        let store = insert(&mut arena, 2, mk(Mnemonic::Mov, &[mem, Operand::Reg(RegId(0))]));
+        let mut sink = OptDiagSink::new();
+        assert!(PeepholePass.apply(&mut arena, IrNodeId::new(1).unwrap(), &mut sink));
+        assert!(arena.instructions().get(load).is_some());
+        assert!(arena.instructions().get(store).is_none());
     }
 
     #[test]

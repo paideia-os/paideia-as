@@ -393,6 +393,11 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
     // Optimization pass: if --optimize >= 1, run peephole and other passes.
     // This runs after all semantic walkers but before encoding.
     if optimize >= 1 && !lowering.ir.is_empty() {
+        // Rewrites keep function entries and label targets (#1646).
+        let state = emit_walker.state();
+        for &id in state.lambda_first_instr().values().chain(state.label_to_instr().values()) {
+            lowering.ir.mark_control_entry(id);
+        }
         let mut requested_passes = BTreeSet::new();
         requested_passes.insert("peephole".to_string());
         // #1549: enable tailcall pass by default. Unblocks paideia-os#2512

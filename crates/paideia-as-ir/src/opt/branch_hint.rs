@@ -37,9 +37,7 @@ impl OptPass for BranchHintPass {
     fn apply(&self, arena: &mut IrArena, _root: IrNodeId, sink: &mut OptDiagSink) -> bool {
         let mut rewrote = 0;
 
-        // Collect all instruction node IDs and sort them.
-        let mut ids: Vec<IrNodeId> = arena.instructions().entries().keys().copied().collect();
-        ids.sort_by_key(|id| id.get());
+        let ids = super::layout_order(arena);
 
         // For each Jcc instruction, emit a branch-hint EncodingHint marker.
         // Phase-4-m1-008 minimum: emit the hint marker; actual prefix-byte

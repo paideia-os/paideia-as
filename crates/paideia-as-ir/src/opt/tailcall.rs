@@ -328,9 +328,9 @@ impl OptPass for TailCallPass {
     ///
     /// **Pattern E — push/pop-bracketed direct (paideia-as#1551):**
     /// `Push Reg(r); Call SymbolRef(s); Pop Reg(r); Ret` (same reg on
-    /// both brackets) → `Pop Reg(r); Jmp SymbolRef(s)`. The rewrite pulls
-    /// the callee-save teardown ahead of the tail-branch so the target
-    /// sees the caller-visible callee-save state restored. Fires only
+    /// both brackets) → `Push Reg(r); Pop Reg(r); Jmp SymbolRef(s)`. The
+    /// rewrite pulls the callee-save teardown ahead of the tail-branch so
+    /// the target sees the caller-visible callee-save state restored. Fires only
     /// when the push and pop name the *same* register (symmetry mirror
     /// of Pattern A). See implementation note below on the physical
     /// layout of the motivating sites.
@@ -358,9 +358,18 @@ impl OptPass for TailCallPass {
     /// [`tco_arena_blocker_with_earlier`] to also cover the span
     /// between the upstream Push and the Call.
     fn apply(&self, arena: &mut IrArena, _root: IrNodeId, sink: &mut OptDiagSink) -> bool {
-        let mut ids: Vec<IrNodeId> = arena.instructions().entries().keys().copied().collect();
-        ids.sort_by_key(|id| id.get());
+        let order = super::layout_order(arena);
+        let mut changed = false;
+        for run in super::fallthrough_runs(arena, &order) {
+            changed |= Self::rewrite_run(arena, run, sink);
+        }
+        changed
+    }
+}
 
+impl TailCallPass {
+    /// The tail-call rewrites over one fallthrough run, in program order.
+    fn rewrite_run(arena: &mut IrArena, ids: &[IrNodeId], sink: &mut OptDiagSink) -> bool {
         if ids.len() < 2 {
             return false;
         }
@@ -398,7 +407,9 @@ impl OptPass for TailCallPass {
                 };
                 if let (Some(imm_sub), Some(target_reg), Some(imm_add), true) =
                     (sub_imm, call_reg, add_imm, is_ret_after)
-                    && imm_sub == imm_add {
+                    && imm_sub == imm_add
+                    // The dropped `sub` must not be where control enters.
+                    && !arena.is_control_entry(ids[i]) {
                         let sub_id = ids[i];
                         let call_id = ids[i + 1];
                         let ret_id = ids[i + 3];
@@ -518,29 +529,30 @@ impl OptPass for TailCallPass {
                             continue;
                         }
 
-                        // Rewrite: mutate the leading Push→Pop (so the
-                        // callee-save value is restored before the tail
-                        // branch), mutate Call→Jmp, drop the trailing
-                        // Pop and Ret. Result window: [Pop reg; Jmp sym].
-                        if let Some(inst) = arena.instructions_mut().get_mut(push_id) {
-                            inst.mnemonic = Mnemonic::Pop;
-                        }
+                        // Rewrite: Call→Pop r, Pop→Jmp sym, drop Ret; the Push
+                        // stays, so `pop r` restores r, not the return address.
                         if let Some(inst) = arena.instructions_mut().get_mut(call_id) {
-                            inst.mnemonic = Mnemonic::Jmp;
+                            inst.mnemonic = Mnemonic::Pop;
+                            inst.operands.clear();
+                            inst.operands.push(Operand::Reg(pushed));
                         }
-                        arena.instructions_mut().remove(pop_id);
+                        if let Some(inst) = arena.instructions_mut().get_mut(pop_id) {
+                            inst.mnemonic = Mnemonic::Jmp;
+                            inst.operands.clear();
+                            inst.operands.push(Operand::SymbolRef { name: target_sym.clone(), addend: 0 });
+                        }
                         arena.instructions_mut().remove(ret_id);
 
                         sink.emit(
                             "tailcall",
                             format!(
-                                "O1522: TCO direct push-pop-bracket Call→Jmp i{} (target={}) + Push→Pop i{} + drop Pop i{} + drop Ret i{} (saved=r{})",
+                                "O1522: TCO direct push-pop-bracket Call→Pop i{} + Pop→Jmp i{} (target={}) + drop Ret i{} (saved=r{}, push i{})",
                                 call_id.get(),
-                                target_sym,
-                                push_id.get(),
                                 pop_id.get(),
+                                target_sym,
                                 ret_id.get(),
                                 pushed.0,
+                                push_id.get(),
                             ),
                         );
 
@@ -1848,12 +1860,9 @@ mod tests {
 
     // ── paideia-as#1551 — Shape E (push/pop-bracketed direct) ────────
 
-    /// Positive: `Push rbx; Call SymbolRef(nvme_get_log_page); Pop rbx;
-    /// Ret` → `Pop rbx; Jmp SymbolRef(nvme_get_log_page)`. The Push is
-    /// mutated to a Pop (restore the callee-save value before the tail
-    /// branch); Call becomes Jmp; the trailing Pop and Ret are elided.
-    /// The rewrite fires only when both brackets name the same register
-    /// (r3 = rbx here).
+    /// Positive: `Push rbx; Call nvme_get_log_page; Pop rbx; Ret` →
+    /// `Push rbx; Pop rbx; Jmp nvme_get_log_page`. The Push must stay: a
+    /// leading `pop` would load the return address (#1646).
     #[test]
     fn wave26_rewrites_push_pop_bracketed_direct_tail_call() {
         let pass = TailCallPass;
@@ -1879,13 +1888,13 @@ mod tests {
 
         assert!(changed, "symmetric push/pop bracketed direct must rewrite");
 
-        // First window slot mutated Push → Pop, targeting the same reg.
-        let head = arena.instructions().get(push_id).unwrap();
-        assert_eq!(head.mnemonic, Mnemonic::Pop);
-        assert!(matches!(head.operands.first(), Some(Operand::Reg(RegId(3)))));
+        assert_eq!(arena.instructions().get(push_id).unwrap().mnemonic, Mnemonic::Push);
 
-        // Call → Jmp; the SymbolRef target is preserved verbatim.
-        let branch = arena.instructions().get(call_id).unwrap();
+        let restore = arena.instructions().get(call_id).unwrap();
+        assert_eq!(restore.mnemonic, Mnemonic::Pop);
+        assert!(matches!(restore.operands.first(), Some(Operand::Reg(RegId(3)))));
+
+        let branch = arena.instructions().get(pop_id).unwrap();
         assert_eq!(branch.mnemonic, Mnemonic::Jmp);
         match branch.operands.first() {
             Some(Operand::SymbolRef { name, addend }) => {
@@ -1895,8 +1904,6 @@ mod tests {
             other => panic!("expected SymbolRef target, got {:?}", other),
         }
 
-        // Trailing Pop and Ret are gone.
-        assert!(arena.instructions().get(pop_id).is_none());
         assert!(arena.instructions().get(ret_id).is_none());
 
         assert_eq!(sink.diagnostics.len(), 1);
@@ -1913,6 +1920,22 @@ mod tests {
     /// windows leave the machine in different states. Nothing else in
     /// the pass matches `[Push, Call sym, Pop, Ret]` when the pop reg
     /// disagrees, so the window is preserved intact.
+    /// A `ret` that is a label target stays: control reaching it does not
+    /// come from the call (#1646).
+    #[test]
+    fn ret_at_a_label_target_is_kept() {
+        let mut arena = IrArena::new();
+        let call_id = IrNodeId::new(1).unwrap();
+        let ret_id = IrNodeId::new(2).unwrap();
+        arena.instructions_mut().insert(call_id, call_reg_inst(0));
+        arena.instructions_mut().insert(ret_id, ret_inst());
+        arena.mark_control_entry(ret_id);
+        let mut sink = OptDiagSink::new();
+        assert!(!TailCallPass.apply(&mut arena, IrNodeId::new(3).unwrap(), &mut sink));
+        assert_eq!(arena.instructions().get(call_id).unwrap().mnemonic, Mnemonic::Call);
+        assert!(arena.instructions().get(ret_id).is_some());
+    }
+
     #[test]
     fn wave26_preserves_asymmetric_push_pop_bracket() {
         let pass = TailCallPass;
