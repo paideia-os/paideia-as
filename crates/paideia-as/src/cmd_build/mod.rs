@@ -441,7 +441,7 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
 
     // Phase-5-m4-003 / Phase 14 PA14-r14-008: data table + ring buffer synthesis.
     const_fold::fold_static_initialisers(&arena, &source_map, &mut lowering);
-    data_pass::populate_data_table(&arena, &source_map, file, &mut lowering, &mut sink);
+    data_pass::populate_data_table(&arena, &source_map, file, &mut lowering, &mut sink, !lex_errored && !parse_errored);
 
     // PA-r15-009b (#1032): populate jump tables after data table population.
     data_pass::populate_jump_tables(&mut lowering);

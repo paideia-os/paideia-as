@@ -164,6 +164,19 @@ fn operands_whose_signed_and_unsigned_readings_differ_are_rejected() {
 }
 
 #[test]
+fn a_function_alias_is_rejected() {
+    // It had no symbol, so callers of `t` linked to an undefined name.
+    probe(&ScratchDir::new("static-init"), "pub let t : (u64) -> u64 !{} @{} = callee").assert_diag("error[T0582]");
+}
+
+#[test]
+fn a_value_that_does_not_parse_adds_no_t0582() {
+    let out = probe(&ScratchDir::new("static-init"), "let t : (u64) -> u8 !{} =\n    handler[e] {\n      op read[_] k -> k(0)\n    }");
+    out.assert_diag("error[P0100]");
+    assert!(!out.stderr_contains("T0582"), "{}", out.stderr);
+}
+
+#[test]
 fn a_unit_value_needs_a_unit_slot() {
     let scratch = ScratchDir::new("static-init");
     for ty in ["u64", "[u64; 2]", "R"] {

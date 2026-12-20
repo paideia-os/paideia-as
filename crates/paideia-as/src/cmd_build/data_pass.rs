@@ -37,6 +37,7 @@ pub(super) fn populate_data_table(
     file: FileId,
     lowering: &mut LoweringResult,
     sink: &mut VecSink,
+    parsed: bool,
 ) {
     if lowering.ir.is_empty() {
         return;
@@ -644,6 +645,7 @@ pub(super) fn populate_data_table(
 
                             // A module-level `let` is code, gets storage, or is an error; a shape
                             // missed above would otherwise surface only as a link error, if at all.
+                            // A tree with parse errors emits no object, and its values are recovery residue.
                             let is_code = matches!(
                                 rhs_node.kind,
                                 paideia_as_ir::IrKind::Lambda
@@ -658,7 +660,7 @@ pub(super) fn populate_data_table(
                                     .is_none_or(|t| t.chars().filter(|c| !c.is_whitespace()).eq("()".chars()));
                             // The address-of pass has already reported a bad `&` operand.
                             let reported = rhs_node.kind == paideia_as_ir::IrKind::Borrow && sink.error_count() > 0;
-                            if !is_code && !is_unit && !reported && data_entries.len() + sink.error_count() == outcomes_before {
+                            if parsed && !is_code && !is_unit && !reported && data_entries.len() + sink.error_count() == outcomes_before {
                                 let _ = sink.emit(type_error(
                                     582,
                                     format!("initialiser cannot be emitted: {}", constant_hint(source_map, rhs_node.span)),
