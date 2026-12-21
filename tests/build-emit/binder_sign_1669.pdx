@@ -1,0 +1,19 @@
+// #1669: a match binder takes its signedness from the variant's payload type.
+module BinderSign = structure {
+  enum E { V(i64), N }
+  let TOP : u64 = 0xFFFFFFFFFFFFFFFF
+
+  let below_zero : (u64) -> u64 = fn (a: u64) -> {
+    let e : E = E::V(a);
+    match e {
+      V(x) => if x < 0 { 1u64 } else { 0u64 }
+      _ => 8u64
+    }
+  }
+  // TOP is -1 as i64: expect 1, then 0 for 1.
+  pub let entry : () -> u64 = fn () -> {
+    let x : u64 = below_zero(TOP);
+    let y : u64 = below_zero(1u64);
+    x + y * 2u64
+  }
+}

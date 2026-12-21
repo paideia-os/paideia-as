@@ -31,6 +31,7 @@ mod runtime {
     mod match_binder_1662_value;
     mod index_store_1670_value;
     mod unsigned_compare_1669_value;
+    mod binder_sign_1669_value;
     mod enum_scrutinee_1665_value;
     mod enum_guard_1665_value;
     mod derived_ids_1652_value;

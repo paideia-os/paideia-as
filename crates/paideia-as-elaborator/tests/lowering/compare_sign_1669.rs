@@ -8,6 +8,8 @@ use paideia_as_lexer::{Lexer, SourceText};
 use paideia_as_parser::Parser;
 
 const SRC: &str = "module M = structure {
+  struct Pair { lo: i64, hi: u64 }
+  enum E { V(i64), W(Pair), N }
   let NEG : i64 = 0
   let less : (i64) -> i64 = fn (x: i64) -> x
   pub let f : (u64, i64, i64) -> u64 = fn (a: u64, s: i64, t: i64) -> {
@@ -20,6 +22,16 @@ const SRC: &str = "module M = structure {
     let s5 : u64 = less(1i64) > 0u64;
     let s : u64 = 0u64;
     let u2 : u64 = s < a;
+    let e : E = E::V(NEG);
+    let s6 : u64 = match e {
+      V(x) => x < 0
+      W(Pair { lo, hi }) => lo < 0
+      _ => 0u64
+    };
+    let u3 : u64 = match e {
+      W(Pair { lo, hi }) => hi < 1
+      _ => 0u64
+    };
     u1
   }
 }
@@ -55,7 +67,8 @@ fn marks() -> Vec<(String, bool)> {
 fn a_comparison_is_signed_exactly_when_an_operand_is() {
     let marks = marks();
     // In source order: a < 5u64, s < t, s < 0i64, a < -1i64, (a as i32) < 3u64, a < NEG,
-    // less(1i64) > 0u64, and s < a after `s` is rebound as u64.
+    // less(1i64) > 0u64, s < a after `s` is rebound as u64, then binders: x and lo from i64
+    // payloads, hi from a u64 field.
     let signed: Vec<bool> = marks.iter().map(|(_, s)| *s).collect();
-    assert_eq!(signed, [false, true, true, true, true, true, true, false], "{marks:?}");
+    assert_eq!(signed, [false, true, true, true, true, true, true, false, true, true, false], "{marks:?}");
 }
