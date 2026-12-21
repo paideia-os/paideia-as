@@ -1,0 +1,33 @@
+// #1665: a module enum over 16 bytes matched with its address in RDI, over the first parameter.
+module EnumScrutinee = structure {
+  struct Point { x: u64, y: u64, z: u64 }
+  enum Shape { Pt(Point), Empty }
+  let shape : Shape = Shape::Pt(Point { x: 1u64, y: 2u64, z: 3u64 })
+  let empty : Shape = Shape::Empty
+
+  // `a` is read in an arm.
+  let pick : (u64, u64) -> u64 = fn (a: u64, b: u64) -> match shape {
+    Pt(p) => { a }
+    Empty => { b }
+  }
+  // `a` is read after the match.
+  let after : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let k : u64 = match empty {
+      Pt(p) => { b }
+      Empty => { 4u64 }
+    };
+    k + a
+  }
+  // Binders load through the address while `a` stays live.
+  let field : (u64) -> u64 = fn (a: u64) -> {
+    let y : u64 = match shape {
+      Pt(Point { x, y, z }) => { y }
+      Empty => { 0u64 }
+    };
+    y + a
+  }
+
+  pub let entry_pick : () -> u64 = fn () -> pick(40u64, 9u64)
+  pub let entry_after : () -> u64 = fn () -> after(30u64, 9u64)
+  pub let entry_field : () -> u64 = fn () -> field(20u64)
+}

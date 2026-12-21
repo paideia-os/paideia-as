@@ -96,17 +96,18 @@ impl EmitWalker {
 
         let Some(payload_reg) = self.match_payload_reg(match_node_id, scrutinee_id, arena) else { return };
         // #1084: Emit scrutinee load from module symbol or local binding
-        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
+        let scrutinee_base = self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
 
         // Emit discriminant load for stack form
         // PA-r15-009c: Use match_id * 1000 + N numbering so discriminant load (0)
         // sorts before dispatch sequence (1-4) and arm end jumps (100+).
         if layout_size > 16 {
+            let Some(base_reg) = scrutinee_base else { return };
             let disc_load_id = self.derived_id(match_node_id, 1002, 0);
             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
             operands.push(Operand::Reg(abi::RAX)); // RAX
             operands.push(Operand::MemSib {
-                base: abi::RDI, // RDI
+                base: base_reg,
                 index: None,
                 scale: paideia_as_ir::instruction::Scale::X1,
                 disp: 0,

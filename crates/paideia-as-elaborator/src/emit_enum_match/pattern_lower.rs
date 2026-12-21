@@ -51,10 +51,11 @@ impl EmitWalker {
         default_size_signed: (u8, bool),
     ) {
         // #1216: pool snapshot at outer entry; all sibling binders share one pool.
+        // `base_reg` stays out: later binders, and later arms, still load through it (#1665).
         let base_pool = [abi::RCX, abi::RDX, abi::R8, abi::R10, abi::R11];
         let live = self.state.local_bindings.live_regs();
         let pool: SmallVec<[RegId; 5]> =
-            base_pool.iter().copied().filter(|r| !live.contains(r)).collect();
+            base_pool.iter().copied().filter(|r| !live.contains(r) && *r != base_reg).collect();
         self.lower_pattern_inner(pattern, base_reg, base_offset, arm_id, slot, default_size_signed, &pool);
     }
 

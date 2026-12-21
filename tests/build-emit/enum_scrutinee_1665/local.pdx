@@ -1,0 +1,12 @@
+// A `let` holds an enum over 16 bytes as registers, with no address to match through.
+module Local = structure {
+  struct Point { x: u64, y: u64, z: u64 }
+  enum Shape { Pt(Point), Empty }
+  pub let first : (Point) -> u64 = fn (pt: Point) -> {
+    let s : Shape = Shape::Pt(pt)
+    match s {
+      Pt(Point { x, y, z }) => { y }
+      Empty => { 0u64 }
+    }
+  }
+}

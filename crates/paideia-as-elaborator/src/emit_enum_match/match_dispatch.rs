@@ -38,7 +38,7 @@ impl EmitWalker {
     ///
     /// Register convention (mirrors visit_enum_cons):
     /// - Register form (≤16 bytes): discriminant in RAX, payload in RDX
-    /// - Stack form (>16 bytes): scrutinee pointer in RDI, load disc from [rdi+0]
+    /// - Stack form (>16 bytes): scrutinee address in a free register (#1665), disc at [base+0]
     ///
     /// Structure: Match has children [scrutinee, arm0, arm1, ...].
     ///
@@ -130,7 +130,13 @@ impl EmitWalker {
 
         let Some(payload_reg) = self.match_payload_reg(match_node_id, scrutinee_id, arena) else { return };
         // #1084: Emit scrutinee load from module symbol or local binding
-        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
+        let scrutinee_base = self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
+        let base_reg = if layout_size > 16 {
+            let Some(base) = scrutinee_base else { return };
+            base
+        } else {
+            abi::RAX
+        };
 
         // Emit discriminant load for stack form
         if layout_size > 16 {
@@ -138,7 +144,7 @@ impl EmitWalker {
             let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
             operands.push(Operand::Reg(abi::RAX)); // RAX
             operands.push(Operand::MemSib {
-                base: abi::RDI, // RDI
+                base: base_reg,
                 index: None,
                 scale: paideia_as_ir::instruction::Scale::X1,
                 disp: 0,
@@ -424,10 +430,10 @@ impl EmitWalker {
                         (8, false),  // default: u64 unsigned
                     );
                 } else {
-                    // Stack form: extract from memory via RDI (scrutinee pointer)
+                    // Stack form: extract from memory at the scrutinee's address
                     self.lower_pattern(
                         pattern_binding,
-                        abi::RDI,    // RDI = base register (scrutinee pointer)
+                        base_reg,
                         0,           // base_offset
                         arm_id,
                         &mut slot,
@@ -443,12 +449,12 @@ impl EmitWalker {
                         // Register form: the scrutinee load staged the payload.
                         self.state.local_bindings.insert(binder.clone(), payload_reg);
                     } else {
-                        // Stack form (size > 16): emit memory load from [RDI+8]
+                        // Stack form (size > 16): load the payload at [base+8]
                         let payload_load_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 2);
                         let mut payload_operands: SmallVec<[Operand; 3]> = SmallVec::new();
                         payload_operands.push(Operand::Reg(payload_reg));
                         payload_operands.push(Operand::MemSib {
-                            base: abi::RDI, // RDI
+                            base: base_reg,
                             index: None,
                             scale: paideia_as_ir::instruction::Scale::X1,
                             disp: 8,

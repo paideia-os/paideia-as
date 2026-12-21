@@ -152,8 +152,11 @@ impl BindingLiveness {
 /// Registers a block `let` takes, in allocation order.
 const LET_POOL: [RegId; 4] = [abi::RCX, abi::RDX, abi::R8, abi::R9];
 
-/// Where a match stages its payload when RDX is taken. Not RDI: a stack-form scrutinee's address.
+/// Where a match stages its payload when RDX is taken.
 const PAYLOAD_SPARE: [RegId; 6] = [abi::R9, abi::RSI, abi::R8, abi::RCX, abi::R10, abi::R11];
+
+/// Where a match stages a module stack-form scrutinee's address. RAX holds the discriminant.
+const SCRUTINEE_BASE: [RegId; 8] = [abi::RDI, abi::RSI, abi::R9, abi::R8, abi::RCX, abi::R10, abi::R11, abi::RDX];
 
 impl EmitWalker {
     fn liveness(&mut self, arena: &IrArena) -> Option<&BindingLiveness> {
@@ -218,6 +221,13 @@ impl EmitWalker {
         }
         let bound = self.state.local_bindings.live_regs();
         PAYLOAD_SPARE.into_iter().find(|r| !bound.contains(r))
+    }
+
+    /// The register the match at `at` holds its stack-form scrutinee's address in: one no
+    /// binding read from the match on holds, other than `payload`; `None` when all are taken (#1665).
+    pub(crate) fn scrutinee_base_reg(&mut self, at: IrNodeId, payload: RegId, arena: &IrArena) -> Option<RegId> {
+        let taken = self.regs_read(arena, |l, name| l.read_from(at, name));
+        SCRUTINEE_BASE.into_iter().find(|r| *r != payload && !taken.contains(r))
     }
 }
 

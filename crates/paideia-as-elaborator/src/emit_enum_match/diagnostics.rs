@@ -12,9 +12,13 @@ pub(super) fn t0556_code() -> DiagnosticCode {
 }
 
 /// Bind-and-match (`x @ Variant`) on an enum over 16 bytes: the binder names RAX,
-/// but a stack-form scrutinee lives behind RDI.
+/// but a stack-form scrutinee lives in memory.
 pub(super) const T_BIND_STACK_FORM_ENUM: DiagnosticCode =
     DiagnosticCode::new_const(Category::T, Severity::Error, 581);
+
+/// A scrutinee shape the match lowering does not place.
+pub(super) const T_SHAPE_NOT_LOWERED: DiagnosticCode =
+    DiagnosticCode::new_const(Category::T, Severity::Error, 540);
 
 /// Helper to construct T0559 diagnostic code.
 pub(super) fn t0559_code() -> DiagnosticCode {
