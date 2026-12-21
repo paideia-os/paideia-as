@@ -112,7 +112,7 @@ use match_auto_dispatch::populate_auto_jump_table_meta;
 use match_dispatch::populate_match_dispatch_meta;
 use match_int::populate_int_match_meta;
 use record_layout::populate_record_layout_table;
-use store_lvalue::is_lvalue_infix_assignment;
+use store_lvalue::{is_lvalue_infix_assignment, store_form};
 use unsafe_scan::collect_nodes_in_unsafe_blocks;
 
 /// Result of lowering: the IR arena + mapping table from AST to IR.
@@ -186,6 +186,12 @@ pub fn lower_ast_to_ir(
         // Only `NodeKind::StmtLet` (function-local) are added; `NodeKind::Let` (module-scope) are not.
         if node.kind == NodeKind::StmtLet {
             ir.stmt_lets_mut().insert(ir_id);
+        }
+        if ir_kind == IrKind::Store
+            && let Some(ExprData::Infix { lhs, .. }) = ast.expr_data(ast_id)
+            && let Some(form) = store_form(ast, *lhs)
+        {
+            ir.store_forms_mut().insert(ir_id, form);
         }
     }
 

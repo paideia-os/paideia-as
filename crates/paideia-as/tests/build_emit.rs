@@ -34,6 +34,7 @@ mod build_emit {
     pub mod block_labels_1660;
     pub mod bare_if_1661;
     pub mod if_call_1664;
+    pub mod index_store_1670;
     pub mod label_address_1619;
     pub mod interrupt_layout_1644;
     pub mod optimize_layout_1646;

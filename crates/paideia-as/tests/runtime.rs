@@ -29,6 +29,7 @@ mod runtime {
     mod if_call_1664_value;
     mod peephole_flags_1659_value;
     mod match_binder_1662_value;
+    mod index_store_1670_value;
     mod derived_ids_1652_value;
     mod ms_stack_params_1630_value;
     mod four_arg_call_saves_rcx_value;

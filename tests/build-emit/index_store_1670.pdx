@@ -1,0 +1,72 @@
+// #1670: `a[i] = v` into a module array wrote slot 0 whatever the index.
+// `pack` and `pack_narrow` return a[0]*64 + a[1]*8 + a[2], read without an indexed load.
+module IndexStore = structure {
+  let mut slots : [u64; 4] = [0, 0, 0, 0]
+  let mut narrow : [u32; 4] = [0, 0, 0, 0]
+
+  let put : (u64, u64) -> u64 = fn (i: u64, v: u64) -> {
+    slots[i] = v;
+    0u64
+  }
+  let put_sum : (u64, u64, u64) -> u64 = fn (i: u64, v: u64, w: u64) -> {
+    slots[i] = v + w;
+    0u64
+  }
+  let put_third : (u64) -> u64 = fn (v: u64) -> {
+    slots[2] = v;
+    0u64
+  }
+  let put_narrow : (u64, u64) -> u64 = fn (i: u64, v: u64) -> {
+    narrow[i] = v;
+    0u64
+  }
+
+  let pack : () -> u64 !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "reads the first three slots",
+    block: {
+      lea rcx, [rip + slots];
+      mov rax, [rcx];
+      shl rax, 6;
+      mov rdx, [rcx + 8];
+      shl rdx, 3;
+      add rax, rdx;
+      mov rdx, [rcx + 16];
+      add rax, rdx;
+      ret
+    }
+  }
+  let pack_narrow : () -> u64 !{} @{} = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "reads the first three 4-byte slots",
+    block: {
+      lea rcx, [rip + narrow];
+      mov eax, [rcx];
+      shl rax, 6;
+      mov edx, [rcx + 4];
+      shl rdx, 3;
+      add rax, rdx;
+      mov edx, [rcx + 8];
+      add rax, rdx;
+      ret
+    }
+  }
+
+  pub let entry_two_slots : () -> u64 = fn () -> {
+    put(1u64, 5u64)
+    put(2u64, 3u64)
+    pack()
+  }
+  pub let entry_value_expr : () -> u64 = fn () -> {
+    put_sum(1u64, 2u64, 4u64)
+    pack()
+  }
+  pub let entry_literal_index : () -> u64 = fn () -> {
+    put(1u64, 1u64)
+    put_third(7u64)
+    pack()
+  }
+  pub let entry_narrow : () -> u64 = fn () -> {
+    put_narrow(1u64, 5u64)
+    put_narrow(2u64, 3u64)
+    pack_narrow()
+  }
+}

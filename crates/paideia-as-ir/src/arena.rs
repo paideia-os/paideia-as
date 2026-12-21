@@ -25,6 +25,7 @@ use crate::handler_value::HandlerSideTable;
 use crate::instr_owner::InstrOwnerTable;
 use crate::instruction::InstructionSideTable;
 use crate::int_match::IntMatchScrutineeTable;
+use crate::store_form::{ArrayElemBytesTable, StoreFormTable};
 use crate::lambda_param::LambdaParamTable;
 use crate::lambda_param_enum_ty::LambdaParamEnumTypeTable;
 use crate::let_meta::LetMetaTable;
@@ -166,6 +167,8 @@ pub struct IrArena {
     /// Issue #1210: populated by populate_int_match_meta for integer-scrutinee matches;
     /// consumed by visit_int_match to route around the enum-only pipeline.
     int_match_scrutinee: IntMatchScrutineeTable,
+    store_forms: StoreFormTable,
+    array_elem_bytes: ArrayElemBytesTable,
     /// Side-table: lambda parameter enum types indexed by (Lambda node ID, param_index).
     /// Issue #1156: populated by populate_lambda_param_enum_types for enum-typed parameters;
     /// consumed by register_nested_lambda_params to install (RAX, RDX) pair bindings.
@@ -271,6 +274,8 @@ impl IrArena {
             r11_stage_instrs: HashSet::new(),
             control_entries: HashSet::new(),
             int_match_scrutinee: IntMatchScrutineeTable::new(),
+            store_forms: StoreFormTable::new(),
+            array_elem_bytes: ArrayElemBytesTable::new(),
             lambda_param_enum_types: LambdaParamEnumTypeTable::new(),
             call_sites: CallSideTable::new(),
             captures: CapturesTable::new(),
@@ -846,6 +851,28 @@ impl IrArena {
     /// Borrow the integer-scrutinee match side-table (mutable).
     pub fn int_match_scrutinee_mut(&mut self) -> &mut IntMatchScrutineeTable {
         &mut self.int_match_scrutinee
+    }
+
+    /// The l-value form of each Store node.
+    #[must_use]
+    pub fn store_forms(&self) -> &StoreFormTable {
+        &self.store_forms
+    }
+
+    /// Borrow the store-form side-table (mutable).
+    pub fn store_forms_mut(&mut self) -> &mut StoreFormTable {
+        &mut self.store_forms
+    }
+
+    /// The element width of each array-typed `let`.
+    #[must_use]
+    pub fn array_elem_bytes(&self) -> &ArrayElemBytesTable {
+        &self.array_elem_bytes
+    }
+
+    /// Borrow the array element-width side-table (mutable).
+    pub fn array_elem_bytes_mut(&mut self) -> &mut ArrayElemBytesTable {
+        &mut self.array_elem_bytes
     }
 
     /// Borrow the lambda parameter enum types side-table (read-only).

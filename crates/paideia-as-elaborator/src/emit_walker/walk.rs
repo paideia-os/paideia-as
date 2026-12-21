@@ -587,27 +587,7 @@ impl EmitWalker {
                                 continue;
                             }
 
-                            // Check if this is a field assignment (*p).f = value (first child is FieldAccess),
-                            // var assignment counter = v (first child is Var), or a regular deref/array store.
-                            let children = arena.children(node_id);
-                            let first_child_kind = children.first()
-                                .and_then(|&c| arena.get(c))
-                                .map(|n| n.kind);
-
-                            match first_child_kind {
-                                Some(IrKind::FieldAccess) => {
-                                    // pa-r17-006 (#984): emit field assignment lowering for (*p).f = value
-                                    self.visit_field_assign(node_id, arena);
-                                }
-                                Some(IrKind::Var) => {
-                                    // #1116: emit var assignment lowering for counter = v
-                                    self.visit_var_assign(node_id, arena);
-                                }
-                                _ => {
-                                    // Phase 7 m5-001: emit array-index assignment lowering for a[i] = expr.
-                                    self.visit_store(node_id, arena);
-                                }
-                            }
+                            self.dispatch_store(node_id, arena);
                         }
                         IrKind::RecordCons => {
                             // Phase 6 m3-004: emit record constructor lowering for cap-mint shape.

@@ -1741,13 +1741,13 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
-                "text": "Module-level let-mut assignment via var_assign lowering accepts only Var-to-Var shapes where LHS is a module-level let-mut symbol (not shadowed by a local binding) and RHS is a function parameter (register) from local_bindings. Unsupported cases: (1) RHS is not a Var (e.g., literal, field access); (2) LHS is shadowed by a local binding; (3) LHS is not a module symbol; (4) structural invariants violated. For non-Var RHS patterns, use a separate let binding in the function body. For shadowed symbols, rename the local binding or restructure the scope."
+                "text": "The elaborator refuses an assignment or operand it cannot place rather than write the wrong value or address. Refused shapes include a store through a pointer (`*p = v`, `p[i] = v` for a local `p`), an index that is an expression rather than a literal or name, operator nesting deeper than the scratch registers allow, a comparison of two calls, and a name that is neither a binding nor a module object. Bind the operand with `let` first, or write the store in an `unsafe` block."
               },
               "helpUri": "https://paideia-os.org/diagnostics/T0540",
               "id": "T0540",
-              "name": "Unsupported shape in Pattern 5 module-level let-mut assignment",
+              "name": "Assignment or operand shape not lowered",
               "shortDescription": {
-                "text": "var_assign accepts only Var-to-Var; LHS must resolve to a module let-mut symbol not shadowed by a local binding"
+                "text": "the elaborator does not lower this assignment or operand; the note says which part"
               }
             },
             {

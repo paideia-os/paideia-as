@@ -1,11 +1,7 @@
-//! Store + record-constructor lowerers.
-//!
-//! Extracted from `emit_walker.rs` during the v0.17 refactor. Covers
-//! `visit_store` (l-value assignment via `MemSib`) and `visit_record_cons`
-//! (Phase 6 m3-004 cap-mint record constructor for the 4-field all-u64
-//! capability descriptor shape).
+//! Store + record-constructor lowerers: indexed stores into module arrays, module `let mut`
+//! assignment, and the cap-mint record constructor.
 
-use paideia_as_ir::instruction::{Instruction, Mnemonic, Operand, RegId, Cond};
+use paideia_as_ir::instruction::{Cond, Instruction, IntWidth, Mnemonic, Operand, RegId, Scale};
 use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi};
 use paideia_as_ir::symbol::SymbolKind;
 use paideia_as_diagnostics::{DiagnosticCode, Category, Severity};
@@ -47,107 +43,109 @@ const ARG1_SCRATCHES: [RegId; 2] = [
     paideia_as_ir::abi::R11,
 ];
 
+/// The store width and SIB scale for an array element of `bytes` bytes.
+fn index_width(bytes: u8) -> Option<(IntWidth, Scale)> {
+    Some(match bytes {
+        1 => (IntWidth::W8, Scale::X1),
+        2 => (IntWidth::W16, Scale::X2),
+        4 => (IntWidth::W32, Scale::X4),
+        8 => (IntWidth::W64, Scale::X8),
+        _ => return None,
+    })
+}
+
 impl EmitWalker {
-    /// Phase 6 m3-004: Emit record constructor lowering for cap-mint shape.
-    ///
-    /// Accepts only the 4-field all-u64 capability descriptor shape:
-    /// - Field 0: u64 at offset 0 (from RSI = arg 2)
-    /// - Field 1: u64 at offset 8 (from RDX = arg 3)
-    /// - Field 2: u64 at offset 16 (from RCX = arg 4)
-    /// - Field 3: u64 at offset 24 (from R8 = arg 5)
-    ///
-    /// Buffer pointer is in RDI (arg 0).
-    ///
-    /// For literal-valued fields, emits `mov [rdi + offset], 0` via
-    /// imm32-sign-extended form: `48 C7 47 18 00 00 00 00` (8 bytes).
-    ///
-    /// Fires T0518 for unsupported shapes.
-    pub(crate) fn visit_store(&mut self, store_id: IrNodeId, arena: &IrArena) {
-        // Phase 7 m5-001 & m5-002: l-value assignment emission.
-        // Store has three children: [addr, index_or_unused, value].
-        // m5-001: a[i] = value → [base, index, value]
-        // m5-002: *p = value → [pointer, unused, value]
-        // m5-002: (*p).f = value → [pointer, unused, value] (offset handled later)
-        let children = arena.children(store_id);
-        if children.len() != 3 {
-            self.push_typed_diag(
-                u1623_code(),
-                format!("Store node {} has {} children; expected 3", store_id.get(), children.len()),
-            );
+    /// `a[i] = v` into a module array (#1670): `lea base, [rip + a]`, then
+    /// `mov [base + i*width], v`. The index is a literal or a name; the value any operand.
+    pub(crate) fn visit_index_store(&mut self, store_id: IrNodeId, arena: &IrArena) {
+        let &[array_id, index_id, value_id] = arena.children(store_id) else {
+            self.push_typed_diag(u1623_code(), format!("Store node {} needs 3 children", store_id.get()));
             return;
-        }
-
-        let addr_id = children[0];
-        let _index_or_unused_id = children[1];
-        let value_id = children[2];
-
-        let addr_node = arena.get(addr_id);
-        let value_node = arena.get(value_id);
-
-        if addr_node.map(|n| n.kind) != Some(IrKind::Var) {
-            self.push_typed_diag(
-                u1623_code(),
-                format!("Store addr must be Var; got {:?}", addr_node.map(|n| n.kind)),
-            );
-            return;
-        }
-
-        if value_node.map(|n| n.kind) != Some(IrKind::Var) {
-            self.push_typed_diag(
-                u1623_code(),
-                format!("Store value must be Var; got {:?}", value_node.map(|n| n.kind)),
-            );
-            return;
-        }
-
-        // Determine if this is m5-001 (array index) or m5-002 (deref).
-        // If the second child is a Var, it's m5-001 (index).
-        // If the second child is not a Var (e.g., Placeholder from operator), it's m5-002.
-        let is_array_store = arena
-            .get(_index_or_unused_id)
-            .map(|n| n.kind == IrKind::Var)
-            .unwrap_or(false);
-
-        let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
-
-        if is_array_store {
-            // m5-001: a[i] = value
-            // Operands: [base, index, value] = [rdi, rsi, rdx]
-            // Emit: mov [rdi + rsi*8], rdx
-            operands.push(Operand::MemSib {
-                base: abi::RDI,        // rdi (base)
-                index: Some(abi::RSI), // rsi (index)
-                scale: paideia_as_ir::instruction::Scale::X8,
-                disp: 0,
-            });
-            operands.push(Operand::Reg(abi::RDX)); // rdx (value, source)
+        };
+        let span = arena[store_id].span;
+        let refuse = |this: &mut Self, why: String| this.push_typed_diag_at(t0540_code(), span, why);
+        let Some(name) = arena.binding_names().get(array_id).map(str::to_string) else {
+            return refuse(self, "an indexed store needs a named array: `name[i] = v`".to_string());
+        };
+        let elem_bytes = if self.state.local_bindings.contains(&name) {
+            None
         } else {
-            // m5-002: *p = value or (*p).f = value
-            // Operands: [pointer, value] = [rdi, rdx]
-            // Emit: mov [rdi], rdx (use MemSib with no index for [base] addressing)
-            operands.push(Operand::MemSib {
-                base: abi::RDI,                               // rdi (pointer)
-                index: None,                                  // no index
-                scale: paideia_as_ir::instruction::Scale::X1, // ignored when no index
-                disp: 0,
-            });
-            operands.push(Operand::Reg(abi::RDX)); // rdx (value, source)
-        }
+            arena
+                .symbols()
+                .lookup_by_name(&name)
+                .filter(|s| matches!(s.kind, SymbolKind::Object))
+                .and_then(|s| arena.array_elem_bytes().get(s.ir_node).copied())
+        };
+        let Some((width, scale)) = elem_bytes.and_then(index_width) else {
+            return refuse(self, format!("`{name}[i] = v` needs `{name}` to be a module array of integers"));
+        };
 
-        // PA8-m3-001 (generic Mov retained): memory-*store* move (`mov [rdi], rdx`).
-        // The destination is memory, not a register, so MovSized (which encodes a
-        // register-destination immediate move) does not apply; store width is the
-        // encoder's concern.
-        let inst = Instruction {
-            mnemonic: Mnemonic::Mov,
-            operands,
+        let home = |this: &Self, id: IrNodeId| -> Option<RegId> {
+            (arena.get(id)?.kind == IrKind::Var).then_some(())?;
+            this.state.local_bindings.get(arena.binding_names().get(id)?)
+        };
+        let value_reg = match home(self, value_id) {
+            Some(reg) => reg,
+            None if self.emit_var_assign_expr_to_rax(value_id, arena) => abi::RAX,
+            None => return,
+        };
+        let live = self.state.local_bindings.live_regs();
+        let mut scratch = ARG1_SCRATCHES.into_iter().filter(|r| !live.contains(r));
+        let (index_reg, disp) = match arena.get(index_id).map(|n| n.kind) {
+            Some(IrKind::Literal) => {
+                let offset = arena.literal_values().get(index_id).unwrap_or(0).checked_mul(i64::from(scale.factor()));
+                match offset.and_then(|o| i32::try_from(o).ok()) {
+                    Some(disp) => (None, disp),
+                    None => return refuse(self, format!("index of `{name}` is out of range")),
+                }
+            }
+            Some(IrKind::Var) => match home(self, index_id) {
+                Some(reg) => (Some(reg), 0),
+                None => {
+                    let Some(reg) = scratch.next() else {
+                        return refuse(self, "no scratch register is free for the index".to_string());
+                    };
+                    // A name not in a register is loaded; that touches no other register.
+                    if !self.emit_var_assign_expr_to_reg(index_id, arena, reg, 0) {
+                        return;
+                    }
+                    (Some(reg), 0)
+                }
+            },
+            _ => return refuse(self, format!("bind the index of `{name}[...]` with `let` first")),
+        };
+        let Some(base) = scratch.next() else {
+            return refuse(self, "no scratch register is free for the array address".to_string());
+        };
+        let lea_id = self.alloc_synthetic_id();
+        self.emit_inst(lea_id, Instruction {
+            mnemonic: Mnemonic::Lea,
+            operands: SmallVec::from_iter([Operand::Reg(base), Operand::MemRipRelSym { name, addend: 0 }]),
             encoding_hint: None,
             byte_offset_in_text: None,
             mode: self.current_mode(),
             emission_order: 0,
-        };
+        });
+        self.emit_inst(store_id, Instruction {
+            mnemonic: Mnemonic::MovSized { width },
+            operands: SmallVec::from_iter([
+                Operand::MemSib { base, index: index_reg, scale, disp },
+                Operand::Reg(value_reg),
+            ]),
+            encoding_hint: None,
+            byte_offset_in_text: None,
+            mode: self.current_mode(),
+            emission_order: 0,
+        });
+    }
 
-        self.emit_inst(store_id, inst);
+    /// `*p = v` is refused: the pointee width is not known here, and a guess writes the wrong bytes.
+    pub(crate) fn refuse_deref_store(&mut self, store_id: IrNodeId, arena: &IrArena) {
+        self.push_typed_diag_at(
+            t0540_code(),
+            arena[store_id].span,
+            "`*p = v` is not lowered: write the store in an `unsafe` block with an explicit width".to_string(),
+        );
     }
 
     /// Pattern 5 (#1116): Emit variable assignment for module-level `let mut` via lambda body.
