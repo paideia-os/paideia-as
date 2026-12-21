@@ -46,12 +46,13 @@ fn peephole_rewrites_nop_mov() {
 fn peephole_rewrites_zero_add() {
     let (mut arena, func) = create_test_arena();
 
-    // Create instruction: `add r0, 0` (zero-add candidate).
+    // Create instruction: `add r0, 0` (zero-add candidate); the `ret` leaves its flags unread.
     let _inst_id = create_instruction_node(
         &mut arena,
         Mnemonic::Add,
         vec![Operand::Reg(RegId(0)), Operand::Imm64(0)],
     );
+    create_instruction_node(&mut arena, Mnemonic::Ret, vec![]);
 
     let mut sink = OptDiagSink::new();
     let pass = PeepholePass;

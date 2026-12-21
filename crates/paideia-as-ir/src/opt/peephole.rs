@@ -26,11 +26,11 @@ pub struct PeepholePass;
 pub enum PeepholeRewrite {
     /// `mov r, r` → eliminate.
     RemoveNopMov,
-    /// `add r, 0` → eliminate.
+    /// `add r, 0` → eliminate, when nothing reads its flags.
     SimplifyZeroAdd,
-    /// `sub r, 0` → eliminate.
+    /// `sub r, 0` → eliminate, when nothing reads its flags.
     SimplifyZeroSub,
-    /// `imul r, r, imm_pow2` → `shl r, log2(imm)`.
+    /// `imul r, r, imm_pow2` → `shl r, log2(imm)`, when nothing reads its flags.
     StrengthReduceMul,
     /// `div r_pow2` → `shr rax, log2(imm)`; deferred: needs data-flow across `mov r,imm; xor rdx,rdx; div r`.
     StrengthReduceDiv,
@@ -132,13 +132,44 @@ fn try_remove_nop_mov(
     }
 }
 
+/// Whether the flags set before `rest` are dead: an instruction redefines every status flag,
+/// or control leaves through `call`/`ret`, before anything may read them (#1659). Anything
+/// unclassified, a jump, or the end of the run counts as a read.
+fn flags_dead_after(table: &crate::instruction::InstructionSideTable, rest: &[IrNodeId]) -> bool {
+    for id in rest {
+        let Some(inst) = table.get(*id) else { continue };
+        match inst.mnemonic {
+            Mnemonic::Add
+            | Mnemonic::Sub
+            | Mnemonic::Cmp
+            | Mnemonic::Test
+            | Mnemonic::And
+            | Mnemonic::Or
+            | Mnemonic::Xor
+            | Mnemonic::Call
+            | Mnemonic::Ret => return true,
+            Mnemonic::Mov
+            | Mnemonic::Movzx
+            | Mnemonic::Movsx
+            | Mnemonic::Lea
+            | Mnemonic::Push
+            | Mnemonic::Pop
+            | Mnemonic::Not
+            | Mnemonic::Nop
+            | Mnemonic::Endbr64 => {}
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Try `add r, 0` → eliminate.
 fn try_simplify_zero_add(
     table: &crate::instruction::InstructionSideTable,
     ids: &[IrNodeId],
 ) -> Option<Pending> {
     let inst = table.get(*ids.first()?)?;
-    if inst.mnemonic != Mnemonic::Add || inst.operands.len() != 2 {
+    if inst.mnemonic != Mnemonic::Add || inst.operands.len() != 2 || !flags_dead_after(table, &ids[1..]) {
         return None;
     }
     matches!(&inst.operands[1], Operand::Imm64(0)).then(|| Pending::Remove {
@@ -153,7 +184,7 @@ fn try_simplify_zero_sub(
     ids: &[IrNodeId],
 ) -> Option<Pending> {
     let inst = table.get(*ids.first()?)?;
-    if inst.mnemonic != Mnemonic::Sub || inst.operands.len() != 2 {
+    if inst.mnemonic != Mnemonic::Sub || inst.operands.len() != 2 || !flags_dead_after(table, &ids[1..]) {
         return None;
     }
     matches!(&inst.operands[1], Operand::Imm64(0)).then(|| Pending::Remove {
@@ -183,7 +214,8 @@ fn try_strength_reduce_mul(
         (Operand::Reg(d), Operand::Reg(s), Operand::Imm64(i)) => (*d, *s, *i),
         _ => return None,
     };
-    if dst != src || imm <= 0 {
+    // `shl` leaves OF undefined and sets CF from the last bit out, where `imul` reports overflow.
+    if dst != src || imm <= 0 || !flags_dead_after(table, &ids[1..]) {
         return None;
     }
     let u = imm as u64;
@@ -583,6 +615,7 @@ mod tests {
                 ],
             ),
         );
+        insert(&mut arena, 2, mk(Mnemonic::Ret, &[]));
         let changed = PeepholePass.apply(&mut arena, id, &mut sink);
         assert!(changed);
         let inst = arena.instructions().get(id).unwrap();
@@ -591,6 +624,31 @@ mod tests {
         assert_eq!(inst.operands[0], Operand::Reg(RegId(0)));
         assert_eq!(inst.operands[1], Operand::Imm64(3));
         assert!(sink.diagnostics[0].message.contains("strength-reduce-mul"));
+    }
+
+    /// `imul r, r, 2^k; jcc` and `add/sub r, 0; jcc`, with and without a later flag write (#1659).
+    fn rewritten(first: Instruction, then: Instruction) -> bool {
+        let mut arena = IrArena::new();
+        let id = insert(&mut arena, 1, first.clone());
+        insert(&mut arena, 2, then);
+        insert(&mut arena, 3, mk(Mnemonic::Ret, &[]));
+        PeepholePass.apply(&mut arena, id, &mut OptDiagSink::new());
+        arena.instructions().get(id) != Some(&first)
+    }
+
+    #[test]
+    fn a_flag_rewrite_waits_for_dead_flags() {
+        let rax = Operand::Reg(RegId(0));
+        let imul = mk(Mnemonic::Imul, &[rax.clone(), rax.clone(), Operand::Imm64(8)]);
+        let add = mk(Mnemonic::Add, &[rax.clone(), Operand::Imm64(0)]);
+        let sub = mk(Mnemonic::Sub, &[rax.clone(), Operand::Imm64(0)]);
+        let jump = |c| mk(Mnemonic::Jcc(c), &[Operand::LabelRef { name: "l".into(), addend: 0 }]);
+        let cmp = mk(Mnemonic::Cmp, &[rax.clone(), Operand::Imm64(3)]);
+        for first in [imul, add, sub] {
+            assert!(!rewritten(first.clone(), jump(Cond::Overflow)), "{:?} before jo", first.mnemonic);
+            assert!(!rewritten(first.clone(), jump(Cond::Below)), "{:?} before jb", first.mnemonic);
+            assert!(rewritten(first.clone(), cmp.clone()), "{:?} before cmp", first.mnemonic);
+        }
     }
 
     #[test]
@@ -610,6 +668,7 @@ mod tests {
                 ],
             ),
         );
+        insert(&mut arena, 2, mk(Mnemonic::Ret, &[]));
         let changed = PeepholePass.apply(&mut arena, id, &mut sink);
         assert!(changed);
         let inst = arena.instructions().get(id).unwrap();

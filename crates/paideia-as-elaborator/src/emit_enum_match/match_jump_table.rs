@@ -217,7 +217,8 @@ impl EmitWalker {
 
             // If default arm, skip to default label
             if arm_meta.is_default {
-                self.state.register_label(default_label.clone());
+                // Anchored to an instruction so -O1 removals move it (#1659).
+                self.anchor_label(default_label.clone());
                 default_arm_registered = true;
                 if let Some(arm_node) = arena.get(arm_id)
                     && arm_node.kind == IrKind::Action { self.emit_block_body_arm(arm_id, arena, None) }

@@ -181,7 +181,7 @@ impl EmitWalker {
     }
 
     /// Bind `label` to a NOP emitted here, as match labels are (#1120).
-    fn anchor_label(&mut self, label: String) {
+    pub(crate) fn anchor_label(&mut self, label: String) {
         let id = self.alloc_synthetic_id();
         self.emit_inst(id, Instruction {
             mnemonic: Mnemonic::Nop,

@@ -1,0 +1,63 @@
+// #1659: -O1 keeps an instruction whose flags a later jcc reads.
+module PeepholeFlags = structure {
+  pub let zero_add : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "add 0 clears the carry the cmp set",
+    block: {
+      mov rax, 5;
+      cmp rdi, 10;
+      add rax, 0;
+      jb za_carried;
+      ret;
+      za_carried:
+      mov rax, 99;
+      ret
+    }
+  }
+
+  pub let zero_sub : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "sub 0 clears the carry the cmp set",
+    block: {
+      mov rax, 6;
+      cmp rdi, 10;
+      sub rax, 0;
+      jb zs_carried;
+      ret;
+      zs_carried:
+      mov rax, 99;
+      ret
+    }
+  }
+
+  pub let pow2_mul : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "imul sets OF on signed overflow; shl by 3 leaves it undefined",
+    block: {
+      mov rax, rdi;
+      imul rax, rax, 8;
+      jo pm_overflowed;
+      mov rax, 0;
+      ret;
+      pm_overflowed:
+      mov rax, 99;
+      ret
+    }
+  }
+
+  pub let dead_flags : (u64) -> u64 = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "a cmp redefines the flags, so add 0 may go",
+    block: {
+      mov rax, rdi;
+      add rax, 0;
+      cmp rax, 3;
+      jb df_below;
+      ret;
+      df_below:
+      mov rax, 7;
+      ret
+    }
+  }
+
+  pub let entry_zero_add : () -> u64 = fn () -> zero_add(3)
+  pub let entry_zero_sub : () -> u64 = fn () -> zero_sub(3)
+  pub let entry_pow2_mul : () -> u64 = fn () -> pow2_mul(0x2000000000000000)
+  pub let entry_dead_flags : () -> u64 = fn () -> dead_flags(1)
+}
