@@ -427,8 +427,11 @@ impl EmitWalker {
                             );
                         }
                     }
-                    // A tail literal or `~x` is materialised after the statements, whose calls clobber RAX (#1663).
+                    // A tail literal, `~x` or a name no register holds is materialised after the statements (#1663).
                     IrKind::Literal | IrKind::BitNot if i == block_children.len() - 1 => {
+                        let _ = self.emit_var_assign_expr_to_rax(child_id, arena);
+                    }
+                    IrKind::Var if i == block_children.len() - 1 && self.tail_var_outside_register(child_id, arena) => {
                         let _ = self.emit_var_assign_expr_to_rax(child_id, arena);
                     }
                     IrKind::Var => {

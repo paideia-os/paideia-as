@@ -1,5 +1,5 @@
-// #1663: a block's tail literal (or `~x`) is materialised after its statement call, not left
-// as whatever the callee returned in RAX.
+// #1663: a block's tail literal, `~x` or module constant is materialised after its statement
+// call, not left as whatever the callee returned in RAX.
 module BlockTail = structure {
   // Returns 0, as any callee may.
   let clobber : (u64) -> u64 !{} @{} = fn (x: u64) -> unsafe {
@@ -36,8 +36,22 @@ module BlockTail = structure {
     }
     _ => 3u64
   }
+  let LIMIT : u64 = 12
+  pub let body_constant : (u64) -> u64 = fn(a : u64) -> {
+    clobber(a)
+    LIMIT
+  }
+  pub let arm_constant : (u64, u64) -> u64 = fn(a : u64, b : u64) -> match b {
+    1u64 => {
+      clobber(a)
+      LIMIT
+    }
+    _ => 3u64
+  }
 
   pub let entry_arm_literal : () -> u64 = fn () -> arm_literal(1, 1)
   pub let entry_body_literal : () -> u64 = fn () -> body_literal(1)
   pub let entry_arm_not : () -> u64 = fn () -> arm_not(0xFFFFFFFFFFFFFFF0, 1)
+  pub let entry_body_constant : () -> u64 = fn () -> body_constant(1)
+  pub let entry_arm_constant : () -> u64 = fn () -> arm_constant(1, 1)
 }

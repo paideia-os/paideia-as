@@ -26,3 +26,9 @@ fn a_function_block_returns_its_tail_literal_after_a_call() {
 fn an_arm_block_returns_its_tail_complement_after_a_call() {
     check("entry_arm_not", 15);
 }
+
+#[test]
+fn a_block_returns_its_tail_module_constant_after_a_call() {
+    check("entry_body_constant", 12);
+    check("entry_arm_constant", 12);
+}

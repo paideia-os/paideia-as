@@ -41,6 +41,23 @@ mod block_body_arm;
 mod tail_expr;
 mod action_stmt;
 
+impl crate::emit_walker::EmitWalker {
+    /// Whether tail `var` names a value no register holds: a module object, a stack parameter or
+    /// a capture.
+    pub(crate) fn tail_var_outside_register(&self, var: paideia_as_ir::IrNodeId, arena: &paideia_as_ir::IrArena) -> bool {
+        use crate::local_binding_table::BindingHome;
+        let Some(name) = arena.binding_names().get(var) else { return false };
+        match self.state.local_bindings.get_home(name) {
+            Some(BindingHome::EnvSlot(_) | BindingHome::StackSlot(_)) => true,
+            Some(_) => false,
+            None => arena
+                .symbols()
+                .lookup_by_name(name)
+                .is_some_and(|s| matches!(s.kind, paideia_as_ir::symbol::SymbolKind::Object)),
+        }
+    }
+}
+
 /// PA-r17-013 (#991): Tracks the tail-expression context for proper return-value placement.
 /// When an expression appears in trailing position, its result must land in the correct
 /// location per the function's return convention, not RAX (which is for discarded values).
