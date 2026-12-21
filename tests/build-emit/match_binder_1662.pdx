@@ -1,0 +1,51 @@
+// #1662: a register-form match staged its payload in RDX, over a parameter read in the arm.
+// Each `entry_*` returns the sum of the values its arm reads.
+module MatchBinder = structure {
+  enum Result { Ok(u64), Err(u64) }
+  pub let g : Result = Result::Ok(2u64)
+
+  // Destroys the caller-saved registers, as any callee may.
+  let clobber : (u64) -> u64 !{} @{} = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "destroys the caller-saved registers",
+    block: {
+      xor rax, rax;
+      xor rcx, rcx;
+      xor rdx, rdx;
+      xor rsi, rsi;
+      xor rdi, rdi;
+      xor r8, r8;
+      xor r9, r9;
+      xor r10, r10;
+      xor r11, r11;
+      ret
+    }
+  }
+  let mk : (u64) -> Result !{} @{} = fn(x : u64) -> Result::Ok(x)
+
+  pub let local_binder : (u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64) -> {
+    let r : Result = Result::Ok(b)
+    match r {
+      Ok(v) => {
+        clobber(v)
+        v + a + c
+      }
+      Err(e) => 99u64
+    }
+  }
+  pub let call_binder : (u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64) -> {
+    let r : Result = mk(a)
+    clobber(0)
+    match r {
+      Ok(v) => c + v
+      Err(e) => 99u64
+    }
+  }
+  pub let module_binder : (u64, u64, u64) -> u64 = fn(a : u64, b : u64, c : u64) -> match g {
+    Ok(v) => v + c
+    Err(e) => 99u64
+  }
+
+  pub let entry_local_binder : () -> u64 = fn () -> local_binder(1, 2, 4)
+  pub let entry_call_binder : () -> u64 = fn () -> call_binder(1, 2, 4)
+  pub let entry_module_binder : () -> u64 = fn () -> module_binder(1, 2, 4)
+}

@@ -1261,6 +1261,7 @@ impl EmitWalker {
         };
 
         self.emit_inst(call_id, call_inst);
+        self.capture_pair_payload();
 
         // PAS-DEBT-B4-002 Slice B (paideia-as#1554): release the caller
         // sret slot immediately after the CALL, BEFORE scratch-pop.
@@ -1405,6 +1406,26 @@ impl EmitWalker {
 
         // Emit caller-side bridge postlude (pop R14, R15) if crossing paideia→MS/SysV
         self.emit_bridge_postlude(bridge_saves);
+    }
+
+    /// Copy a pair return's RDX half to `state.pair_payload_to`, before a register saved from RDX
+    /// is restored over it (#1662).
+    pub(crate) fn capture_pair_payload(&mut self) {
+        let Some(to) = self.state.pair_payload_to.take() else { return };
+        if to != abi::RDX {
+            let id = self.alloc_synthetic_id();
+            let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
+            ops.push(Operand::Reg(to));
+            ops.push(Operand::Reg(abi::RDX));
+            self.emit_inst(id, Instruction {
+                mnemonic: Mnemonic::Mov,
+                operands: ops,
+                encoding_hint: None,
+                byte_offset_in_text: None,
+                mode: self.current_mode(),
+                emission_order: 0,
+            });
+        }
     }
 
     /// Emit RET instruction after a call (or standalone for statement-position calls).

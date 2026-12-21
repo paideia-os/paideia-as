@@ -199,6 +199,10 @@ pub struct EmitPassState {
     /// Read order of the current function's bindings, built on first use.
     pub(crate) liveness: Option<crate::binding_liveness::BindingLiveness>,
 
+    /// Where the next CALL copies RDX before saved registers are restored over it: the
+    /// payload half of a pair-returning `let` call (#1662).
+    pub(crate) pair_payload_to: Option<paideia_as_ir::instruction::RegId>,
+
     /// #1139: Per-lambda local_bindings snapshot. Maps lambda_id to the
     /// local_bindings table captured after register_nested_lambda_params.
     /// Used by resolve_var_operands to resolve Var operands against the
@@ -389,6 +393,7 @@ impl Default for EmitPassState {
             next_synthetic_id: 2_000_000_000,
             derived_ids: Default::default(),
             liveness: None,
+            pair_payload_to: None,
             per_lambda_bindings: Default::default(),
             instr_to_lambda: Default::default(),
             t0575_rejects: Default::default(),

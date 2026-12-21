@@ -1,6 +1,6 @@
 //! Scrutinee load + stack-form discriminant extraction.
 //!
-//! - `emit_scrutinee_load` (#1084): prepare RAX (+ RDX for register-form,
+//! - `emit_scrutinee_load` (#1084): prepare RAX (+ the payload register for register-form,
 //!   or RDI for stack-form) from a Var scrutinee before match dispatch or
 //!   discriminant extraction.
 //! - `visit_enum_discriminant` (PA-r17-008): extract the discriminant of
@@ -9,7 +9,7 @@
 //!
 //! Extracted verbatim from the pre-split `emit_enum_match.rs` (issue #1409).
 
-use paideia_as_ir::instruction::{Instruction, IntWidth, Mnemonic, Operand};
+use paideia_as_ir::instruction::{Instruction, IntWidth, Mnemonic, Operand, RegId};
 use paideia_as_ir::{abi, EnumLayout, IrArena, IrKind, IrNodeId, SmallVec, SymbolKind};
 
 use crate::emit_walker::EmitWalker;
@@ -21,7 +21,7 @@ impl EmitWalker {
     ///
     /// For Var scrutinees:
     /// - Module Object symbol: emit `mov rax, [rip+sym]` + optional
-    ///   `mov rdx, [rip+sym+payload_offset]` for register-form enums.
+    ///   `mov <payload_reg>, [rip+sym+payload_offset]` for register-form enums.
     /// - Local binding: emit register-to-register moves.
     /// - Missing binding_names: silent no-op (#1133 compat for test-fixture Vars).
     /// - Non-Var: T0556 diagnostic.
@@ -31,6 +31,7 @@ impl EmitWalker {
         scrutinee_id: IrNodeId,
         layout: &EnumLayout,
         arena: &IrArena,
+        payload_reg: RegId,
     ) {
         debug_assert!(arena.int_match_scrutinee().get(_match_id).is_none(),
             "int match reached enum path");
@@ -57,7 +58,7 @@ impl EmitWalker {
         };
 
         // Issue #1212: Try local bindings first (defensive consumer reorder).
-        if let Some((src_reg, payload_reg)) = self.state.local_bindings.get_pair(&name) {
+        if let Some((src_reg, pair_payload)) = self.state.local_bindings.get_pair(&name) {
             // Issue #1156 (Part 3): Skip self-move for discriminant register.
             // Emit mov rax, <src_reg> (skip if src_reg == RAX to avoid redundant mov rax, rax)
             if src_reg != abi::RAX {
@@ -79,15 +80,13 @@ impl EmitWalker {
                 );
             }
 
-            // #1154: RDX loaded from payload_reg when layout.payload_size > 0; missing payload_reg → U1658.
+            // #1154: the payload register is loaded when layout.payload_size > 0; a missing one is U1658.
             if layout.payload_size > 0 {
-                if let Some(p) = payload_reg {
-                    // Issue #1156 (Part 3): Skip self-move for payload register.
-                    // Emit mov rdx, <payload_reg> (skip if p == RDX to avoid redundant mov rdx, rdx)
-                    if p != abi::RDX {
+                if let Some(p) = pair_payload {
+                    if p != payload_reg {
                         let load_rdx_id = self.alloc_synthetic_id();
                         let mut rdx_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                        rdx_operands.push(Operand::Reg(abi::RDX));
+                        rdx_operands.push(Operand::Reg(payload_reg));
                         rdx_operands.push(Operand::Reg(p));
 
                         self.emit_inst(
@@ -161,7 +160,7 @@ impl EmitWalker {
                 if layout.payload_size > 0 {
                     let load_rdx_id = self.alloc_synthetic_id();
                     let mut rdx_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                    rdx_operands.push(Operand::Reg(abi::RDX));
+                    rdx_operands.push(Operand::Reg(payload_reg));
                     rdx_operands.push(Operand::MemRipRelSym {
                         name,
                         addend: 8,
@@ -184,6 +183,23 @@ impl EmitWalker {
             }
 
         // Neither local nor module — silent no-op (compat).
+    }
+
+    /// The register the match stages a register-form payload in; U1658 when none is free.
+    pub(super) fn match_payload_reg(&mut self, match_id: IrNodeId, scrutinee_id: IrNodeId, arena: &IrArena) -> Option<RegId> {
+        let own = arena
+            .binding_names()
+            .get(scrutinee_id)
+            .and_then(|name| self.state.local_bindings.get_pair(name))
+            .and_then(|(_, payload)| payload);
+        let reg = self.payload_stage_reg(match_id, own, arena);
+        if reg.is_none() {
+            self.push_typed_diag(
+                u1658_code(),
+                "no register is free to hold the match payload: RDX and every spare hold bindings".to_string(),
+            );
+        }
+        reg
     }
 
     /// PA-r17-008: Emit enum discriminant extraction.

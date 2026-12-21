@@ -68,6 +68,7 @@ impl EmitWalker {
             self.emit_next(&mut first, Mnemonic::Mov, [Operand::Reg(abi::R14), mem(abi::R11, 0)]);
         }
         self.emit_next(&mut first, Mnemonic::Call, [callee]);
+        self.capture_pair_payload();
 
         self.emit_rsp_release(reserved);
         for &reg in saves.iter().rev() {

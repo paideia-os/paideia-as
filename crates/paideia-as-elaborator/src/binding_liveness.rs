@@ -152,6 +152,9 @@ impl BindingLiveness {
 /// Registers a block `let` takes, in allocation order.
 const LET_POOL: [RegId; 4] = [abi::RCX, abi::RDX, abi::R8, abi::R9];
 
+/// Where a match stages its payload when RDX is taken. Not RDI: a stack-form scrutinee's address.
+const PAYLOAD_SPARE: [RegId; 6] = [abi::R9, abi::RSI, abi::R8, abi::RCX, abi::R10, abi::R11];
+
 impl EmitWalker {
     fn liveness(&mut self, arena: &IrArena) -> Option<&BindingLiveness> {
         let f = IrNodeId::new(self.state.current_function)?;
@@ -201,6 +204,20 @@ impl EmitWalker {
             .copied()?;
         self.state.assign_scratch(reg);
         Some(reg)
+    }
+
+    /// The register the match at `at` stages its scrutinee's payload in: RDX unless a binding
+    /// read from the match on holds it (#1662), then `own` (the scrutinee's payload register),
+    /// then a spare no binding holds; `None` when all are taken.
+    pub(crate) fn payload_stage_reg(&mut self, at: IrNodeId, own: Option<RegId>, arena: &IrArena) -> Option<RegId> {
+        if !self.regs_read(arena, |l, name| l.read_from(at, name)).contains(&abi::RDX) {
+            return Some(abi::RDX);
+        }
+        if own.is_some() {
+            return own;
+        }
+        let bound = self.state.local_bindings.live_regs();
+        PAYLOAD_SPARE.into_iter().find(|r| !bound.contains(r))
     }
 }
 

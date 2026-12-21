@@ -94,8 +94,9 @@ impl EmitWalker {
         let layout_size = layout.size;
         let _layout_payload_size = layout.payload_size;
 
+        let Some(payload_reg) = self.match_payload_reg(match_node_id, scrutinee_id, arena) else { return };
         // #1084: Emit scrutinee load from module symbol or local binding
-        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena);
+        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
 
         // Emit discriminant load for stack form
         // PA-r15-009c: Use match_id * 1000 + N numbering so discriminant load (0)

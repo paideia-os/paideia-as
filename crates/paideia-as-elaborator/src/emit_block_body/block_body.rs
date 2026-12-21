@@ -203,10 +203,11 @@ impl EmitWalker {
                                             // NOT child_id (the Let node id).
                                             let lambda_id = IrNodeId::new(self.state.current_function)
                                                 .expect("current_function set by walker");
+                                            self.state.pair_payload_to = payload_reg;
                                             self.emit_call_expr(lambda_id, rhs_id, meta.callee_name.clone(), arena);
 
-                                            // #1178 CRITICAL: emit payload capture FIRST (only if pair path AND payload_reg != RDX).
-                                            if let Some(preg) = payload_reg
+                                            // #1178: the CALL captured the payload; a path that emitted none leaves it here.
+                                            if let Some(preg) = self.state.pair_payload_to.take()
                                                 && preg != abi::RDX {
                                                     let mut ops: SmallVec<[Operand; 3]> = SmallVec::new();
                                                     ops.push(Operand::Reg(preg));

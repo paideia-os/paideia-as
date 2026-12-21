@@ -128,8 +128,9 @@ impl EmitWalker {
         let layout_size = layout.size;
         let layout_payload_size = layout.payload_size;
 
+        let Some(payload_reg) = self.match_payload_reg(match_node_id, scrutinee_id, arena) else { return };
         // #1084: Emit scrutinee load from module symbol or local binding
-        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena);
+        self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
 
         // Emit discriminant load for stack form
         if layout_size > 16 {
@@ -415,7 +416,7 @@ impl EmitWalker {
                     // Register form: extract from RDX (payload already loaded)
                     self.lower_pattern_from_reg(
                         pattern_binding,
-                        abi::RDX,   // Source register (payload)
+                        payload_reg,
                         0,           // bit_offset = 0
                         arm_id,
                         &mut slot,
@@ -438,14 +439,13 @@ impl EmitWalker {
                 // #1084 (follow-up): Split on layout.size for register vs stack form
                 if layout_payload_size > 0 {
                     if layout_size <= 16 {
-                        // Register form (size <= 16): payload already in RDX after scrutinee load
-                        // No memory load needed — direct rebind
-                        self.state.local_bindings.insert(binder.clone(), abi::RDX);
+                        // Register form: the scrutinee load staged the payload.
+                        self.state.local_bindings.insert(binder.clone(), payload_reg);
                     } else {
                         // Stack form (size > 16): emit memory load from [RDI+8]
                         let payload_load_id = self.derived_id(match_node_id, 100, idx as u32 * 10 + 2);
                         let mut payload_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                        payload_operands.push(Operand::Reg(abi::RDX)); // RDX
+                        payload_operands.push(Operand::Reg(payload_reg));
                         payload_operands.push(Operand::MemSib {
                             base: abi::RDI, // RDI
                             index: None,
@@ -463,7 +463,7 @@ impl EmitWalker {
                         });
 
                         // Set up local binding for the payload binder variable
-                        self.state.local_bindings.insert(binder.clone(), abi::RDX);
+                        self.state.local_bindings.insert(binder.clone(), payload_reg);
                     }
                 }
             }
