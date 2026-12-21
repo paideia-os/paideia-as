@@ -1,0 +1,36 @@
+// paideia-as#1660: names that are not another block's label stay symbols: a module function that
+// shares a label's name, a qualified name, and an extern.
+module Globals = structure {
+  pub let done : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "a function named like a label",
+    block: {
+      xor rax, rax;
+      ret
+    }
+  }
+
+  pub let loops : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "declares done and retry",
+    block: {
+      xor rax, rax;
+      retry:
+      add rax, 1;
+      cmp rax, 3;
+      jb retry;
+      done:
+      ret
+    }
+  }
+
+  pub let calls : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "calls a function, a qualified global and an extern",
+    block: {
+      sub rsp, 8;
+      call done;
+      call Other::retry;
+      call far_away;
+      add rsp, 8;
+      ret
+    }
+  }
+}

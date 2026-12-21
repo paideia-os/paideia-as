@@ -13,7 +13,7 @@ use paideia_as_ir::record_layout::{RecordLayout, RecordTypeId};
 use paideia_as_ir::{IrArena, IrNodeId};
 
 use crate::LocalBindingTable;
-use super::block_labels::BlockLabels;
+use super::block_labels::{BlockLabels, ModuleLabels};
 use super::diag::{u_code, U_DUPLICATE_LABEL, U_UNSUPPORTED_STMT_IN_UNSAFE};
 
 /// #1270: number of `emission_order` ticks reserved for each `StmtExpr`
@@ -89,6 +89,7 @@ impl UnsafeWalker {
         let mut diags = Vec::new();
         let mut all_labels: HashMap<String, u32> = HashMap::new();
         let mut label_to_instr: HashMap<String, paideia_as_ir::IrNodeId> = HashMap::new();
+        let module_labels = ModuleLabels::of(ast, source_map);
 
         // Track which ExprUnsafe we've processed to avoid N×M cross-product.
         // Each pending IR node ID corresponds to exactly one ExprUnsafe in source order.
@@ -124,7 +125,8 @@ impl UnsafeWalker {
                                 {
                                     // Phase 6 m4-002: Two-pass processing for labels.
                                     // Pass 1: Collect all label declarations into a HashMap.
-                                    let mut labels = BlockLabels::new(ir_node_id_u32);
+                                    let mut labels =
+                                        BlockLabels::in_module(ir_node_id_u32, &module_labels, owning_lambda_id);
                                     for &stmt_id in block {
                                         if let Some(ast_stmt_node) = ast.get(stmt_id)
                                             && ast_stmt_node.kind == NodeKind::StmtLabel {

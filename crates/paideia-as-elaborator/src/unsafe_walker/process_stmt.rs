@@ -238,6 +238,32 @@ impl UnsafeWalker {
                 }
         }
 
+        // A name another block declares as a label is not an extern (#1660); `Module::name` is.
+        for (operand, &operand_id) in parsed_operands.iter().zip(operand_ids) {
+            let (Operand::SymbolRef { name, .. } | Operand::MemRipRelSym { name, .. }) = operand else {
+                continue;
+            };
+            let Some(span) = ast.get(operand_id).map(|n| n.span) else { continue };
+            let written = source_map
+                .content(span.file())
+                .get(span.byte_start() as usize..(span.byte_start() + span.byte_len()) as usize)
+                .unwrap_or("");
+            if !labels.foreign(name) || written.contains("::") {
+                continue;
+            }
+            let block = labels.owner().map_or("this unsafe block".to_string(), |f| format!("`{f}`'s unsafe block"));
+            let diag = Diagnostic::error(u_code(U_UNKNOWN_LABEL))
+                .message(format!(
+                    "`{name}` is a label of another unsafe block, and {block} does not declare it; \
+                     labels belong to their block (write a global of that name as `Module::{name}`)"
+                ))
+                .with_span(span)
+                .finish();
+            let _ = sink.emit(diag.clone());
+            diags.push(diag);
+            return None;
+        }
+
         // Sub-register spellings (eax, r11d, cl, ...) collapse onto the 64-bit
         // RegId, so an ALU op's width is recovered from the names and carried
         // by AluSized. U1624 refuses what has no single narrow encoding.

@@ -1,0 +1,19 @@
+// paideia-as#1660: `[rip + top]` names a label of another block.
+module ForeignRip = structure {
+  pub let first : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "declares top",
+    block: {
+      top:
+      xor rax, rax;
+      ret
+    }
+  }
+
+  pub let second : () -> u64 = fn () -> unsafe {
+    effects: {}, capabilities: {}, justification: "addresses first's label",
+    block: {
+      lea rax, [rip + top];
+      ret
+    }
+  }
+}

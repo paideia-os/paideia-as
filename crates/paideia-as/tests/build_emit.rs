@@ -31,6 +31,7 @@ mod build_emit {
     pub mod duplicate_let_1614;
     pub mod static_init_1647;
     pub mod block_labels_1656;
+    pub mod block_labels_1660;
     pub mod label_address_1619;
     pub mod interrupt_layout_1644;
     pub mod optimize_layout_1646;
