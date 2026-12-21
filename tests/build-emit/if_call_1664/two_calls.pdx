@@ -1,0 +1,5 @@
+// #1664: a comparison of two calls is refused (T0540) rather than miscompiled.
+module TwoCalls = structure {
+  let id : (u64) -> u64 = fn (x : u64) -> x
+  pub let f : (u64, u64) -> u64 = fn (a : u64, b : u64) -> if id(a) == id(b) { 1u64 } else { 2u64 }
+}

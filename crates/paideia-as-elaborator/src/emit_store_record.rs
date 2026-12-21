@@ -1053,6 +1053,16 @@ impl EmitWalker {
         Some(arg1_dest)
     }
 
+    /// Evaluate `expr` into the first free scratch, keeping the next for its own right operands.
+    pub(crate) fn emit_operand_to_scratch(&mut self, expr: IrNodeId, arena: &IrArena) -> Option<RegId> {
+        let live = self.state.local_bindings.live_regs();
+        let Some(reg) = ARG1_SCRATCHES.iter().copied().find(|r| !live.contains(r)) else {
+            self.push_typed_diag(t0540_code(), "no scratch register is free for this operand".to_string());
+            return None;
+        };
+        self.emit_var_assign_expr_to_reg(expr, arena, reg, 1).then_some(reg)
+    }
+
     /// #1181: extract the call-RHS helper for function calls (non-operator).
     fn emit_call_expr_for_var_assign_rhs(
         &mut self,

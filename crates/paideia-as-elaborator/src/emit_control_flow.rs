@@ -4,13 +4,26 @@
 //! lowering of `IrKind::Branch` (`if`) and the visit paths for `IrKind::While`
 //! and `IrKind::Loop`, including label generation, condition tests, and jump emission.
 
-use paideia_as_ir::instruction::{Cond, Instruction, Mnemonic, Operand};
+use paideia_as_ir::instruction::{Cond, Instruction, Mnemonic, Operand, RegId};
 use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi};
 use paideia_as_diagnostics::{Category, DiagnosticCode, Severity};
 
 use crate::emit_pass_state::LoopContext;
-use crate::emit_store_record::comparison_cond;
+use crate::emit_store_record::{comparison_cond, is_operator_callee};
 use crate::emit_walker::EmitWalker;
+
+/// The function `id` calls, when it is a call rather than an operator.
+fn called(id: IrNodeId, arena: &IrArena) -> Option<String> {
+    if arena.get(id)?.kind != IrKind::App {
+        return None;
+    }
+    let meta = arena.call_sites().get(id)?;
+    (!is_operator_callee(&meta.callee_name)).then(|| meta.callee_name.clone())
+}
+
+fn t0540_code() -> DiagnosticCode {
+    DiagnosticCode::new(Category::T, Severity::Error, 540).expect("T0540 is within valid T range")
+}
 
 /// The condition that holds exactly when `c` does not.
 fn negated(c: Cond) -> Cond {
@@ -92,14 +105,16 @@ impl EmitWalker {
         let fails = match comparison {
             Some(holds) => {
                 let (lhs, rhs) = (arena.children(cond)[1], arena.children(cond)[2]);
-                let Some(rhs_reg) = self.emit_binop_operands(lhs, rhs, arena, abi::RAX, 0) else {
+                let Some((left, right)) = self.emit_compared(lhs, rhs, arena) else {
                     return false;
                 };
-                self.emit_op(Mnemonic::Cmp, &[Operand::Reg(abi::RAX), Operand::Reg(rhs_reg)]);
+                self.emit_op(Mnemonic::Cmp, &[Operand::Reg(left), Operand::Reg(right)]);
                 negated(holds)
             }
             None => {
-                if !self.emit_var_assign_expr_to_rax(cond, arena) {
+                if let Some(callee) = called(cond, arena) {
+                    self.emit_call_expr(self.current_function_id(), cond, callee, arena);
+                } else if !self.emit_var_assign_expr_to_rax(cond, arena) {
                     return false;
                 }
                 self.emit_op(Mnemonic::Test, &[Operand::Reg(abi::RAX), Operand::Reg(abi::RAX)]);
@@ -108,6 +123,34 @@ impl EmitWalker {
         };
         self.emit_jump(Mnemonic::Jcc(fails), target);
         true
+    }
+
+    /// Evaluate a comparison's operands and return the registers to `cmp` (#1664). A call
+    /// operand runs first, since it clobbers every scratch; the other operand then goes to a
+    /// scratch register.
+    fn emit_compared(&mut self, lhs: IrNodeId, rhs: IrNodeId, arena: &IrArena) -> Option<(RegId, RegId)> {
+        match (called(lhs, arena), called(rhs, arena)) {
+            (None, None) => Some((abi::RAX, self.emit_binop_operands(lhs, rhs, arena, abi::RAX, 0)?)),
+            (Some(callee), None) => {
+                self.emit_call_expr(self.current_function_id(), lhs, callee, arena);
+                Some((abi::RAX, self.emit_operand_to_scratch(rhs, arena)?))
+            }
+            (None, Some(callee)) => {
+                self.emit_call_expr(self.current_function_id(), rhs, callee, arena);
+                Some((self.emit_operand_to_scratch(lhs, arena)?, abi::RAX))
+            }
+            (Some(_), Some(_)) => {
+                self.push_typed_diag(
+                    t0540_code(),
+                    "a condition compares at most one call; bind one result with `let` first".to_string(),
+                );
+                None
+            }
+        }
+    }
+
+    fn current_function_id(&self) -> IrNodeId {
+        IrNodeId::new(self.state.current_function).expect("current_function set by walker")
     }
 
     /// Put the value of an `if` arm in RAX.

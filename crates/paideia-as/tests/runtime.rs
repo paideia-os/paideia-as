@@ -26,6 +26,7 @@ mod runtime {
     mod call_liveness_1653_value;
     mod block_tail_1663_value;
     mod bare_if_1661_value;
+    mod if_call_1664_value;
     mod match_binder_1662_value;
     mod derived_ids_1652_value;
     mod ms_stack_params_1630_value;

@@ -1,0 +1,31 @@
+// #1664: a call in an `if` condition is made, and its result compared, before the arm is chosen.
+module IfCall = structure {
+  // Returns x + 1 and destroys the caller-saved registers.
+  let bump : (u64) -> u64 !{} @{} = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "returns x + 1 and destroys the caller-saved registers",
+    block: {
+      lea rax, [rdi + 1];
+      xor rcx, rcx;
+      xor rdx, rdx;
+      xor rsi, rsi;
+      xor rdi, rdi;
+      xor r8, r8;
+      xor r9, r9;
+      xor r10, r10;
+      xor r11, r11;
+      ret
+    }
+  }
+
+  pub let call_left : (u64) -> u64 = fn(a : u64) -> {
+    if bump(a) == 1 { 11u64 } else { 22u64 }
+  }
+  pub let call_right : (u64, u64) -> u64 = fn(a : u64, b : u64) -> if b + 1 == bump(a) { a } else { b }
+  pub let call_alone : (u64) -> u64 = fn(a : u64) -> if bump(a) { a } else { 44u64 }
+
+  pub let entry_left_taken : () -> u64 = fn () -> call_left(0)
+  pub let entry_left_not : () -> u64 = fn () -> call_left(5)
+  pub let entry_right_taken : () -> u64 = fn () -> call_right(7, 7)
+  pub let entry_right_not : () -> u64 = fn () -> call_right(7, 3)
+  pub let entry_alone : () -> u64 = fn () -> call_alone(3)
+}
