@@ -1,0 +1,79 @@
+// #1669: u64 comparisons picked signed conditions, so 1 < 2^63 was false.
+// Each `entry_*` packs one comparison per bit, from `if`, a value, a guard and an immediate.
+module UnsignedCompare = structure {
+  let HIGH : u64 = 0x8000000000000000
+  let TOP : u64 = 0xFFFFFFFFFFFFFFFF
+
+  let if_lt : (u64, u64) -> u64 = fn (a: u64, b: u64) -> if a < b { 1u64 } else { 0u64 }
+  let if_le : (u64, u64) -> u64 = fn (a: u64, b: u64) -> if a <= b { 1u64 } else { 0u64 }
+  let if_gt : (u64, u64) -> u64 = fn (a: u64, b: u64) -> if a > b { 1u64 } else { 0u64 }
+  let if_ge : (u64, u64) -> u64 = fn (a: u64, b: u64) -> if a >= b { 1u64 } else { 0u64 }
+  let val_lt : (u64, u64) -> u64 = fn (a: u64, b: u64) -> a < b
+  let val_ge : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let c : u64 = a >= b;
+    c
+  }
+  enum Mode { Off, On }
+  let guard_gt : (u64, u64) -> u64 = fn (a: u64, b: u64) -> {
+    let m : Mode = Mode::On
+    match m {
+      On if a > b => 1u64
+      _ => 0u64
+    }
+  }
+  let imm_lt : (u64) -> u64 = fn (a: u64) -> if a < 5u64 { 1u64 } else { 0u64 }
+  let imm_gt : (u64) -> u64 = fn (a: u64) -> if a > 5u64 { 1u64 } else { 0u64 }
+  let signed_lt : (i64, i64) -> u64 = fn (a: i64, b: i64) -> if a < b { 1u64 } else { 0u64 }
+
+  // Bit k of each entry is the k-th comparison; HIGH = 2^63, TOP = 2^64 - 1.
+  pub let entry_if_lt : () -> u64 = fn () -> {
+    let x : u64 = if_lt(1u64, HIGH);
+    let y : u64 = if_lt(HIGH, 1u64);
+    let z : u64 = if_lt(HIGH, TOP);
+    x + y * 2u64 + z * 4u64
+  }
+  pub let entry_if_le : () -> u64 = fn () -> {
+    let x : u64 = if_le(1u64, HIGH);
+    let y : u64 = if_le(HIGH, 1u64);
+    let z : u64 = if_le(HIGH, HIGH);
+    x + y * 2u64 + z * 4u64
+  }
+  pub let entry_if_gt : () -> u64 = fn () -> {
+    let x : u64 = if_gt(HIGH, 1u64);
+    let y : u64 = if_gt(1u64, HIGH);
+    let z : u64 = if_gt(TOP, HIGH);
+    x + y * 2u64 + z * 4u64
+  }
+  pub let entry_if_ge : () -> u64 = fn () -> {
+    let x : u64 = if_ge(HIGH, 1u64);
+    let y : u64 = if_ge(1u64, HIGH);
+    let z : u64 = if_ge(TOP, TOP);
+    x + y * 2u64 + z * 4u64
+  }
+  pub let entry_val_lt : () -> u64 = fn () -> {
+    let x : u64 = val_lt(1u64, HIGH);
+    let y : u64 = val_lt(HIGH, 1u64);
+    x + y * 2u64
+  }
+  pub let entry_val_ge : () -> u64 = fn () -> {
+    let x : u64 = val_ge(HIGH, 1u64);
+    let y : u64 = val_ge(1u64, HIGH);
+    x + y * 2u64
+  }
+  pub let entry_guard_gt : () -> u64 = fn () -> {
+    let x : u64 = guard_gt(HIGH, 1u64);
+    let y : u64 = guard_gt(1u64, HIGH);
+    x + y * 2u64
+  }
+  pub let entry_imm : () -> u64 = fn () -> {
+    let x : u64 = imm_lt(HIGH);
+    let y : u64 = imm_gt(HIGH);
+    x + y * 2u64
+  }
+  // TOP is -1 as i64: -1 < 1 and not 1 < -1.
+  pub let entry_signed : () -> u64 = fn () -> {
+    let x : u64 = signed_lt(TOP, 1u64);
+    let y : u64 = signed_lt(1u64, TOP);
+    x + y * 2u64
+  }
+}

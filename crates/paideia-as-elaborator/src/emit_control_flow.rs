@@ -100,7 +100,7 @@ impl EmitWalker {
         let comparison = arena
             .call_sites()
             .get(cond)
-            .and_then(|meta| comparison_cond(&meta.callee_name))
+            .and_then(|meta| comparison_cond(arena, cond, &meta.callee_name))
             .filter(|_| arena.children(cond).len() == 3);
         let fails = match comparison {
             Some(holds) => {

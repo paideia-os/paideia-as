@@ -96,6 +96,7 @@ mod pattern_data;
 mod record_cons;
 mod record_layout;
 mod store_lvalue;
+mod compare_sign;
 mod text_extract;
 mod unsafe_scan;
 
@@ -103,6 +104,7 @@ mod unsafe_scan;
 mod tests;
 
 use children::collect_ast_children;
+use compare_sign::populate_signed_compares;
 use enum_cons::populate_enum_cons_info;
 use enum_lit_var::populate_enum_lit_var_rewrites;
 use field_access::populate_field_access_info;
@@ -253,6 +255,7 @@ pub fn lower_ast_to_ir(
     // Issue #1210: Populate IntMatchScrutineeTable for integer-scrutinee matches.
     // Must run AFTER populate_match_arm_meta and BEFORE populate_auto_jump_table_meta.
     populate_int_match_meta(ast, &mut ir, &ast_to_ir, source_map);
+    populate_signed_compares(ast, &mut ir, &ast_to_ir, source_map);
 
     // Issue #1052: Auto-detect dense enum-variant matches and inject MatchDispatchMeta.
     // Must run AFTER populate_match_arm_meta (needs variant_index) and BEFORE emit walker.

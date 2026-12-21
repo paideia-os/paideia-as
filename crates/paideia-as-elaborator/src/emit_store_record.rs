@@ -903,9 +903,8 @@ impl EmitWalker {
                             return true; // Already emitted all instructions
                         }
                         "<" | ">" | "<=" | ">=" | "==" | "!=" => {
-                            // #1229: comparison operator → cmp/setcc/movzx sequence.
-                            // Result: 0 or 1 in dest register. Signed variants (MVP).
-                            let cond = comparison_cond(&meta.callee_name).expect("a comparison operator");
+                            // #1229: comparison operator → cmp/setcc/movzx sequence; 0 or 1 in dest.
+                            let cond = comparison_cond(arena, expr_id, &meta.callee_name).expect("a comparison operator");
 
                             // Pre-allocate IDs to avoid borrow checker issues
                             let cmp_id = self.alloc_synthetic_id();
@@ -1281,15 +1280,19 @@ impl EmitWalker {
     }
 }
 
-/// #1181: operator lexemes for dispatch in emit_var_assign_expr_to_reg.
-/// Delegates to central registry in paideia-as-ir (#1230).
-/// The condition a comparison operator tests, signed as its `setcc` lowering is (#1229).
-pub(crate) fn comparison_cond(op: &str) -> Option<Cond> {
+/// The condition the comparison `op` at `app` tests: signed only when lowering marked an
+/// operand signed (#1669).
+pub(crate) fn comparison_cond(arena: &IrArena, app: IrNodeId, op: &str) -> Option<Cond> {
+    let signed = arena.is_signed_compare(app);
     Some(match op {
-        "<" => Cond::Lt,
-        ">" => Cond::Gt,
-        "<=" => Cond::Le,
-        ">=" => Cond::Ge,
+        "<" if signed => Cond::Lt,
+        ">" if signed => Cond::Gt,
+        "<=" if signed => Cond::Le,
+        ">=" if signed => Cond::Ge,
+        "<" => Cond::Below,
+        ">" => Cond::Above,
+        "<=" => Cond::BelowOrEqual,
+        ">=" => Cond::AboveOrEqual,
         "==" => Cond::Eq,
         "!=" => Cond::Ne,
         _ => return None,

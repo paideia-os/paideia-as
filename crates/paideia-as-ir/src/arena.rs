@@ -169,6 +169,8 @@ pub struct IrArena {
     int_match_scrutinee: IntMatchScrutineeTable,
     store_forms: StoreFormTable,
     array_elem_bytes: ArrayElemBytesTable,
+    /// Ordering comparisons with a signed operand; every other one compares unsigned (#1669).
+    signed_compares: HashSet<IrNodeId>,
     /// Side-table: lambda parameter enum types indexed by (Lambda node ID, param_index).
     /// Issue #1156: populated by populate_lambda_param_enum_types for enum-typed parameters;
     /// consumed by register_nested_lambda_params to install (RAX, RDX) pair bindings.
@@ -276,6 +278,7 @@ impl IrArena {
             int_match_scrutinee: IntMatchScrutineeTable::new(),
             store_forms: StoreFormTable::new(),
             array_elem_bytes: ArrayElemBytesTable::new(),
+            signed_compares: HashSet::new(),
             lambda_param_enum_types: LambdaParamEnumTypeTable::new(),
             call_sites: CallSideTable::new(),
             captures: CapturesTable::new(),
@@ -873,6 +876,17 @@ impl IrArena {
     /// Borrow the array element-width side-table (mutable).
     pub fn array_elem_bytes_mut(&mut self) -> &mut ArrayElemBytesTable {
         &mut self.array_elem_bytes
+    }
+
+    /// Mark the comparison `id` as signed.
+    pub fn mark_signed_compare(&mut self, id: IrNodeId) {
+        self.signed_compares.insert(id);
+    }
+
+    /// Whether the comparison `id` has a signed operand.
+    #[must_use]
+    pub fn is_signed_compare(&self, id: IrNodeId) -> bool {
+        self.signed_compares.contains(&id)
     }
 
     /// Borrow the lambda parameter enum types side-table (read-only).
