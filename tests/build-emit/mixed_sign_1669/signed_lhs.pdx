@@ -1,0 +1,3 @@
+module SignedLhs = structure {
+  pub let f : (i64, u64) -> u64 = fn (a: i64, b: u64) -> if a < b { 1u64 } else { 0u64 }
+}

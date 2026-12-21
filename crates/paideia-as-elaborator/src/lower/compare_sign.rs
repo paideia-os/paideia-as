@@ -1,14 +1,15 @@
 //! Signed comparisons (#1669). `<`, `<=`, `>` and `>=` compare unsigned unless an operand has a
-//! signed integer type. A type is known from a suffixed literal, a cast, a call, a field of a
-//! typed record, or a name's declaration: lambda parameters, `let`s, and match binders through
-//! their variant's payload types.
+//! signed integer type, and an operand of each signedness is T0583. A type is known from a
+//! suffixed literal, a cast, a call, a field of a typed record, or a name's declaration:
+//! lambda parameters, `let`s, and match binders through their variant's payload types.
 
 use std::collections::HashMap;
 
 use paideia_as_ast::{AstArena, EnumVariant, ExprData, ItemData, NodeId, NodeKind, PatternData, StmtData, Term, TypeData};
-use paideia_as_diagnostics::SourceMap;
+use paideia_as_diagnostics::{Category, Diagnostic, DiagnosticCode, DiagnosticSink, Severity, SourceMap};
 use paideia_as_ir::{IrArena, IrNodeId};
 
+const MIXED_SIGNS: DiagnosticCode = DiagnosticCode::new_const(Category::T, Severity::Error, 583);
 const SIGNED_TYPES: [&str; 5] = ["i8", "i16", "i32", "i64", "isize"];
 const UNSIGNED_TYPES: [&str; 5] = ["u8", "u16", "u32", "u64", "usize"];
 
@@ -68,12 +69,13 @@ fn last_segment(text: &str) -> &str {
     text.rsplit([':', '.']).next().unwrap_or(text).trim()
 }
 
-/// Mark every ordering comparison with a signed operand.
+/// Mark every ordering comparison with a signed operand; T0583 for one of each signedness.
 pub(super) fn populate_signed_compares(
     ast: &AstArena,
     ir: &mut IrArena,
     ast_to_ir: &HashMap<NodeId, IrNodeId>,
     source_map: &SourceMap,
+    sink: &mut dyn DiagnosticSink,
 ) {
     let mut walk = Signs {
         ast,
@@ -84,6 +86,7 @@ pub(super) fn populate_signed_compares(
         record_fields: HashMap::new(),
         scopes: Vec::new(),
         signed: Vec::new(),
+        mixed: Vec::new(),
     };
     let ids: Vec<NodeId> = (1..=ast.len() as u32).filter_map(NodeId::new).collect();
     for &id in &ids {
@@ -101,6 +104,15 @@ pub(super) fn populate_signed_compares(
             ir.mark_signed_compare(ir_id);
         }
     }
+    for (id, op) in walk.mixed {
+        let Some(node) = ast.get(id) else { continue };
+        let _ = sink.emit(
+            Diagnostic::error(MIXED_SIGNS)
+                .message(format!("`{op}` compares a signed and an unsigned operand; cast one side so both agree"))
+                .with_span(node.span)
+                .finish(),
+        );
+    }
 }
 
 struct Signs<'a> {
@@ -116,6 +128,8 @@ struct Signs<'a> {
     record_fields: HashMap<String, Option<HashMap<String, String>>>,
     scopes: Vec<HashMap<String, Known>>,
     signed: Vec<NodeId>,
+    /// Comparisons of a signed and an unsigned operand, with their operator.
+    mixed: Vec<(NodeId, String)>,
 }
 
 impl Signs<'_> {
@@ -336,10 +350,13 @@ impl Signs<'_> {
                 });
             }
             Some(ExprData::Infix { lhs, op, rhs }) => {
-                if matches!(self.text(*op), "<" | "<=" | ">" | ">=")
-                    && [*lhs, *rhs].iter().any(|&e| self.expr_known(e).sign() == Some(Sign::Signed))
-                {
-                    self.signed.push(id);
+                let op_text = self.text(*op);
+                if matches!(op_text, "<" | "<=" | ">" | ">=") {
+                    match (self.expr_known(*lhs).sign(), self.expr_known(*rhs).sign()) {
+                        (Some(a), Some(b)) if a != b => self.mixed.push((id, op_text.to_string())),
+                        (Some(Sign::Signed), _) | (_, Some(Sign::Signed)) => self.signed.push(id),
+                        _ => {}
+                    }
                 }
                 self.expr(*lhs);
                 self.expr(*rhs);

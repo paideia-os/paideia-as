@@ -2133,6 +2133,20 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
+                "text": "An ordering comparison takes signed or unsigned condition codes from its operands' types, and here they disagree: one side has a signed type (`i8` to `i64`, `isize`) and the other an unsigned one (`u8` to `u64`, `usize`). A type comes from a suffixed literal, a cast, a call's return type, a record field, or a name's declaration. Cast one side, as in `(a as i64) < b` or `a < (b as u64)`, so both have the signedness you mean."
+              },
+              "helpUri": "https://paideia-os.org/diagnostics/T0583",
+              "id": "T0583",
+              "name": "Ordering comparison mixes signed and unsigned operands",
+              "shortDescription": {
+                "text": "`<`, `<=`, `>` or `>=` has one signed and one unsigned operand"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "fullDescription": {
                 "text": "A binding declared as Linear or Ordered in the substructural lattice must be used exactly once. This binding was never used. A Linear binding represents a unique resource that must be consumed; Ordered adds ordering constraints. Check that the binding is referenced exactly once in its scope."
               },
               "helpUri": "https://paideia-os.org/diagnostics/S0900",

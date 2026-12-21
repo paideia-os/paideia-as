@@ -12,6 +12,8 @@
   signed type, a call returning one (qualified callees by their last segment), a field of a
   typed record, or a name declared with one: lambda parameters, `let`s, and match binders,
   which take their variant's payload or record field type (`for` binders are untyped).
+- New T0583: an ordering comparison with one signed and one unsigned operand is refused; it
+  compared signed. An unsuffixed literal takes the other operand's signedness.
 
 ## Tests
 
@@ -19,6 +21,7 @@
   `if`, values, a guard, against an immediate, and an `i64` comparison that stays signed; -O0 and -O1).
 - lowering `compare_sign_1669` (which comparisons are marked signed).
 - runtime `binder_sign_1669_value` (an `i64` payload binder below zero).
+- build_emit `mixed_sign_1669` (`i64 < u64`, `u64 < i64`, `u64 < 1i64` are T0583).
 
 paideia-os: `src/kernel/core/entry.pdx` `entry_gt` now lowers to `seta`. The opcode canary
 row `entry_gt has 0f 9f then setg` (`tools/gates/rules/canaries.tsv`) must become `0f 97 then seta`.

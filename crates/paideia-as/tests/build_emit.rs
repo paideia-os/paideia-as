@@ -36,6 +36,7 @@ mod build_emit {
     pub mod if_call_1664;
     pub mod index_store_1670;
     pub mod enum_scrutinee_1665;
+    pub mod mixed_sign_1669;
     pub mod label_address_1619;
     pub mod interrupt_layout_1644;
     pub mod optimize_layout_1646;

@@ -1787,6 +1787,15 @@ function instead, or write out the constant.
 since = "0.43.11"
 deprecated = false
 
+[diagnostic.T0583]
+severity = "error"
+category = "type"
+title = "Ordering comparison mixes signed and unsigned operands"
+brief = "`<`, `<=`, `>` or `>=` has one signed and one unsigned operand"
+description = "An ordering comparison takes signed or unsigned condition codes from its operands' types, and here they disagree: one side has a signed type (`i8` to `i64`, `isize`) and the other an unsigned one (`u8` to `u64`, `usize`). A type comes from a suffixed literal, a cast, a call's return type, a record field, or a name's declaration. Cast one side, as in `(a as i64) < b` or `a < (b as u64)`, so both have the signedness you mean."
+since = "0.43.14"
+deprecated = false
+
 [diagnostic.P0282]
 severity = "error"
 category = "parser"

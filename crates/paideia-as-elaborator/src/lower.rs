@@ -255,7 +255,7 @@ pub fn lower_ast_to_ir(
     // Issue #1210: Populate IntMatchScrutineeTable for integer-scrutinee matches.
     // Must run AFTER populate_match_arm_meta and BEFORE populate_auto_jump_table_meta.
     populate_int_match_meta(ast, &mut ir, &ast_to_ir, source_map);
-    populate_signed_compares(ast, &mut ir, &ast_to_ir, source_map);
+    populate_signed_compares(ast, &mut ir, &ast_to_ir, source_map, sink);
 
     // Issue #1052: Auto-detect dense enum-variant matches and inject MatchDispatchMeta.
     // Must run AFTER populate_match_arm_meta (needs variant_index) and BEFORE emit walker.
