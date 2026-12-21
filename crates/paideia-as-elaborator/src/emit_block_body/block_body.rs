@@ -454,6 +454,10 @@ impl EmitWalker {
                             );
                         }
                     }
+                    // A tail literal or `~x` is materialised after the statements, whose calls clobber RAX (#1663).
+                    IrKind::Literal | IrKind::BitNot if i == block_children.len() - 1 => {
+                        let _ = self.emit_var_assign_expr_to_rax(child_id, arena);
+                    }
                     IrKind::Var => {
                         // Phase 7 m2-003: Bare identifier in statement or final-expression position.
                         // If this is the final expression (last child), move its value to RAX for return.

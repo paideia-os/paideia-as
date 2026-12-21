@@ -1,0 +1,43 @@
+// #1663: a block's tail literal (or `~x`) is materialised after its statement call, not left
+// as whatever the callee returned in RAX.
+module BlockTail = structure {
+  // Returns 0, as any callee may.
+  let clobber : (u64) -> u64 !{} @{} = fn (x: u64) -> unsafe {
+    effects: {}, capabilities: {}, justification: "returns 0 and destroys the caller-saved registers",
+    block: {
+      xor rax, rax;
+      xor rcx, rcx;
+      xor rdx, rdx;
+      xor rsi, rsi;
+      xor rdi, rdi;
+      xor r8, r8;
+      xor r9, r9;
+      xor r10, r10;
+      xor r11, r11;
+      ret
+    }
+  }
+
+  pub let arm_literal : (u64, u64) -> u64 = fn(a : u64, b : u64) -> match b {
+    1u64 => {
+      clobber(a)
+      7u64
+    }
+    _ => 3u64
+  }
+  pub let body_literal : (u64) -> u64 = fn(a : u64) -> {
+    clobber(a)
+    9u64
+  }
+  pub let arm_not : (u64, u64) -> u64 = fn(a : u64, b : u64) -> match b {
+    1u64 => {
+      clobber(a)
+      ~a
+    }
+    _ => 3u64
+  }
+
+  pub let entry_arm_literal : () -> u64 = fn () -> arm_literal(1, 1)
+  pub let entry_body_literal : () -> u64 = fn () -> body_literal(1)
+  pub let entry_arm_not : () -> u64 = fn () -> arm_not(0xFFFFFFFFFFFFFFF0, 1)
+}
