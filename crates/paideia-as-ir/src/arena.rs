@@ -25,7 +25,7 @@ use crate::handler_value::HandlerSideTable;
 use crate::instr_owner::InstrOwnerTable;
 use crate::instruction::InstructionSideTable;
 use crate::int_match::IntMatchScrutineeTable;
-use crate::store_form::{ArrayElemBytesTable, StoreFormTable};
+use crate::store_form::{ArrayShapeTable, StoreFormTable};
 use crate::lambda_param::LambdaParamTable;
 use crate::lambda_param_enum_ty::LambdaParamEnumTypeTable;
 use crate::let_meta::LetMetaTable;
@@ -168,7 +168,7 @@ pub struct IrArena {
     /// consumed by visit_int_match to route around the enum-only pipeline.
     int_match_scrutinee: IntMatchScrutineeTable,
     store_forms: StoreFormTable,
-    array_elem_bytes: ArrayElemBytesTable,
+    array_shapes: ArrayShapeTable,
     /// Ordering comparisons with a signed operand; every other one compares unsigned (#1669).
     signed_compares: HashSet<IrNodeId>,
     /// Side-table: lambda parameter enum types indexed by (Lambda node ID, param_index).
@@ -277,7 +277,7 @@ impl IrArena {
             control_entries: HashSet::new(),
             int_match_scrutinee: IntMatchScrutineeTable::new(),
             store_forms: StoreFormTable::new(),
-            array_elem_bytes: ArrayElemBytesTable::new(),
+            array_shapes: ArrayShapeTable::new(),
             signed_compares: HashSet::new(),
             lambda_param_enum_types: LambdaParamEnumTypeTable::new(),
             call_sites: CallSideTable::new(),
@@ -867,15 +867,15 @@ impl IrArena {
         &mut self.store_forms
     }
 
-    /// The element width of each array-typed `let`.
+    /// The shape of each array-typed `let`.
     #[must_use]
-    pub fn array_elem_bytes(&self) -> &ArrayElemBytesTable {
-        &self.array_elem_bytes
+    pub fn array_shapes(&self) -> &ArrayShapeTable {
+        &self.array_shapes
     }
 
-    /// Borrow the array element-width side-table (mutable).
-    pub fn array_elem_bytes_mut(&mut self) -> &mut ArrayElemBytesTable {
-        &mut self.array_elem_bytes
+    /// Borrow the array shape side-table (mutable).
+    pub fn array_shapes_mut(&mut self) -> &mut ArrayShapeTable {
+        &mut self.array_shapes
     }
 
     /// Mark the comparison `id` as signed.

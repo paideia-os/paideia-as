@@ -13,7 +13,7 @@ use paideia_as_diagnostics::{FileId, SourceMap};
 use paideia_as_elaborator::LoweringResult;
 
 use super::identifier::parse_integer_literal;
-use super::layout::array_element_byte_width;
+use super::layout::{array_element_byte_width, declared_array_len_from_type};
 
 /// Phase-5-m1-001: Extract literal values from AST and populate the IR's literal_values table.
 /// This enables emit_walker to look up literal values during lambda lowering.
@@ -163,14 +163,15 @@ pub(super) fn populate_public_lets(
 }
 
 /// Record the element width of every module array, for indexed stores into it (#1670).
-pub(super) fn populate_array_elem_bytes(arena: &AstArena, source_map: &SourceMap, file: FileId, lowering: &mut LoweringResult) {
+pub(super) fn populate_array_shapes(arena: &AstArena, source_map: &SourceMap, file: FileId, lowering: &mut LoweringResult) {
     for ast_id in (1..=arena.len() as u32).filter_map(paideia_as_ast::NodeId::new) {
         if arena.get(ast_id).map(|n| n.kind) != Some(paideia_as_ast::NodeKind::Let) {
             continue;
         }
         let let_id = paideia_as_ir::IrNodeId::new(ast_id.get()).expect("AST and IR ids coincide");
-        if let Some(bytes) = array_element_byte_width(let_id, arena, source_map, file) {
-            lowering.ir.array_elem_bytes_mut().insert(let_id, bytes);
+        if let Some(elem_bytes) = array_element_byte_width(let_id, arena, source_map, file) {
+            let len = declared_array_len_from_type(let_id, arena, source_map, file);
+            lowering.ir.array_shapes_mut().insert(let_id, paideia_as_ir::ArrayShape { elem_bytes, len });
         }
     }
 }

@@ -10,11 +10,13 @@
   became a register move.
 - Refused with T0540 instead: `*p = v`, `p[i] = v` for a local `p`, and an index that is an
   expression. T0540's catalog text now names the shapes it refuses.
+- New T0584: a literal index not below the array's declared length is refused; `g[4] = v` on
+  `[u64; 4]` wrote into the next symbol. A computed index is not checked.
 
 ## Tests
 
 - runtime `index_store_1670_value` (two slots, computed value, literal index, `[u32; N]`; -O0 and -O1).
-- build_emit `index_store_1670` (the three refusals).
+- build_emit `index_store_1670` (the three refusals, and T0584 for `g[4]` on `[u64; 4]`).
 
 paideia-os: `src/kernel/core/mm/buddy.pdx` changes (`buddy_init` stores at its index).
 

@@ -366,7 +366,7 @@ pub fn run(input: &Path, output: Option<&Path>, emit: Option<&str>, target: Opti
     populate::populate_module_let_names(&arena, &source_map, file, &mut lowering);
     populate::populate_stmt_let_names(&arena, &source_map, file, &mut lowering);
     populate::populate_public_lets(&arena, &mut lowering);
-    populate::populate_array_elem_bytes(&arena, &source_map, file, &mut lowering);
+    populate::populate_array_shapes(&arena, &source_map, file, &mut lowering);
     populate::populate_lambda_params(&arena, &source_map, file, &mut lowering);
     populate::populate_var_binding_names(&arena, &source_map, file, &mut lowering);
     populate::populate_literal_bytes(&arena, &source_map, file, &mut lowering);

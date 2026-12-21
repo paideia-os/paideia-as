@@ -1,0 +1,10 @@
+// `g[4]` on a four-element array writes into whatever follows `g`.
+module PastEnd = structure {
+  let mut g : [u64; 4] = [0, 0, 0, 0]
+  let mut next : u64 = 0
+  pub let put : (u64) -> u64 = fn (v: u64) -> {
+    g[3u64] = v;
+    g[4u64] = v;
+    next
+  }
+}

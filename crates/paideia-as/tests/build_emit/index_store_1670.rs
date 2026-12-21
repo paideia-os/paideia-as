@@ -17,3 +17,8 @@ fn an_indexed_store_through_a_local_is_t0540() {
 fn an_index_expression_is_t0540() {
     run_build(build_emit("index_store_1670/index_expr.pdx")).assert_diag("T0540");
 }
+
+#[test]
+fn a_literal_index_past_the_end_is_t0584() {
+    run_build(build_emit("index_store_1670/past_end.pdx")).assert_diag("T0584");
+}

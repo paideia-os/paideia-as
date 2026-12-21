@@ -20,7 +20,16 @@ crate::impl_named_side_table!(
     pub struct StoreFormTable, IrNodeId => StoreForm
 );
 
+/// An array-typed module `let`: its element width, and its length when written as a literal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ArrayShape {
+    /// Bytes per element.
+    pub elem_bytes: u8,
+    /// Declared element count, when the `[T; N]` length is a literal.
+    pub len: Option<u64>,
+}
+
 crate::impl_named_side_table!(
-    /// Array-typed `let` node -> the byte width of one element.
-    pub struct ArrayElemBytesTable, IrNodeId => u8
+    /// Array-typed `let` node -> its shape.
+    pub struct ArrayShapeTable, IrNodeId => ArrayShape
 );

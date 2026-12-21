@@ -112,7 +112,7 @@ pub use operators::{BINARY_OPERATORS, KNOWN_OPERATORS, UNARY_OPERATORS, is_binar
 pub use record_layout::{FieldAccessInfo, FieldAccessSideTable, FieldLayout, RecordLayout, RecordLayoutTable, RecordTypeId};
 pub use return_record_layout::ReturnRecordLayoutTable;
 pub use section_attr::{SectionAttr, SectionAttrTable};
-pub use store_form::{ArrayElemBytesTable, StoreForm, StoreFormTable};
+pub use store_form::{ArrayShape, ArrayShapeTable, StoreForm, StoreFormTable};
 pub use sret_frame_slots::{CallerSretFrameBumpTable, CallerSretSlot, CallerSretSlotTable};
 pub use string_literal::{StringLiteralInfo, StringLiteralTable};
 pub use symbol::{Symbol, SymbolKind, SymbolTable, Visibility};

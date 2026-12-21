@@ -1796,6 +1796,15 @@ description = "An ordering comparison takes signed or unsigned condition codes f
 since = "0.43.14"
 deprecated = false
 
+[diagnostic.T0584]
+severity = "error"
+category = "type"
+title = "Array index outside the array"
+brief = "a literal index into a module array is negative or not less than its length"
+description = "`a[i] = v` with a literal `i` writes at a fixed offset from `a`. When `i` is not below the length declared in `a`'s `[T; N]`, the store lands in whatever the linker placed after `a`. Use an index below N, or lengthen the array. A computed index is not checked."
+since = "0.43.14"
+deprecated = false
+
 [diagnostic.P0282]
 severity = "error"
 category = "parser"

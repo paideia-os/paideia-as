@@ -43,6 +43,9 @@ const ARG1_SCRATCHES: [RegId; 2] = [
     paideia_as_ir::abi::R11,
 ];
 
+/// A literal index at or past the end of its array.
+const T_INDEX_OUTSIDE_ARRAY: DiagnosticCode = DiagnosticCode::new_const(Category::T, Severity::Error, 584);
+
 /// The store width and SIB scale for an array element of `bytes` bytes.
 fn index_width(bytes: u8) -> Option<(IntWidth, Scale)> {
     Some(match bytes {
@@ -67,16 +70,16 @@ impl EmitWalker {
         let Some(name) = arena.binding_names().get(array_id).map(str::to_string) else {
             return refuse(self, "an indexed store needs a named array: `name[i] = v`".to_string());
         };
-        let elem_bytes = if self.state.local_bindings.contains(&name) {
+        let shape = if self.state.local_bindings.contains(&name) {
             None
         } else {
             arena
                 .symbols()
                 .lookup_by_name(&name)
                 .filter(|s| matches!(s.kind, SymbolKind::Object))
-                .and_then(|s| arena.array_elem_bytes().get(s.ir_node).copied())
+                .and_then(|s| arena.array_shapes().get(s.ir_node).copied())
         };
-        let Some((width, scale)) = elem_bytes.and_then(index_width) else {
+        let Some(((width, scale), len)) = shape.and_then(|s| Some((index_width(s.elem_bytes)?, s.len))) else {
             return refuse(self, format!("`{name}[i] = v` needs `{name}` to be a module array of integers"));
         };
 
@@ -93,7 +96,12 @@ impl EmitWalker {
         let mut scratch = ARG1_SCRATCHES.into_iter().filter(|r| !live.contains(r));
         let (index_reg, disp) = match arena.get(index_id).map(|n| n.kind) {
             Some(IrKind::Literal) => {
-                let offset = arena.literal_values().get(index_id).unwrap_or(0).checked_mul(i64::from(scale.factor()));
+                let index = arena.literal_values().get(index_id).unwrap_or(0);
+                if let Some(len) = len.filter(|&n| u64::try_from(index).map_or(true, |i| i >= n)) {
+                    let why = format!("index {index} is outside `{name}`, which has {len} elements");
+                    return self.push_typed_diag_at(T_INDEX_OUTSIDE_ARRAY, span, why);
+                }
+                let offset = index.checked_mul(i64::from(scale.factor()));
                 match offset.and_then(|o| i32::try_from(o).ok()) {
                     Some(disp) => (None, disp),
                     None => return refuse(self, format!("index of `{name}` is out of range")),
