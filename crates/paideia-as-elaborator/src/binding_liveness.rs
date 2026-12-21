@@ -156,6 +156,7 @@ const LET_POOL: [RegId; 4] = [abi::RCX, abi::RDX, abi::R8, abi::R9];
 const PAYLOAD_SPARE: [RegId; 6] = [abi::R9, abi::RSI, abi::R8, abi::RCX, abi::R10, abi::R11];
 
 /// Where a match stages a module stack-form scrutinee's address. RAX holds the discriminant.
+/// Guards may clobber any of these: an arm after a guard reloads the address.
 const SCRUTINEE_BASE: [RegId; 8] = [abi::RDI, abi::RSI, abi::R9, abi::R8, abi::RCX, abi::R10, abi::R11, abi::RDX];
 
 impl EmitWalker {

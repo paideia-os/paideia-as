@@ -13,11 +13,18 @@ use crate::emit_walker::EmitWalker;
 
 use super::diagnostics::{T_SHAPE_NOT_LOWERED, t0556_code, u1648_code, u1649_code, u1658_code};
 
+/// A stack-form scrutinee: the register holding its address, and the module object it was
+/// loaded from (`None` for the caller-pointer convention of IR fixtures).
+pub(super) struct StackScrutinee {
+    pub(super) base: RegId,
+    symbol: Option<String>,
+}
+
 impl EmitWalker {
     /// #1084: Emit scrutinee load for match expressions.
     ///
-    /// Register form: discriminant in RAX, payload in `payload_reg`. Stack form: returns the
-    /// register holding the module object's address, one no binding read from the match on
+    /// Register form: discriminant in RAX, payload in `payload_reg`. Stack form: returns where
+    /// the module object's address is held, a register no binding read from the match on
     /// holds (#1665). `None` for register form or after a diagnostic.
     pub(super) fn emit_scrutinee_load(
         &mut self,
@@ -26,7 +33,7 @@ impl EmitWalker {
         layout: &EnumLayout,
         arena: &IrArena,
         payload_reg: RegId,
-    ) -> Option<RegId> {
+    ) -> Option<StackScrutinee> {
         debug_assert!(arena.int_match_scrutinee().get(match_id).is_none(),
             "int match reached enum path");
 
@@ -44,7 +51,7 @@ impl EmitWalker {
         let stack_form = layout.size > 16;
         // #1133 compat: a test-fixture Var without a name loads nothing; its address is in RDI.
         let Some(name) = arena.binding_names().get(scrutinee_id).map(str::to_string) else {
-            return stack_form.then_some(abi::RDI);
+            return stack_form.then_some(StackScrutinee { base: abi::RDI, symbol: None });
         };
 
         // Issue #1212: Try local bindings first (defensive consumer reorder).
@@ -97,19 +104,9 @@ impl EmitWalker {
                 ));
                 return None;
             };
-            let lea_id = self.alloc_synthetic_id();
-            let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
-            operands.push(Operand::Reg(base));
-            operands.push(Operand::MemRipRelSym { name, addend: 0 });
-            self.emit_inst(lea_id, Instruction {
-                mnemonic: Mnemonic::Lea,
-                operands,
-                encoding_hint: None,
-                byte_offset_in_text: None,
-                mode: self.current_mode(),
-                emission_order: 0,
-            });
-            return Some(base);
+            let scrutinee = StackScrutinee { base, symbol: Some(name) };
+            self.emit_lea_scrutinee(&scrutinee);
+            return Some(scrutinee);
         }
 
         // mov rax, [rip+name]; mov <payload_reg>, [rip+name+8] when there is a payload.
@@ -120,6 +117,48 @@ impl EmitWalker {
             self.emit_mov_rip_sym(load_rdx_id, payload_reg, name, 8);
         }
         None
+    }
+
+    fn emit_lea_scrutinee(&mut self, scrutinee: &StackScrutinee) {
+        let Some(name) = scrutinee.symbol.clone() else { return };
+        let lea_id = self.alloc_synthetic_id();
+        let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
+        operands.push(Operand::Reg(scrutinee.base));
+        operands.push(Operand::MemRipRelSym { name, addend: 0 });
+        self.emit_inst(lea_id, Instruction {
+            mnemonic: Mnemonic::Lea,
+            operands,
+            encoding_hint: None,
+            byte_offset_in_text: None,
+            mode: self.current_mode(),
+            emission_order: 0,
+        });
+    }
+
+    /// Reload the address and discriminant of a module stack-form scrutinee at an arm a failed
+    /// guard may jump to: the guard's lowering is free to clobber both registers.
+    pub(super) fn reload_stack_scrutinee(&mut self, scrutinee: &StackScrutinee) {
+        if scrutinee.symbol.is_none() {
+            return;
+        }
+        self.emit_lea_scrutinee(scrutinee);
+        let disc_id = self.alloc_synthetic_id();
+        let mut operands: SmallVec<[Operand; 3]> = SmallVec::new();
+        operands.push(Operand::Reg(abi::RAX));
+        operands.push(Operand::MemSib {
+            base: scrutinee.base,
+            index: None,
+            scale: paideia_as_ir::instruction::Scale::X1,
+            disp: 0,
+        });
+        self.emit_inst(disc_id, Instruction {
+            mnemonic: Mnemonic::Mov,
+            operands,
+            encoding_hint: None,
+            byte_offset_in_text: None,
+            mode: self.current_mode(),
+            emission_order: 0,
+        });
     }
 
     fn emit_mov_reg(&mut self, id: IrNodeId, dest: RegId, src: RegId) {

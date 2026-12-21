@@ -130,13 +130,13 @@ impl EmitWalker {
 
         let Some(payload_reg) = self.match_payload_reg(match_node_id, scrutinee_id, arena) else { return };
         // #1084: Emit scrutinee load from module symbol or local binding
-        let scrutinee_base = self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
-        let base_reg = if layout_size > 16 {
-            let Some(base) = scrutinee_base else { return };
-            base
-        } else {
-            abi::RAX
-        };
+        let stack_scrutinee = self.emit_scrutinee_load(match_node_id, scrutinee_id, &layout, arena, payload_reg);
+        if layout_size > 16 && stack_scrutinee.is_none() {
+            return;
+        }
+        let base_reg = stack_scrutinee.as_ref().map_or(abi::RAX, |s| s.base);
+        // Set once an arm has a guard: later arms reload the scrutinee (#1665).
+        let mut after_guard = false;
 
         // Emit discriminant load for stack form
         if layout_size > 16 {
@@ -269,6 +269,10 @@ impl EmitWalker {
                 emission_order: 0,
             });
             self.state.insert_label(arm_label, arm_nop_id);
+            if after_guard && let Some(scrutinee) = &stack_scrutinee {
+                self.reload_stack_scrutinee(scrutinee);
+            }
+            after_guard |= arm_meta.guard.is_some();
 
             // #1001: multi-alt cascade for or-patterns.
             let alts: Vec<u32> = if !arm_meta.alt_variant_indices.is_empty() {
