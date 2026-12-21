@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.43.13 — 2026-12-20 — if, block tails and match binders lower as written
+
+  * A `jmp`, `call` or `[rip + name]` naming another unsafe block's label is U1610 naming the block, not a silent undefined global (#1660). Module items, `Module::name` and names no block declares stay symbols.
+  * An `if` as a function body, block statement or tail, match arm or else-if chain evaluates its condition and returns the taken arm (it emitted no code or tested a stale register); an `if` elsewhere is refused with U1621 (#1661).
+  * A match payload binder no longer takes RDX from a live parameter, and a pair-returning `let` call copies its payload out of RDX before restoring a binding saved there (#1662).
+  * A block ending in a literal, `~x` or a module constant after a statement call returns that value, not the callee's RAX, in match arms and function bodies (#1663).
+  * An `if` whose condition calls a function makes the call and compares its result (it emitted a lone `test rax, rax`); a comparison of two calls is refused with T0540 (#1664).
+  * `-O1` no longer deletes `add/sub r, 0` or rewrites `imul r, r, 2^k` to `shl` when a later `jcc` reads their flags; a jump-table default label is tied to an instruction (#1659).
+  * Tests: runtime `bare_if_1661_value`, `if_call_1664_value`, `match_binder_1662_value`, `block_tail_1663_value`, `peephole_flags_1659_value`; build_emit `block_labels_1660`, `bare_if_1661`, `if_call_1664`.
+
+Closes #1659. Closes #1660. Closes #1661. Closes #1662. Closes #1663. Closes #1664.
+
 ## v0.43.12 — 2026-12-20 — parameters survive calls and lets; labels belong to their block
 
   * A call saves every caller-saved register whose binding is read after it, match guards included, and only those; a block `let` never takes a live parameter's register (T0527 when none is free). Before, RDI/RSI were lost across calls and a `let` could overwrite a parameter: the kernel's `buddy_init` stored the wrong range base and `idt_word0` built its type byte from address bits (#1653, #1654).
