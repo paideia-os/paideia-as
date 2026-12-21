@@ -1,15 +1,40 @@
 //! Control-flow lowerers: `if`/`else`, `while`, and `loop`.
 //!
 //! Extracted from `emit_walker.rs` during the v0.17 refactor. Owns the
-//! visit paths for `IrKind::Branch`, `IrKind::While`, and `IrKind::Loop`,
-//! including label generation, condition tests, and jump emission.
+//! lowering of `IrKind::Branch` (`if`) and the visit paths for `IrKind::While`
+//! and `IrKind::Loop`, including label generation, condition tests, and jump emission.
 
 use paideia_as_ir::instruction::{Cond, Instruction, Mnemonic, Operand};
-use paideia_as_ir::{IrArena, IrNodeId, SmallVec, abi};
+use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi};
 use paideia_as_diagnostics::{Category, DiagnosticCode, Severity};
 
 use crate::emit_pass_state::LoopContext;
+use crate::emit_store_record::comparison_cond;
 use crate::emit_walker::EmitWalker;
+
+/// The condition that holds exactly when `c` does not.
+fn negated(c: Cond) -> Cond {
+    match c {
+        Cond::Eq => Cond::Ne,
+        Cond::Ne => Cond::Eq,
+        Cond::Lt => Cond::Ge,
+        Cond::Ge => Cond::Lt,
+        Cond::Le => Cond::Gt,
+        Cond::Gt => Cond::Le,
+        Cond::Below => Cond::AboveOrEqual,
+        Cond::AboveOrEqual => Cond::Below,
+        Cond::BelowOrEqual => Cond::Above,
+        Cond::Above => Cond::BelowOrEqual,
+        Cond::Zero => Cond::NonZero,
+        Cond::NonZero => Cond::Zero,
+        Cond::Sign => Cond::NotSign,
+        Cond::NotSign => Cond::Sign,
+        Cond::Overflow => Cond::NotOverflow,
+        Cond::NotOverflow => Cond::Overflow,
+        Cond::Parity => Cond::NotParity,
+        Cond::NotParity => Cond::Parity,
+    }
+}
 
 /// Helper to construct U1621 diagnostic code.
 fn u1621_code() -> DiagnosticCode {
@@ -24,123 +49,120 @@ fn u1622_code() -> DiagnosticCode {
 }
 
 impl EmitWalker {
-    /// Phase 7 m1-001: Emit if-then-else expression lowering (IrKind::Branch).
-    ///
-    /// Handles three cases:
-    /// 1. `if x { then_block }` (no else): emit test + jz end + then_block + end_label
-    /// 2. `if x { then_block } else { else_block }`: emit test + jz else + then_block + jmp end + else_label + else_block + end_label
-    /// 3. Nested if-else: each Branch node gets its own label triplet
-    ///
-    /// Branch node children: [condition, then_body, else_body (optional)]
-    /// Labels are generated per node: if_then_{node_id}, if_else_{node_id}, if_end_{node_id}
-    /// Label resolution is deferred to Phase 6 m4-004 (label patcher).
-    pub(crate) fn visit_branch(&mut self, branch_node_id: IrNodeId, arena: &IrArena) {
-        let children = arena.children(branch_node_id);
-        if children.len() < 2 {
-            // Malformed Branch node (needs at least condition + then_body).
+    /// `if cond { a } else { b }`: the taken arm's value lands in RAX (#1661). Its labels are
+    /// anchored to instructions, so they follow the code when layout changes.
+    pub(crate) fn emit_if(
+        &mut self,
+        branch: IrNodeId,
+        arena: &IrArena,
+        typer: Option<&paideia_as_types::TypeInterner>,
+    ) {
+        self.state.emitted_branch_ids.insert(branch.get());
+        let children = arena.children(branch);
+        let (Some(&cond), Some(&then_arm)) = (children.first(), children.get(1)) else {
             self.push_typed_diag(
                 u1621_code(),
-                format!(
-                    "Branch node {} has {} children; expected at least 2",
-                    branch_node_id.get(),
-                    children.len()
-                ),
+                format!("Branch node {} has {} children; expected at least 2", branch.get(), children.len()),
             );
             return;
-        }
-
-        let _cond_id = children[0];
-        let _then_id = children[1];
-        let else_id = if children.len() > 2 {
-            Some(children[2])
-        } else {
-            None
         };
+        let else_arm = children.get(2).copied();
+        let else_label = format!("if_else_{}", branch.get());
+        let end_label = format!("if_end_{}", branch.get());
+        let when_false = if else_arm.is_some() { else_label.clone() } else { end_label.clone() };
+        if !self.emit_jump_unless(cond, when_false, arena) {
+            return;
+        }
+        self.emit_arm_value(then_arm, arena, typer);
+        if let Some(else_arm) = else_arm {
+            self.emit_jump(Mnemonic::Jmp, end_label.clone());
+            self.anchor_label(else_label);
+            self.emit_arm_value(else_arm, arena, typer);
+        }
+        self.anchor_label(end_label);
+    }
 
-        // Generate label names unique per branch node.
-        let then_label = format!("if_then_{}", branch_node_id.get());
-        let else_label = format!("if_else_{}", branch_node_id.get());
-        let end_label = format!("if_end_{}", branch_node_id.get());
+    /// Jump to `target` when `cond` is false; false when the condition could not be lowered.
+    fn emit_jump_unless(&mut self, cond: IrNodeId, target: String, arena: &IrArena) -> bool {
+        let comparison = arena
+            .call_sites()
+            .get(cond)
+            .and_then(|meta| comparison_cond(&meta.callee_name))
+            .filter(|_| arena.children(cond).len() == 3);
+        let fails = match comparison {
+            Some(holds) => {
+                let (lhs, rhs) = (arena.children(cond)[1], arena.children(cond)[2]);
+                let Some(rhs_reg) = self.emit_binop_operands(lhs, rhs, arena, abi::RAX, 0) else {
+                    return false;
+                };
+                self.emit_op(Mnemonic::Cmp, &[Operand::Reg(abi::RAX), Operand::Reg(rhs_reg)]);
+                negated(holds)
+            }
+            None => {
+                if !self.emit_var_assign_expr_to_rax(cond, arena) {
+                    return false;
+                }
+                self.emit_op(Mnemonic::Test, &[Operand::Reg(abi::RAX), Operand::Reg(abi::RAX)]);
+                Cond::Zero
+            }
+        };
+        self.emit_jump(Mnemonic::Jcc(fails), target);
+        true
+    }
 
-        // Emit TEST instruction: test rdi, rdi (3 bytes: 48 85 FF)
-        // Phase 7 m1-001 minimum: assume condition is in rdi (first argument).
-        // Full type-directed encoding (cmp vs test) deferred to phase 8.
-        let test_id = self.derived_id(branch_node_id, 3, 0);
-        let mut test_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-        test_operands.push(Operand::Reg(abi::RDI)); // rdi
-        test_operands.push(Operand::Reg(abi::RDI)); // rdi
+    /// Put the value of an `if` arm in RAX.
+    fn emit_arm_value(&mut self, arm: IrNodeId, arena: &IrArena, typer: Option<&paideia_as_types::TypeInterner>) {
+        match arena.get(arm).map(|n| n.kind) {
+            Some(IrKind::Action) => self.emit_block_body_arm(arm, arena, typer),
+            Some(IrKind::Branch) => self.emit_if(arm, arena, typer),
+            _ => {
+                let _ = self.emit_var_assign_expr_to_rax(arm, arena);
+            }
+        }
+    }
 
-        let test_inst = Instruction {
-            mnemonic: Mnemonic::Test,
-            operands: test_operands,
+    fn emit_op(&mut self, mnemonic: Mnemonic, operands: &[Operand]) {
+        let id = self.alloc_synthetic_id();
+        self.emit_inst(id, Instruction {
+            mnemonic,
+            operands: operands.iter().cloned().collect(),
             encoding_hint: None,
             byte_offset_in_text: None,
             mode: self.current_mode(),
-                    emission_order: 0,
-        };
-
-        self.emit_inst(test_id, test_inst);
-
-        // Emit conditional jump (jz): Jump if zero to else-label (or end if no else).
-        let target_label = if else_id.is_some() {
-            &else_label
-        } else {
-            &end_label
-        };
-        let jz_id = self.derived_id(branch_node_id, 3, 1);
-        let mut jz_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-        jz_operands.push(Operand::LabelRef {
-            name: target_label.clone(),
-            addend: 0,
+            emission_order: 0,
         });
+    }
 
-        let jz_inst = Instruction {
-            mnemonic: Mnemonic::Jcc(Cond::Zero),
-            operands: jz_operands,
+    fn emit_jump(&mut self, mnemonic: Mnemonic, label: String) {
+        self.emit_op(mnemonic, &[Operand::LabelRef { name: label, addend: 0 }]);
+    }
+
+    /// Bind `label` to a NOP emitted here, as match labels are (#1120).
+    fn anchor_label(&mut self, label: String) {
+        let id = self.alloc_synthetic_id();
+        self.emit_inst(id, Instruction {
+            mnemonic: Mnemonic::Nop,
+            operands: SmallVec::new(),
             encoding_hint: None,
             byte_offset_in_text: None,
             mode: self.current_mode(),
-                    emission_order: 0,
-        };
+            emission_order: 0,
+        });
+        self.state.insert_label(label, id);
+    }
 
-        self.emit_inst(jz_id, jz_inst);
-
-        // Register then_label at current offset.
-        self.state.register_label(then_label);
-
-        // Placeholder: emit then_block instructions.
-        // Phase 7: actual block emission deferred to full block lowering in m1-002+.
-        // For now, we just track the label position.
-
-        if let Some(_else_id) = else_id {
-            // Else branch exists: emit jmp to end_label after then_block.
-            let jmp_id = self.derived_id(branch_node_id, 3, 2);
-            let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-            jmp_operands.push(Operand::LabelRef {
-                name: end_label.clone(),
-                addend: 0,
-            });
-
-            let jmp_inst = Instruction {
-                mnemonic: Mnemonic::Jmp,
-                operands: jmp_operands,
-                encoding_hint: None,
-                byte_offset_in_text: None,
-                mode: self.current_mode(),
-                        emission_order: 0,
-        };
-
-            self.emit_inst(jmp_id, jmp_inst);
-
-            // Register else_label.
-            self.state.register_label(else_label);
-
-            // Placeholder: emit else_block instructions.
-            // Phase 7: actual block emission deferred.
+    /// Refuse each `if` no body, block or arm lowered, rather than emit it out of place.
+    pub(crate) fn refuse_unlowered_branches(&mut self, arena: &IrArena) {
+        for id in (1..=arena.len() as u32).filter_map(IrNodeId::new) {
+            if arena.get(id).map(|n| n.kind) == Some(IrKind::Branch) && !self.state.emitted_branch_ids.contains(&id.get()) {
+                self.push_typed_diag(
+                    u1621_code(),
+                    "this `if` is not lowered here: use it as a function body, a block statement or tail, \
+                     or a match or `if` arm"
+                        .to_string(),
+                );
+            }
         }
-
-        // Register end_label.
-        self.state.register_label(end_label);
     }
 
     /// Phase 7 m1-002: Emit while-loop lowering.

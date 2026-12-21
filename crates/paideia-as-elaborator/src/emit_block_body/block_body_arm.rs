@@ -484,6 +484,7 @@ impl EmitWalker {
                         }
                         self.dispatch_store(child_id, arena);
                     }
+                    IrKind::Branch => self.emit_if(child_id, arena, typer),
                     IrKind::Match => {
                         // #1129: mirror emit_block_body's Match dispatch so nested matches
                         // (match arm containing another match) don't ghost-drop.

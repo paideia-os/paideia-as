@@ -266,6 +266,7 @@ impl EmitWalker {
                                 }
                     }
                     IrKind::App => self.emit_arm_body_app(arm_id, arena, match_node_id, idx as u32),
+                    IrKind::Branch => self.emit_if(arm_id, arena, None),
                     _ => self.push_typed_diag(t0560_code(), format!(
                         "unsupported match arm body IR kind: {:?}", arm_node.kind)),
                 }

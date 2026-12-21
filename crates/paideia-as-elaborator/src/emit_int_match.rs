@@ -174,6 +174,7 @@ impl EmitWalker {
             IrKind::Var | IrKind::App => {
                 let _ = self.emit_var_assign_expr_to_reg(arm_id, arena, abi::RAX, 0);
             }
+            IrKind::Branch => self.emit_if(arm_id, arena, typer),
             _ => {}
         }
     }

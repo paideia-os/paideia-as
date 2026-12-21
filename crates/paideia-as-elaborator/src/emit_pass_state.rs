@@ -146,6 +146,9 @@ pub struct EmitPassState {
     /// (avoiding double-dispatch that produces post-ret dead code).
     pub(crate) emitted_match_ids: HashSet<u32>,
 
+    /// `if` nodes a body, block or arm lowered; any other is refused after the walk (#1661).
+    pub(crate) emitted_branch_ids: HashSet<u32>,
+
     /// PA-r17-013 (#991): tracks the max IrNodeId assigned via emit_inst.
     /// Used so lambda's ret_id sorts AFTER all match instructions.
     #[allow(dead_code)]
@@ -383,6 +386,7 @@ impl Default for EmitPassState {
             mode_stack: Default::default(),
             enabled_features: Default::default(),
             emitted_match_ids: Default::default(),
+            emitted_branch_ids: Default::default(),
             max_emitted_node_id: Default::default(),
             handled_record_cons_ids: Default::default(),
             handled_enum_cons_ids: Default::default(),

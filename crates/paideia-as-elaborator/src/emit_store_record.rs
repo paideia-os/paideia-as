@@ -798,43 +798,9 @@ impl EmitWalker {
                         return false;
                     }
 
-                    // #1181 corrective: depth-indexed arg1 scratch (was hardcoded R10).
-                    // #1225: filter against live_regs() so a pattern-binder that landed
-                    // on R10/R11 (via lower_pattern_from_reg's [RCX,R8,R10,R11] pool)
-                    // isn't clobbered by this pool. Snapshotting per call is safe: nested
-                    // BinOp emission adds no bindings, so recursion inherits an identical
-                    // live set.
-                    let live = self.state.local_bindings.live_regs();
-                    let pool: SmallVec<[RegId; 2]> = ARG1_SCRATCHES.iter()
-                        .copied()
-                        .filter(|r| !live.contains(r))
-                        .collect();
-                    let arg1_dest = match pool.get(depth) {
-                        Some(&r) => r,
-                        None => {
-                            self.push_typed_diag(
-                                t0540_code(),
-                                format!(
-                                    "BinOp RHS nesting depth {} exceeds supported limit {} \
-                                     after live-reg filter (base=[R10,R11], {} slot(s) free) \
-                                     — refactor deeply-nested expression into let-bindings",
-                                    depth + 1,
-                                    ARG1_SCRATCHES.len(),
-                                    pool.len(),
-                                ),
-                            );
-                            return false;
-                        }
+                    let Some(arg1_dest) = self.emit_binop_operands(children[1], children[2], arena, dest, depth) else {
+                        return false;
                     };
-
-                    // arg0 into dest at SAME depth (arg0 does not consume a scratch slot).
-                    if !self.emit_var_assign_expr_to_reg(children[1], arena, dest, depth) {
-                        return false;
-                    }
-                    // arg1 into fresh scratch at depth+1.
-                    if !self.emit_var_assign_expr_to_reg(children[2], arena, arg1_dest, depth + 1) {
-                        return false;
-                    }
 
                     // Dispatch on operator
                     let mnemonic = match meta.callee_name.as_str() {
@@ -941,15 +907,7 @@ impl EmitWalker {
                         "<" | ">" | "<=" | ">=" | "==" | "!=" => {
                             // #1229: comparison operator → cmp/setcc/movzx sequence.
                             // Result: 0 or 1 in dest register. Signed variants (MVP).
-                            let cond = match meta.callee_name.as_str() {
-                                "<"  => Cond::Lt,
-                                ">"  => Cond::Gt,
-                                "<=" => Cond::Le,
-                                ">=" => Cond::Ge,
-                                "==" => Cond::Eq,
-                                "!=" => Cond::Ne,
-                                _    => unreachable!(),
-                            };
+                            let cond = comparison_cond(&meta.callee_name).expect("a comparison operator");
 
                             // Pre-allocate IDs to avoid borrow checker issues
                             let cmp_id = self.alloc_synthetic_id();
@@ -1059,6 +1017,40 @@ impl EmitWalker {
                 false
             }
         }
+    }
+
+    /// Evaluate a binary operator's operands: `lhs` into `dest`, `rhs` into the returned scratch,
+    /// R10 or R11 by nesting `depth` (#1181), less any a binding holds (#1225).
+    pub(crate) fn emit_binop_operands(
+        &mut self,
+        lhs: IrNodeId,
+        rhs: IrNodeId,
+        arena: &IrArena,
+        dest: RegId,
+        depth: usize,
+    ) -> Option<RegId> {
+        let live = self.state.local_bindings.live_regs();
+        let pool: SmallVec<[RegId; 2]> = ARG1_SCRATCHES.iter().copied().filter(|r| !live.contains(r)).collect();
+        let Some(&arg1_dest) = pool.get(depth) else {
+            self.push_typed_diag(
+                t0540_code(),
+                format!(
+                    "BinOp RHS nesting depth {} exceeds supported limit {} \
+                     after live-reg filter (base=[R10,R11], {} slot(s) free) \
+                     — refactor deeply-nested expression into let-bindings",
+                    depth + 1,
+                    ARG1_SCRATCHES.len(),
+                    pool.len(),
+                ),
+            );
+            return None;
+        };
+        if !self.emit_var_assign_expr_to_reg(lhs, arena, dest, depth)
+            || !self.emit_var_assign_expr_to_reg(rhs, arena, arg1_dest, depth + 1)
+        {
+            return None;
+        }
+        Some(arg1_dest)
     }
 
     /// #1181: extract the call-RHS helper for function calls (non-operator).
@@ -1283,6 +1275,19 @@ impl EmitWalker {
 
 /// #1181: operator lexemes for dispatch in emit_var_assign_expr_to_reg.
 /// Delegates to central registry in paideia-as-ir (#1230).
+/// The condition a comparison operator tests, signed as its `setcc` lowering is (#1229).
+pub(crate) fn comparison_cond(op: &str) -> Option<Cond> {
+    Some(match op {
+        "<" => Cond::Lt,
+        ">" => Cond::Gt,
+        "<=" => Cond::Le,
+        ">=" => Cond::Ge,
+        "==" => Cond::Eq,
+        "!=" => Cond::Ne,
+        _ => return None,
+    })
+}
+
 pub(crate) fn is_operator_callee(s: &str) -> bool {
     paideia_as_ir::is_operator(s)
 }

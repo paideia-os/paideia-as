@@ -14,7 +14,7 @@
 //! (issue #1410, umbrella #1405):
 //!
 //! - [`diagnostics`]     — typed `DiagnosticCode` factories shared across
-//!   the sibling modules (T0527, U1621, U1642, U1659, T0559).
+//!   the sibling modules (T0527, U1642, U1659, T0559).
 //! - [`store_dispatch`]  — three-way Store dispatch helper
 //!   (`dispatch_store`) that chooses field-assign / var-assign / general
 //!   store on a `Store` node's first child.

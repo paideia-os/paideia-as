@@ -6,14 +6,14 @@
 //! Extracted verbatim from the pre-split `emit_block_body.rs`
 //! (issue #1410). No behavior change.
 
-use paideia_as_ir::instruction::{Cond, Instruction, IntWidth, Mnemonic, Operand};
+use paideia_as_ir::instruction::{Instruction, IntWidth, Mnemonic, Operand};
 use paideia_as_ir::{IrArena, IrKind, IrNodeId, SmallVec, abi, PassingConvention};
 
 use crate::emit_walker::EmitWalker;
 use crate::emit_store_record::is_operator_callee;
 
 use super::TailContext;
-use super::diagnostics::{t0527_code, t0559_code, u1621_code, u1642_code, u1659_code};
+use super::diagnostics::{t0527_code, t0559_code, u1642_code, u1659_code};
 
 impl EmitWalker {
     /// Phase 7 m1-001: Emit multi-statement block body.
@@ -504,162 +504,7 @@ impl EmitWalker {
                             }
                         }
                     }
-                    IrKind::Branch => {
-                        // PA8-m2-001: Branch as the final expression of a unit-typed block.
-                        // When a Branch appears in emit_block_body, it's the value-returning expression.
-                        // We need to emit the test, conditional jumps, and arm bodies WITHOUT emitting ret.
-                        if cfg!(debug_assertions) {
-                            eprintln!("[emit_block_body] Branch at index {} (final expression)", i);
-                        }
-
-                        let branch_children = arena.children(child_id);
-                        if branch_children.len() < 2 {
-                            self.push_typed_diag(
-                                u1621_code(),
-                                format!(
-                                    "Branch node {} has {} children; expected at least 2",
-                                    child_id.get(),
-                                    branch_children.len()
-                                ),
-                            );
-                            return;
-                        }
-
-                        let _cond_id = branch_children[0];
-                        let _then_id = branch_children[1];
-                        let else_id = if branch_children.len() > 2 {
-                            Some(branch_children[2])
-                        } else {
-                            None
-                        };
-
-                        // Generate unique label names per branch node.
-                        let then_label = format!("if_then_{}", child_id.get());
-                        let else_label = format!("if_else_{}", child_id.get());
-                        let end_label = format!("if_end_{}", child_id.get());
-
-                        // Emit TEST instruction: test rax, rax (3 bytes)
-                        // Assume condition result is in RAX from prior expression evaluation.
-                        let test_id =
-                            self.derived_id(child_id, 3, 0);
-                        let mut test_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                        test_operands.push(Operand::Reg(abi::RAX)); // rax
-                        test_operands.push(Operand::Reg(abi::RAX)); // rax
-
-                        let test_inst = Instruction {
-                            mnemonic: Mnemonic::Test,
-                            operands: test_operands,
-                            encoding_hint: None,
-                            byte_offset_in_text: None,
-                            mode: self.current_mode(),
-                        emission_order: 0,
-                        };
-
-                        self.emit_inst(test_id, test_inst);
-
-                        // Emit conditional jump (jz): jump to else-label or end-label if condition is zero
-                        let target_label = if else_id.is_some() {
-                            &else_label
-                        } else {
-                            &end_label
-                        };
-                        let jz_id =
-                            self.derived_id(child_id, 3, 1);
-                        let mut jz_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                        jz_operands.push(Operand::LabelRef {
-                            name: target_label.clone(),
-                            addend: 0,
-                        });
-
-                        let jz_inst = Instruction {
-                            mnemonic: Mnemonic::Jcc(Cond::Zero),
-                            operands: jz_operands,
-                            encoding_hint: None,
-                            byte_offset_in_text: None,
-                            mode: self.current_mode(),
-                        emission_order: 0,
-                        };
-
-                        self.emit_inst(jz_id, jz_inst);
-
-                        // Register then_label at current offset.
-                        self.state.register_label(then_label);
-
-                        // Emit then_body: recursively process children without emitting ret.
-                        // The then_id is an Action or Block node containing statements/expressions.
-                        if let Some(then_node) = arena.get(_then_id) {
-                            match then_node.kind {
-                                IrKind::Action => {
-                                    // Then body is an Action block: emit its children recursively
-                                    // (without the final ret from emit_block_body).
-                                    self.emit_block_body_arm(_then_id, arena, typer);
-                                }
-                                _ => {
-                                    // Single expression in then arm: emit it directly.
-                                    if cfg!(debug_assertions) {
-                                        eprintln!(
-                                            "[emit_block_body] Branch then arm is non-Action: {:?}",
-                                            then_node.kind
-                                        );
-                                    }
-                                }
-                            }
-                        }
-
-                        // If else branch exists, emit jmp to end_label
-                        if let Some(else_id) = else_id {
-                            let jmp_id =
-                                self.derived_id(child_id, 3, 2);
-                            let mut jmp_operands: SmallVec<[Operand; 3]> = SmallVec::new();
-                            jmp_operands.push(Operand::LabelRef {
-                                name: end_label.clone(),
-                                addend: 0,
-                            });
-
-                            let jmp_inst = Instruction {
-                                mnemonic: Mnemonic::Jmp,
-                                operands: jmp_operands,
-                                encoding_hint: None,
-                                byte_offset_in_text: None,
-                                mode: self.current_mode(),
-                            emission_order: 0,
-                            };
-
-                            self.emit_inst(jmp_id, jmp_inst);
-
-                            // Register else_label at current offset.
-                            self.state.register_label(else_label);
-
-                            // Emit else_body: recursively process children without emitting ret.
-                            if let Some(else_node) = arena.get(else_id) {
-                                match else_node.kind {
-                                    IrKind::Action => {
-                                        // Else body is an Action block: emit its children recursively
-                                        // (without the final ret from emit_block_body).
-                                        self.emit_block_body_arm(else_id, arena, typer);
-                                    }
-                                    _ => {
-                                        // Single expression in else arm: emit it directly.
-                                        if cfg!(debug_assertions) {
-                                            eprintln!(
-                                                "[emit_block_body] Branch else arm is non-Action: {:?}",
-                                                else_node.kind
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Register end_label at current offset.
-                        self.state.register_label(end_label);
-
-                        // Note: Branch result is expected in RAX from whichever arm executed.
-                        // No ret instruction is emitted here — the enclosing function's ret
-                        // will consume the value in RAX.
-                        // We return early to skip the ret emission below.
-                        return;
-                    }
+                    IrKind::Branch => self.emit_if(child_id, arena, typer),
                     IrKind::Store => {
                         if cfg!(debug_assertions) {
                             eprintln!("[emit_block_body] Store at index {}", i);

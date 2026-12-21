@@ -2637,13 +2637,13 @@ expression: "serde_json::to_string_pretty(&sarif).unwrap()"
                 "level": "error"
               },
               "fullDescription": {
-                "text": "visit_branch requires each IrKind::Branch node to carry at least a condition\nchild and a then_body child (else_body is optional). Fewer than 2 children\nindicates the parser/lowerer produced a malformed Branch — a post-elaboration\ninvariant violation.\n"
+                "text": "An `if` is lowered as a function body, a block statement or tail, or the arm of a\nmatch or another `if`. Elsewhere (a `let` right-hand side, a call argument, a\n`while` body, an unsafe block) it is refused rather than emitted out of place;\nbind its arms' values another way, or move it into one of those positions. A\nBranch node with fewer than two children (condition, then-arm) is refused too.\n"
               },
               "helpUri": "https://paideia-os.org/diagnostics/U1621",
               "id": "U1621",
-              "name": "Malformed Branch IR node: insufficient children",
+              "name": "`if` not lowered in this position",
               "shortDescription": {
-                "text": "Branch node has < 2 children; expected [condition, then_body, else_body?]"
+                "text": "an `if` is lowered as a function body, a block statement or tail, or a match or `if` arm"
               }
             },
             {

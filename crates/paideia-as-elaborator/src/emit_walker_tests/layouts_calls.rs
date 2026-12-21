@@ -1447,210 +1447,96 @@ fn emit_walker_pa7_002_one_arg_function_call() {
     );
 }
 
-// ── If-else expression tests (m1-001) ──────────────────────────────────
+// ── If-else expression tests (#1661) ───────────────────────────────────
 
-#[test]
-fn emit_walker_branch_simple_if_no_else() {
-    // Phase 7 m1-001: Test simple if without else.
-    // if x { ... } (no else) → test rdi, rdi; jz end_label; end_label:
-    let mut arena = IrArena::new();
+fn literal(arena: &mut IrArena, value: i64) -> IrNodeId {
+    let id = arena.alloc(IrKind::Literal, span());
+    arena.literal_values_mut().insert(id, value);
+    id
+}
 
-    // Allocate: Var (condition), then_block (placeholder).
-    let cond_id = arena.alloc(IrKind::Var, span());
-    let then_id = arena.alloc(IrKind::Action, span());
-    let branch_id = arena.alloc_with_children(IrKind::Branch, span(), [cond_id, then_id]);
-
-    // Walk the arena.
-    let mut walker = EmitWalker::new();
-    walker.walk(&mut arena);
-
-    // Verify test instruction was emitted (3 bytes: 48 85 FF).
-    let test_id = walker.derived_id(branch_id, 3, 0);
-    let test_inst = walker
+fn emitted_in_order(walker: &EmitWalker) -> Vec<Instruction> {
+    let mut owned: Vec<(u32, Instruction)> = walker
         .state()
-        .instructions
-        .get(test_id)
-        .expect("test instruction should be emitted");
-    assert_eq!(test_inst.mnemonic, Mnemonic::Test);
-    assert_eq!(test_inst.operands.len(), 2);
-    assert_eq!(test_inst.operands[0], Operand::Reg(abi::RDI)); // rdi
-    assert_eq!(test_inst.operands[1], Operand::Reg(abi::RDI)); // rdi
+        .instructions()
+        .entries()
+        .values()
+        .map(|inst| (inst.emission_order, inst.clone()))
+        .collect();
+    owned.sort_by_key(|(order, _)| *order);
+    owned.into_iter().map(|(_, i)| i).collect()
+}
 
-    // Verify jz instruction was emitted (6 bytes: 0F 84 XX XX XX XX).
-    let jz_id = walker.derived_id(branch_id, 3, 1);
-    let jz_inst = walker
-        .state()
-        .instructions
-        .get(jz_id)
-        .expect("jz instruction should be emitted");
-    match jz_inst.mnemonic {
-        Mnemonic::Jcc(cond) => assert_eq!(cond, Cond::Zero),
-        _ => panic!("Expected Jcc(Zero) mnemonic"),
+fn jump_target(inst: &Instruction) -> &str {
+    match &inst.operands[0] {
+        Operand::LabelRef { name, .. } => name,
+        other => panic!("expected a label operand, got {other:?}"),
     }
-    assert_eq!(jz_inst.operands.len(), 1);
-    match &jz_inst.operands[0] {
-        Operand::LabelRef { name, addend } => {
-            // Should reference end_label (not else_label since there's no else)
-            assert!(
-                name.contains(&format!("if_end_{}", branch_id.get())),
-                "jz should reference end_label, got: {}",
-                name
-            );
-            assert_eq!(*addend, 0);
-        }
-        _ => panic!("Expected LabelRef operand"),
-    }
-
-    // Verify end_label was registered.
-    assert!(
-        walker
-            .state()
-            .labels
-            .contains_key(&format!("if_end_{}", branch_id.get()))
-    );
-
-    // Verify offset: 3 bytes for test + 6 bytes for jz = 9 bytes.
-    assert_eq!(walker.state().estimated_offset, 9);
 }
 
 #[test]
-fn emit_walker_branch_if_else() {
-    // Phase 7 m1-001: Test if-else with both branches.
-    // if x { then_block } else { else_block } → test + jz else + then + jmp end + else: + else + end:
+fn emit_walker_if_else_tests_its_condition_and_jumps_over_the_else_arm() {
     let mut arena = IrArena::new();
+    let cond = literal(&mut arena, 1);
+    let then_arm = literal(&mut arena, 5);
+    let else_arm = literal(&mut arena, 9);
+    let branch = arena.alloc_with_children(IrKind::Branch, span(), [cond, then_arm, else_arm]);
 
-    // Allocate: Var (condition), then_block, else_block.
-    let cond_id = arena.alloc(IrKind::Var, span());
-    let then_id = arena.alloc(IrKind::Action, span());
-    let else_id = arena.alloc(IrKind::Action, span());
-    let branch_id =
-        arena.alloc_with_children(IrKind::Branch, span(), [cond_id, then_id, else_id]);
-
-    // Walk the arena.
     let mut walker = EmitWalker::new();
-    walker.walk(&mut arena);
+    walker.emit_if(branch, &arena, None);
 
-    // Verify test instruction.
-    let test_id = walker.derived_id(branch_id, 3, 0);
-    let test_inst = walker
-        .state()
-        .instructions
-        .get(test_id)
-        .expect("test instruction should be emitted");
-    assert_eq!(test_inst.mnemonic, Mnemonic::Test);
-
-    // Verify jz instruction jumps to else_label (not end_label).
-    let jz_id = walker.derived_id(branch_id, 3, 1);
-    let jz_inst = walker
-        .state()
-        .instructions
-        .get(jz_id)
-        .expect("jz instruction should be emitted");
-    match &jz_inst.operands[0] {
-        Operand::LabelRef { name, addend } => {
-            assert!(
-                name.contains(&format!("if_else_{}", branch_id.get())),
-                "jz should reference else_label, got: {}",
-                name
-            );
-            assert_eq!(*addend, 0);
-        }
-        _ => panic!("Expected LabelRef operand"),
+    let insts = emitted_in_order(&walker);
+    let mnemonics: Vec<Mnemonic> = insts.iter().map(|i| i.mnemonic).collect();
+    assert_eq!(
+        mnemonics,
+        [
+            Mnemonic::Mov,
+            Mnemonic::Test,
+            Mnemonic::Jcc(Cond::Zero),
+            Mnemonic::Mov,
+            Mnemonic::Jmp,
+            Mnemonic::Nop,
+            Mnemonic::Mov,
+            Mnemonic::Nop,
+        ]
+    );
+    assert_eq!(insts[1].operands.as_slice(), [Operand::Reg(abi::RAX), Operand::Reg(abi::RAX)]);
+    assert_eq!(jump_target(&insts[2]), format!("if_else_{}", branch.get()));
+    assert_eq!(jump_target(&insts[4]), format!("if_end_{}", branch.get()));
+    assert_eq!(insts[6].operands[1], Operand::Imm64(9));
+    for label in [format!("if_else_{}", branch.get()), format!("if_end_{}", branch.get())] {
+        assert!(walker.state().label_to_instr().contains_key(&label), "{label} is not bound");
     }
-
-    // Verify jmp instruction was emitted (5 bytes: E9 XX XX XX XX).
-    let jmp_id = walker.derived_id(branch_id, 3, 2);
-    let jmp_inst = walker
-        .state()
-        .instructions
-        .get(jmp_id)
-        .expect("jmp instruction should be emitted");
-    assert_eq!(jmp_inst.mnemonic, Mnemonic::Jmp);
-    assert_eq!(jmp_inst.operands.len(), 1);
-    match &jmp_inst.operands[0] {
-        Operand::LabelRef { name, addend } => {
-            assert!(
-                name.contains(&format!("if_end_{}", branch_id.get())),
-                "jmp should reference end_label, got: {}",
-                name
-            );
-            assert_eq!(*addend, 0);
-        }
-        _ => panic!("Expected LabelRef operand"),
-    }
-
-    // Verify all three labels were registered.
-    assert!(
-        walker
-            .state()
-            .labels
-            .contains_key(&format!("if_then_{}", branch_id.get()))
-    );
-    assert!(
-        walker
-            .state()
-            .labels
-            .contains_key(&format!("if_else_{}", branch_id.get()))
-    );
-    assert!(
-        walker
-            .state()
-            .labels
-            .contains_key(&format!("if_end_{}", branch_id.get()))
-    );
-
-    // Verify offset: 3 bytes for test + 6 bytes for jz + 5 bytes for jmp = 14 bytes.
-    assert_eq!(walker.state().estimated_offset, 14);
 }
 
 #[test]
-fn emit_walker_branch_nested_if_else() {
-    // Phase 7 m1-001: Test nested if-else.
-    // Outer: if a { inner: if b { ... } else { ... } } else { ... }
-    // Each Branch node gets independent label set.
+fn emit_walker_if_without_else_jumps_to_its_end() {
     let mut arena = IrArena::new();
+    let cond = literal(&mut arena, 0);
+    let then_arm = literal(&mut arena, 5);
+    let branch = arena.alloc_with_children(IrKind::Branch, span(), [cond, then_arm]);
 
-    // Allocate inner branch: if b { ... } else { ... }
-    let inner_cond = arena.alloc(IrKind::Var, span());
-    let inner_then = arena.alloc(IrKind::Action, span());
-    let inner_else = arena.alloc(IrKind::Action, span());
-    let inner_branch =
-        arena.alloc_with_children(IrKind::Branch, span(), [inner_cond, inner_then, inner_else]);
+    let mut walker = EmitWalker::new();
+    walker.emit_if(branch, &arena, None);
 
-    // Allocate outer branch: if a { inner_branch } else { ... }
-    let outer_cond = arena.alloc(IrKind::Var, span());
-    let outer_then = inner_branch; // The then-block is the inner branch itself
-    let outer_else = arena.alloc(IrKind::Action, span());
-    let outer_branch =
-        arena.alloc_with_children(IrKind::Branch, span(), [outer_cond, outer_then, outer_else]);
+    let insts = emitted_in_order(&walker);
+    assert!(matches!(insts[2].mnemonic, Mnemonic::Jcc(Cond::Zero)));
+    assert_eq!(jump_target(&insts[2]), format!("if_end_{}", branch.get()));
+    assert!(!insts.iter().any(|i| i.mnemonic == Mnemonic::Jmp));
+}
 
-    // Walk the arena.
+#[test]
+fn emit_walker_if_nothing_lowers_is_u1621() {
+    let mut arena = IrArena::new();
+    let cond = literal(&mut arena, 1);
+    let then_arm = literal(&mut arena, 5);
+    arena.alloc_with_children(IrKind::Branch, span(), [cond, then_arm]);
+
     let mut walker = EmitWalker::new();
     walker.walk(&mut arena);
 
-    // Verify outer branch labels exist and are distinct from inner.
-    let outer_then_label = format!("if_then_{}", outer_branch.get());
-    let outer_else_label = format!("if_else_{}", outer_branch.get());
-    let outer_end_label = format!("if_end_{}", outer_branch.get());
-    assert!(walker.state().labels.contains_key(&outer_then_label));
-    assert!(walker.state().labels.contains_key(&outer_else_label));
-    assert!(walker.state().labels.contains_key(&outer_end_label));
-
-    // Verify inner branch labels exist and are distinct.
-    let inner_then_label = format!("if_then_{}", inner_branch.get());
-    let inner_else_label = format!("if_else_{}", inner_branch.get());
-    let inner_end_label = format!("if_end_{}", inner_branch.get());
-    assert!(walker.state().labels.contains_key(&inner_then_label));
-    assert!(walker.state().labels.contains_key(&inner_else_label));
-    assert!(walker.state().labels.contains_key(&inner_end_label));
-
-    // Verify all six labels are distinct.
-    assert_ne!(outer_then_label, inner_then_label);
-    assert_ne!(outer_else_label, inner_else_label);
-    assert_ne!(outer_end_label, inner_end_label);
-
-    // Verify offset accounts for both branches: 2 * (test + jz + jmp) = 2 * 14 = 28 bytes
-    assert_eq!(walker.state().estimated_offset, 28);
+    let typed = walker.take_typed_diagnostics();
+    assert!(typed.iter().any(|d| d.code().to_string() == "U1621"), "{typed:?}");
 }
 
 // ── While-loop lowering tests (m1-002) ─────────────────────────────────

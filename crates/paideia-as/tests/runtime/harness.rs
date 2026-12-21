@@ -59,19 +59,35 @@ pub fn gcc_available() -> bool {
 }
 
 pub fn run_and_verify(case: &RuntimeCase) {
+    run_and_verify_with(case, &[]);
+}
+
+/// [`run_and_verify`] with extra `paideia-as build` arguments, such as `["-O", "1"]`.
+pub fn run_and_verify_with(case: &RuntimeCase, build_args: &[&str]) {
     let driver_c = driver_template::synthesize_driver_c(case.entry, case.ret_ty, case.poison);
-    run_with_driver(case.fixture_pdx, &driver_c, case.expected as i32);
+    run_with_driver_args(case.fixture_pdx, &driver_c, case.expected as i32, build_args);
 }
 
 /// Link the C program `driver_c` against the compiled fixture and check its exit code.
 pub fn run_with_driver(fixture_pdx: &str, driver_c: &str, expected_code: i32) {
+    run_with_driver_args(fixture_pdx, driver_c, expected_code, &[]);
+}
+
+fn run_with_driver_args(fixture_pdx: &str, driver_c: &str, expected_code: i32, build_args: &[&str]) {
     if !gcc_available() {
         println!("[runtime harness] skipping: gcc unavailable");
         return;
     }
 
     let fixture_path = fixture::build_emit(fixture_pdx);
-    let outcome = build_harness::run_build(&fixture_path);
+    let scratch = (!build_args.is_empty()).then(|| fixture::ScratchDir::new("runtime"));
+    let outcome = match &scratch {
+        None => build_harness::run_build(&fixture_path),
+        Some(dir) => {
+            let opts = build_args.iter().fold(build_harness::BuildOpts::new(&fixture_path), |o, a| o.extra(*a));
+            build_harness::run_build_with(opts.emit(build_harness::EmitFmt::Elf64).output(dir.artifact("out.o")))
+        }
+    };
     outcome.assert_ok();
     let artifact_path = outcome.artifact.as_ref().expect("artifact path should be set");
     let scratch_dir = artifact_path.parent().expect("artifact should have parent dir");

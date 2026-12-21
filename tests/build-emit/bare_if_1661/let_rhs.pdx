@@ -1,0 +1,7 @@
+// #1661: an `if` as a `let` right-hand side is refused by name (U1621), not emitted out of place.
+module LetRhs = structure {
+  pub let f : (u64, u64, u64) -> u64 = fn (c : u64, a : u64, b : u64) -> {
+    let v = if c == 1 { a } else { b }
+    v
+  }
+}

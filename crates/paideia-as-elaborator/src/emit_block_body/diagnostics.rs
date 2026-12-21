@@ -11,12 +11,6 @@ pub(super) fn t0527_code() -> DiagnosticCode {
         .expect("T0527 is within valid T range")
 }
 
-/// Helper to construct U1621 diagnostic code (Branch shape invariant).
-/// Shared code with emit_control_flow::visit_branch — slice A1 minted; A3 reuses.
-pub(super) fn u1621_code() -> DiagnosticCode {
-    DiagnosticCode::new(Category::U, Severity::Error, 1621)
-        .expect("U1621 is within valid U range")
-}
 
 /// Helper to construct U1642 diagnostic code (RawInstruction payload invariant).
 /// Slice A3 mint; reclassifies former T0526 emissions in emit_block_body.

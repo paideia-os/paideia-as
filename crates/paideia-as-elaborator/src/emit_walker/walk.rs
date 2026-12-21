@@ -627,10 +627,6 @@ impl EmitWalker {
                             // PA-r17-008: emit enum discriminant extraction.
                             self.visit_enum_discriminant(node_id, arena);
                         }
-                        IrKind::Branch => {
-                            // Phase 7 m1-001: emit if-then-else expression lowering.
-                            self.visit_branch(node_id, arena);
-                        }
                         IrKind::While => {
                             // Phase 7 m1-002: emit while-loop lowering.
                             self.visit_while(node_id, arena);
@@ -653,6 +649,8 @@ impl EmitWalker {
                     }
                 }
         }
+
+        self.refuse_unlowered_branches(arena);
 
         // Transfer accumulated instructions from state to arena's instruction side-table.
         self.sync_state_instructions_to_arena(arena);

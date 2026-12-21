@@ -1231,6 +1231,14 @@ impl EmitWalker {
                         let ret_id = self.derived_id(lambda_node_id, 2, 1);
                         self.emit_ret(ret_id, arena);
                     }
+                    // `fn (c) -> if c { a } else { b }` (#1661).
+                    IrKind::Branch => {
+                        self.arm_pending_first_instr_unless_claimed(lambda_node_id);
+                        self.state.mark_lambda_emitted(lambda_node_id.get());
+                        self.emit_if(body_id, arena, typer);
+                        let ret_id = self.derived_id(lambda_node_id, 2, 1);
+                        self.emit_ret(ret_id, arena);
+                    }
                     // #1116: Store-bodied lambda `fn (v: u64) -> counter = v`
                     // Pattern 5: module-level let mut assignment via lambda body
                     IrKind::Store => {

@@ -1943,13 +1943,14 @@ deprecated = false
 [diagnostic.U1621]
 severity = "error"
 category = "unsafe"
-title = "Malformed Branch IR node: insufficient children"
-brief = "Branch node has < 2 children; expected [condition, then_body, else_body?]"
+title = "`if` not lowered in this position"
+brief = "an `if` is lowered as a function body, a block statement or tail, or a match or `if` arm"
 description = """
-visit_branch requires each IrKind::Branch node to carry at least a condition
-child and a then_body child (else_body is optional). Fewer than 2 children
-indicates the parser/lowerer produced a malformed Branch — a post-elaboration
-invariant violation.
+An `if` is lowered as a function body, a block statement or tail, or the arm of a
+match or another `if`. Elsewhere (a `let` right-hand side, a call argument, a
+`while` body, an unsafe block) it is refused rather than emitted out of place;
+bind its arms' values another way, or move it into one of those positions. A
+Branch node with fewer than two children (condition, then-arm) is refused too.
 """
 since = "0.19.0"
 deprecated = false

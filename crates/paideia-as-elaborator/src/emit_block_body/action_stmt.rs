@@ -1,5 +1,5 @@
 //! `emit_action_stmt`: statement-position action (StmtExpr) dispatch.
-//! Routes App / FieldAccess / Var / Literal / Store children of an
+//! Routes App / FieldAccess / Var / Literal / Branch / Store children of an
 //! Action node to the appropriate emit path. Result is always discarded
 //! (no return-value placement).
 //!
@@ -20,7 +20,7 @@ impl EmitWalker {
         &mut self,
         action_id: IrNodeId,
         arena: &IrArena,
-        _typer: Option<&paideia_as_types::TypeInterner>,
+        typer: Option<&paideia_as_types::TypeInterner>,
     ) {
         let action_children = arena.children(action_id);
         if let Some(&child_id) = action_children.first()
@@ -83,6 +83,7 @@ impl EmitWalker {
                             eprintln!("[emit_action_stmt] Literal in statement position — skipped");
                         }
                     }
+                    IrKind::Branch => self.emit_if(child_id, arena, typer),
                     IrKind::Store => {
                         // #1094: StmtExpr wrapping a Pattern 1..5 assignment. Re-use the same
                         // 3-way store dispatch used when a Store appears directly as a block child.

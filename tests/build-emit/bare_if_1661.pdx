@@ -1,0 +1,42 @@
+// #1661: an `if` as a function body, block statement or tail, `else if` chain or match arm. Before, a bare
+// `if` body emitted no code (B1704) and a block's `if` never evaluated its condition.
+module BareIf = structure {
+  pub let pick : (u64, u64, u64) -> u64 = fn(c : u64, a : u64, b : u64) -> if c == 1 { a } else { b }
+  pub let below : (u64, u64) -> u64 = fn(a : u64, b : u64) -> if a < b { 1u64 } else { 2u64 }
+  pub let chain : (u64) -> u64 = fn(c : u64) -> if c == 0 { 10u64 } else if c == 1 { 20u64 } else { 30u64 }
+  pub let tail : (u64, u64) -> u64 = fn(a : u64, b : u64) -> {
+    let d = a + b
+    if d != 7 { d } else { 0u64 }
+  }
+  pub let mut hits : u64 = 0
+  pub let set : (u64) -> u64 = fn (v : u64) -> {
+    hits = v
+    0u64
+  }
+  pub let bump : (u64) -> u64 = fn(c : u64) -> {
+    set(0)
+    if c == 1 { set(7) }
+    hits
+  }
+  let DENIED : u64 = 33
+  pub let guard : (u64) -> u64 = fn(r : u64) -> if r == 0 { DENIED } else { r }
+  pub let in_arm : (u64, u64) -> u64 = fn(a : u64, b : u64) -> match a {
+    1u64 => if b == 2 { 40u64 } else { 50u64 }
+    _ => 60u64
+  }
+
+  pub let entry_pick_then : () -> u64 = fn () -> pick(1, 5, 9)
+  pub let entry_pick_else : () -> u64 = fn () -> pick(0, 5, 9)
+  pub let entry_below : () -> u64 = fn () -> below(3, 4)
+  pub let entry_not_below : () -> u64 = fn () -> below(4, 4)
+  pub let entry_chain_first : () -> u64 = fn () -> chain(0)
+  pub let entry_chain_second : () -> u64 = fn () -> chain(1)
+  pub let entry_chain_last : () -> u64 = fn () -> chain(2)
+  pub let entry_tail_then : () -> u64 = fn () -> tail(2, 3)
+  pub let entry_tail_else : () -> u64 = fn () -> tail(3, 4)
+  pub let entry_in_arm : () -> u64 = fn () -> in_arm(1, 2)
+  pub let entry_guard_denied : () -> u64 = fn () -> guard(0)
+  pub let entry_guard_ok : () -> u64 = fn () -> guard(5)
+  pub let entry_stmt_taken : () -> u64 = fn () -> bump(1)
+  pub let entry_stmt_skipped : () -> u64 = fn () -> bump(0)
+}
