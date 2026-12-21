@@ -1,6 +1,6 @@
 # paideia-as
 
-**Current workspace version:** `v0.43.13` (checked by `crates/paideia-as/tests/readme_version.rs` against `Cargo.toml`; see `CHANGELOG.md`).
+**Current workspace version:** `v0.43.14` (checked by `crates/paideia-as/tests/readme_version.rs` against `Cargo.toml`; see `CHANGELOG.md`).
 
 `paideia-as` is the Rust-based toolchain for the
 [PaideiaOS](https://github.com/paideia-os/paideia-os) project —

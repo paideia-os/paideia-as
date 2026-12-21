@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.43.14 — 2026-12-21 — array stores index, unsigned compares, enum match bases survive guards
+
+  * `a[i] = v` into a module array stores at `[a + i*w]` with the element width (1, 2, 4 or 8 bytes); it wrote slot 0, as in paideia-os `buddy_init` (#1670). Each store records its l-value form at lowering; `*p = v`, `p[i] = v` for a local `p` and an expression index are T0540.
+  * T0584: a literal index not below the array's literal length is refused (#1670). A computed index, or a length given by a named constant, is not checked (#1674).
+  * `<` `<=` `>` `>=` compare unsigned unless an operand has a signed type: a suffixed literal, a cast, a call's return type, a record field, or a parameter, `let` or match binder declaration (binders take their payload's type). Every ordering compare was signed, so `1 < 2^63` was false (#1669).
+  * T0583: an ordering compare with one signed and one unsigned operand is refused; an unsuffixed literal takes the other side's signedness (#1669).
+  * A match on a module enum over 16 bytes keeps its address in a register no binding read from the match on holds, not RDI over the first parameter; each arm after a guarded arm reloads the address and the discriminant, which the guard used as scratch (#1665). A local enum over 16 bytes as a scrutinee is T0540.
+  * Tests: runtime `index_store_1670_value`, `unsigned_compare_1669_value`, `binder_sign_1669_value`, `enum_scrutinee_1665_value`, `enum_guard_1665_value`; build_emit `index_store_1670`, `mixed_sign_1669`, `enum_scrutinee_1665`; lowering `compare_sign_1669`.
+
+Closes #1665. Closes #1669. Closes #1670.
+
 ## v0.43.13 — 2026-12-20 — if, block tails and match binders lower as written
 
   * A `jmp`, `call` or `[rip + name]` naming another unsafe block's label is U1610 naming the block, not a silent undefined global (#1660). Module items, `Module::name` and names no block declares stay symbols.
